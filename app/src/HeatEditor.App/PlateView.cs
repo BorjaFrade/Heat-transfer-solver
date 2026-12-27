@@ -52,7 +52,7 @@ sealed partial class PlateView : Panel
             Children.Add(b);
         }
     }
-    SolidColorBrush EdgeColor(Edge e)=>e.Type==Kind.Insulated?Soft:new(Color.Parse(e.Value>p.Initial?"#F5BB36":"#300E54"));
+    SolidColorBrush EdgeColor(Edge e)=>e.Type==Kind.Insulated?Soft:new(Color.Parse(Inferno.Get(e.Value,vm.Range.Min,vm.Range.Max).ToString()));
 
     protected override Size MeasureOverride(Size available){
         foreach(var c in Children)c.Measure(available);

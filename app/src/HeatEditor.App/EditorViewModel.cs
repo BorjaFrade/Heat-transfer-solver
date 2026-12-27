@@ -24,7 +24,5 @@ public partial class EditorViewModel : ObservableObject
         History.Move(redo);
         Reset();Select(-1);
     }
-    public void Mode(bool thermal){Thermal=thermal;Changed?.Invoke();}
-    public void Reset(){}
-    public void Toggle(){}
+    public void Mode(bool thermal){if(!thermal)Pause();Thermal=thermal;Changed?.Invoke();}
 }

@@ -24,6 +24,8 @@ public partial class EditorWindow : Window
         }
         Content=grid;
         vm.Changed+=Refresh;
+        timer.Tick+=(_,_)=>{if(vm.Poll())UpdateFrame();};timer.Start();
+        Closed+=(_,_)=>{timer.Stop();vm.Reset();};
         ActualThemeVariantChanged+=(_,_)=>Refresh();
         Refresh();
     }
