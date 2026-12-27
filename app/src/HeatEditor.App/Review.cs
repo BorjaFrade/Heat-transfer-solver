@@ -38,6 +38,8 @@ public partial class EditorWindow
                 if (id == "hole")
                 {
                     await Task.Delay(200); Capture("light");
+                    foreach (var key in new[] { "map", "traces" })
+                        File.WriteAllBytes(Path.Combine(directory, key + ".png"), RenderOutput(key));
                     RequestedThemeVariant = ThemeVariant.Dark;
                     await Task.Delay(300); Capture("dark");
                 }

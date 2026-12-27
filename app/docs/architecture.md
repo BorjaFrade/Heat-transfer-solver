@@ -8,7 +8,7 @@ by Directory.Build.targets. The console program is independent of the solution.
 HeatEditor.App builds its views in C#. EditorViewModel owns the selection,
 mode, history, simulation and sampled curves. The window uses view-model
 notifications to rebuild selections and a dispatcher timer for live frames.
-Labels are stored in Assets/es.json. PlateView arranges native edge buttons
+Labels are stored in Assets/en.json. PlateView arranges native edge buttons
 above a custom surface. Skia records an immutable picture on the UI thread.
 The compositor replays it through an ICustomDrawOperation. Drawing shapes
 in order with clear blending for voids creates a geometric alpha mask.

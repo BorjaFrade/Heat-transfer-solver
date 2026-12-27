@@ -1,5 +1,9 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Globalization;
+
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-US");
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.DefaultThreadCurrentCulture;
 
 if (args.Length != 2)
 {

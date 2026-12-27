@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Editor térmico</title>
-<meta name="claude:search" content="Editor de geometría y simulador de conducción de calor en una placa 2D. Se dibujan rectángulos y círculos de distintos materiales, se fijan las condiciones de cada borde y se ve evolucionar la temperatura con isotermas y dos sondas. Aplicación de escritorio moderna con lienzo central, barra de herramientas y panel de propiedades; parecida a un CAD ligero o a un solver de elementos finitos.">
+<title>Thermal Editor</title>
+<meta name="description" content="Interactive plate geometry editor and 2D heat conduction simulator with material layers, boundary conditions, contours and two temperature probes.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#efecf1,#17131c);--panel:light-dark(#fff,#231d2a);--ink:light-dark(#1f1726,#f3eef6);--soft:light-dark(#665d6e,#aaa0b3);--line:light-dark(#e0dbe4,#372f40);--field:light-dark(#f4f1f6,#2e2737);--hot:light-dark(#b02a5f,#ff7f9f);--dot:light-dark(#d5cfda,#30283a);--hotbg:light-dark(#fbe6ee,#43243a)}
@@ -41,22 +41,22 @@ header select{height:40px;border:0;border-radius:12px;background:var(--panel);pa
 </style>
 <div class="app">
 <header>
-<h1>Editor térmico</h1>
-<select id="preset" aria-label="Ejemplo"><option value="">Abrir ejemplo</option><option value="0">Placa con agujero</option><option value="1">Disipador de aluminio</option><option value="2">Puente térmico</option></select>
-<button class="ic" id="undo" aria-label="Deshacer"><svg class="i"><path d="M8 5 4 9l4 4M4 9h8a4 4 0 0 1 0 8h-2"/></svg></button>
-<button class="ic" id="redo" aria-label="Rehacer"><svg class="i"><path d="m12 5 4 4-4 4M16 9H8a4 4 0 0 0 0 8h2"/></svg></button>
+<h1>Thermal Editor</h1>
+<select id="preset" aria-label="Example"><option value="">Examples</option><option value="0">Plate with a hole</option><option value="1">Aluminum heat sink</option><option value="2">Thermal bridge</option></select>
+<button class="ic" id="undo" aria-label="Undo"><svg class="i"><path d="M8 5 4 9l4 4M4 9h8a4 4 0 0 1 0 8h-2"/></svg></button>
+<button class="ic" id="redo" aria-label="Redo"><svg class="i"><path d="m12 5 4 4-4 4M16 9H8a4 4 0 0 0 0 8h2"/></svg></button>
 <span class="sp"></span>
-<div class="seg"><button id="mG" aria-pressed="false">Geometría</button><button id="mT" aria-pressed="true">Temperatura</button></div>
-<button class="main" id="run"><svg class="i"><path id="runI" d="M6 4l10 6-10 6z"/></svg><span id="runT">Simular</span></button>
+<div class="seg"><button id="mG" aria-pressed="false">Geometry</button><button id="mT" aria-pressed="true">Temperature</button></div>
+<button class="main" id="run"><svg class="i"><path id="runI" d="M6 4l10 6-10 6z"/></svg><span id="runT">Simulate</span></button>
 </header>
 <main class="stage">
 <div class="dock">
 <button id="addR"><svg class="i"><rect x="3" y="5" width="14" height="10" rx="1.5"/></svg>Rect.</button>
-<button id="addC"><svg class="i"><circle cx="10" cy="10" r="6.5"/></svg>Círculo</button>
-<button id="dup"><svg class="i"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M16 7v7a2 2 0 0 1-2 2H7"/></svg>Duplicar</button>
-<button id="del"><svg class="i"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>Borrar</button>
+<button id="addC"><svg class="i"><circle cx="10" cy="10" r="6.5"/></svg>Circle</button>
+<button id="dup"><svg class="i"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M16 7v7a2 2 0 0 1-2 2H7"/></svg>Duplicate</button>
+<button id="del"><svg class="i"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>Delete</button>
 </div>
-<div class="plate" id="plate"><canvas id="cv" width="1200" height="600" role="img" aria-label="Placa"></canvas><svg id="ov" viewBox="0 0 100 50"></svg><div id="edges"></div></div>
+<div class="plate" id="plate"><canvas id="cv" width="1200" height="600" role="img" aria-label="Plate"></canvas><svg id="ov" viewBox="0 0 100 50"></svg><div id="edges"></div></div>
 </main>
 <style>
 aside{background:var(--panel);border-radius:20px;padding:18px;align-self:stretch}
@@ -83,7 +83,7 @@ aside p{margin:0 0 14px;color:var(--soft);font-size:14px}
 .lay i{width:16px;height:16px;border-radius:5px}
 .void{background:repeating-linear-gradient(45deg,var(--soft) 0 1.5px,transparent 1.5px 5px)!important;box-shadow:inset 0 0 0 1.5px var(--soft)}
 </style>
-<aside><div id="insp"></div><div class="lab">Capas</div><div class="lay" id="lay"></div></aside>
+<aside><div id="insp"></div><div class="lab">Layers</div><div class="lay" id="lay"></div></aside>
 <style>
 footer{grid-column:1/-1;background:var(--panel);border-radius:20px;padding:14px 20px;display:grid;grid-template-columns:auto minmax(0,1fr) 250px;gap:26px;align-items:center}
 .t b{display:block;font-size:30px;font-weight:600;line-height:1.1;letter-spacing:-.02em}.t span{font-size:13px;color:var(--soft)}
@@ -95,28 +95,28 @@ footer{grid-column:1/-1;background:var(--panel);border-radius:20px;padding:14px 
 @media(max-width:520px){.sp{display:none}.seg{order:3;flex:1 0 100%}.seg button{flex:1}.main{order:4;flex:1 0 100%;justify-content:center}header select{flex:1}.edge{padding:4px 9px 4px 7px}}
 </style>
 <footer>
-<div class="t"><b id="tm">0.0 s</b><span id="ss">Sin simular</span></div>
-<div id="cw"><svg id="ch" role="img" aria-label="Temperatura de las sondas en el tiempo"></svg></div>
-<div class="sc"><canvas id="cb" width="256" height="1" aria-hidden="true"></canvas><div><span id="lo"></span><span id="hi"></span></div><label><input type="checkbox" id="iso" checked>Isotermas</label></div>
+<div class="t"><b id="tm">0.0 s</b><span id="ss">Ready</span></div>
+<div id="cw"><svg id="ch" role="img" aria-label="Probe temperature over time"></svg></div>
+<div class="sc"><canvas id="cb" width="256" height="1" aria-hidden="true"></canvas><div><span id="lo"></span><span id="hi"></span></div><label><input type="checkbox" id="iso" checked>Isotherms</label></div>
 </footer>
 </div>
 <script>
 {
 const NX=100,NY=50,N=NX*NY,dx=1e-3,T0=20,$=i=>document.getElementById(i);
-const M=[{n:'Acero',k:45,rc:3.75e6,c:['#a9a6b0','#8d8a95']},{n:'Cobre',k:400,rc:3.45e6,c:['#e39a72','#c4703f']},{n:'Aluminio',k:205,rc:2.42e6,c:['#dfe1e8','#bfc3cf']},{n:'Hueco',k:0,rc:1,c:null}];
-const EN=['Borde izquierdo','Borde derecho','Borde superior','Borde inferior'],EP=[[0,50],[100,50],[50,0],[50,100]];
+const M=[{n:'Steel',k:45,rc:3.75e6,c:['#a9a6b0','#8d8a95']},{n:'Copper',k:400,rc:3.45e6,c:['#e39a72','#c4703f']},{n:'Aluminum',k:205,rc:2.42e6,c:['#dfe1e8','#bfc3cf']},{n:'Void',k:0,rc:1,c:null}];
+const EN=['Left edge','Right edge','Top edge','Bottom edge'],EP=[[0,50],[100,50],[50,0],[50,100]];
 const B=(t,v=20,h=50)=>({t,v,h}),R=(x,y,w,h,m)=>({t:'r',x,y,w,h,m}),C=(x,y,r,m)=>({t:'c',x,y,r,m});
 const PRE=[
-{base:0,shapes:[C(33,25,10,3),R(58,14,24,22,1)],bc:[B('fija',100),B('conv',20,200),B('aisl'),B('aisl')],pr:[[15,25],[90,25]]},
-{base:2,shapes:[0,1,2,3,4].map(i=>R(10+i*18,0,8,36,3)),bc:[B('aisl'),B('aisl'),B('conv',20,2000),B('fija',90)],pr:[[23,42],[23,4]]},
-{base:0,shapes:[R(0,0,100,17,3),R(0,33,100,17,3),R(0,0,22,50,1),R(78,0,22,50,2)],bc:[B('fija',150),B('fija',20),B('aisl'),B('aisl')],pr:[[30,25],[70,25]]}];
+{base:0,shapes:[C(33,25,10,3),R(58,14,24,22,1)],bc:[B('fixed',100),B('conv',20,200),B('insulated'),B('insulated')],pr:[[15,25],[90,25]]},
+{base:2,shapes:[0,1,2,3,4].map(i=>R(10+i*18,0,8,36,3)),bc:[B('insulated'),B('insulated'),B('conv',20,2000),B('fixed',90)],pr:[[23,42],[23,4]]},
+{base:0,shapes:[R(0,0,100,17,3),R(0,33,100,17,3),R(0,0,22,50,1),R(78,0,22,50,2)],bc:[B('fixed',150),B('fixed',20),B('insulated'),B('insulated')],pr:[[30,25],[70,25]]}];
 const cl=o=>JSON.parse(JSON.stringify(o));
 let S=cl(PRE[0]),sel={k:'s',i:1},mode='T',past=[],fut=[],run=false,ready=false,time=0,dt=0,steady=false,hist=[],nextH=0,co,mat=new Uint8Array(N),T=new Float64Array(N),U=new Float64Array(N);
-try{const q=JSON.parse(localStorage.getItem('termico1'));if(q&&q.shapes&&q.bc.length===4&&q.pr)S=q;if(!S.shapes[1])sel={k:'b'}}catch(e){}
+try{const q=JSON.parse(localStorage.getItem('thermalEditor1'));if(q&&q.shapes&&q.bc.length===4&&q.pr)S=q;if(!S.shapes[1])sel={k:'b'}}catch(e){}
 const IN=[[0,0,4],[40,11,84],[101,21,110],[159,42,99],[212,72,66],[245,125,21],[250,193,39],[252,255,164]];
 const LUT=Array.from({length:256},(_,i)=>{const t=(.13+.84*i/255)*7,a=Math.min(6,Math.floor(t)),f=t-a;return IN[a].map((v,j)=>Math.round(v+(IN[a+1][j]-v)*f))});
 const css=c=>`rgb(${c})`;
-const rng=()=>{let a=T0,b=T0;S.bc.forEach(q=>{if(q.t!=='aisl'){a=Math.min(a,q.v);b=Math.max(b,q.v)}});return[a,b-a<1?a+1:b]};
+const rng=()=>{let a=T0,b=T0;S.bc.forEach(q=>{if(q.t!=='insulated'){a=Math.min(a,q.v);b=Math.max(b,q.v)}});return[a,b-a<1?a+1:b]};
 const col=v=>{const[a,b]=rng();return LUT[Math.max(0,Math.min(255,Math.round((v-a)/(b-a)*255)))]};
 const inS=(s,x,y)=>s.t==='c'?(x-s.x)**2+(y-s.y)**2<=s.r*s.r:x>=s.x&&x<=s.x+s.w&&y>=s.y&&y<=s.y+s.h;
 
@@ -124,7 +124,7 @@ function build(){
  for(let p=0;p<N;p++){let m=S.base;const x=p%NX+.5,y=(p/NX|0)+.5;for(const s of S.shapes)if(inS(s,x,y))m=s.m;mat[p]=m}
  co={};for(const a of'lrudsb')co[a]=new Float64Array(N);co.e=[0,1,2,3].map(()=>[]);let mx=0;
  const nb=(p,q)=>{const a=M[mat[p]].k,b=M[mat[q]].k;return a&&b?2*a*b/(a+b):0};
- const ed=(p,e)=>{const k=M[mat[p]].k,q=S.bc[e];if(!k||q.t==='aisl')return 0;const G=q.t==='fija'?2*k:q.h*dx/(1+q.h*dx/(2*k));co.b[p]+=G;co.s[p]+=G*q.v;co.e[e].push([p,G]);return G};
+ const ed=(p,e)=>{const k=M[mat[p]].k,q=S.bc[e];if(!k||q.t==='insulated')return 0;const G=q.t==='fixed'?2*k:q.h*dx/(1+q.h*dx/(2*k));co.b[p]+=G;co.s[p]+=G*q.v;co.e[e].push([p,G]);return G};
  for(let p=0;p<N;p++){const i=p%NX,j=p/NX|0;let t=0;
   t+=i?co.l[p]=nb(p,p-1):ed(p,0);t+=i<NX-1?co.r[p]=nb(p,p+1):ed(p,1);
   t+=j?co.u[p]=nb(p,p-NX):ed(p,2);t+=j<NY-1?co.d[p]=nb(p,p+NX):ed(p,3);mx=Math.max(mx,t/M[mat[p]].rc)}
@@ -156,7 +156,7 @@ function paint(){
     for(let e=0;e+1<h.length;e+=2){g.moveTo(...h[e]);g.lineTo(...h[e+1])}}}g.stroke()}
  }else{g.fillStyle=grad(S.base);g.fillRect(0,0,1200,600);for(const s of S.shapes)if(s.m!==3){path(g,s);g.fillStyle=grad(s.m);g.fill()}}
  mask();g.globalCompositeOperation='destination-in';g.drawImage(msk,0,0);
- cv.setAttribute('aria-label',mode==='T'?`Mapa de temperatura a los ${time.toFixed(0)} segundos`:`Placa de ${M[S.base].n} con ${S.shapes.length} formas`)}
+ cv.setAttribute('aria-label',mode==='T'?`Temperature map at ${time.toFixed(0)} seconds`:`Plate in ${M[S.base].n} with ${S.shapes.length} shapes`)}
 
 const el=(s,a)=>s.t==='c'?`<circle cx="${s.x}" cy="${s.y}" r="${s.r}" ${a}/>`:`<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" ${a}/>`;
 const hd=s=>s.t==='c'?[s.x+s.r*.7071,s.y+s.r*.7071]:[s.x+s.w,s.y+s.h];
@@ -164,19 +164,19 @@ function over(){
  let o='';S.shapes.forEach((s,i)=>{const on=sel.k==='s'&&sel.i===i;o+=el(s,`fill="transparent" vector-effect="non-scaling-stroke" stroke="${on?'var(--hot)':mode==='T'?'#ffffff70':s.m===3?'var(--soft)':'none'}" stroke-width="${on?2.5:1.2}" style="cursor:move"`)});
  if(sel.k==='s'&&S.shapes[sel.i]){const[x,y]=hd(S.shapes[sel.i]);o+=`<circle cx="${x}" cy="${y}" r="1.25" fill="var(--panel)" stroke="var(--hot)" stroke-width="2.5" vector-effect="non-scaling-stroke" style="cursor:nwse-resize"/>`}
  if(mode==='T')S.pr.forEach((p,i)=>o+=`<g style="cursor:grab"><circle cx="${p[0]}" cy="${p[1]}" r="2.1" fill="var(--panel)"/><text x="${p[0]}" y="${p[1]+.95}" text-anchor="middle" font-size="2.7" font-weight="600" fill="var(--ink)">${'AB'[i]}</text></g>`);
- [[-1.6,0,1,50],[100.6,0,1,50],[0,-1.6,100,1],[0,50.6,100,1]].forEach((r,i)=>{const q=S.bc[i];o+=`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx=".5" fill="${q.t==='aisl'?'var(--soft)':css(col(q.v))}" opacity="${q.t==='aisl'?.35:1}"/>`});
+ [[-1.6,0,1,50],[100.6,0,1,50],[0,-1.6,100,1],[0,50.6,100,1]].forEach((r,i)=>{const q=S.bc[i];o+=`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx=".5" fill="${q.t==='insulated'?'var(--soft)':css(col(q.v))}" opacity="${q.t==='insulated'?.35:1}"/>`});
  $('ov').innerHTML=o}
 function flux(e){return co.e[e].reduce((a,[p,G])=>a+G*(S.bc[e].v-T[p]),0)}
-function edges(){$('edges').innerHTML=EN.map((n,i)=>{const q=S.bc[i],x=q.t==='aisl'?'Aislado':q.t==='fija'?q.v+' °C':'Aire '+q.v+' °C';return`<button class="edge" data-e="${i}" aria-label="${n}: ${x}" aria-pressed="${sel.k==='e'&&sel.i===i}" style="left:${EP[i][0]}%;top:${EP[i][1]}%"><i style="background:${q.t==='aisl'?'var(--soft)':css(col(q.v))}"></i>${x}</button>`}).join('')}
+function edges(){$('edges').innerHTML=EN.map((n,i)=>{const q=S.bc[i],x=q.t==='insulated'?'Insulated':q.t==='fixed'?q.v+' °C':'Air '+q.v+' °C';return`<button class="edge" data-e="${i}" aria-label="${n}: ${x}" aria-pressed="${sel.k==='e'&&sel.i===i}" style="left:${EP[i][0]}%;top:${EP[i][1]}%"><i style="background:${q.t==='insulated'?'var(--soft)':css(col(q.v))}"></i>${x}</button>`}).join('')}
 const sw=m=>m===3?'<i class="void"></i>':`<i style="background:linear-gradient(135deg,${M[m].c})"></i>`;
 const mats=(v,n)=>`<div class="lab">Material</div><div class="mats">${M.slice(0,n).map((m,i)=>`<button data-m="${i}" aria-pressed="${i===v}">${sw(i)}${m.n}</button>`).join('')}</div>`;
 const num=(k,l,v,u)=>`<label class="num">${l}<span><input id="n_${k}" data-n="${k}" type="number" step="any" value="${+(+v).toFixed(1)}">${u}</span></label>`;
 function insp(){let h='';
- if(sel.k==='s'){const s=S.shapes[sel.i];h=`<h2>${s.t==='c'?'Círculo':'Rectángulo'}</h2><p>${s.m===3?'Hueco sin material':'k = '+M[s.m].k+' W/(m·K)'}</p>${mats(s.m,4)}<div class="lab">Posición y tamaño</div><div class="nums">${num('x',s.t==='c'?'Centro x':'x',s.x,'mm')+num('y',s.t==='c'?'Centro y':'y',s.y,'mm')+(s.t==='c'?num('r','Radio',s.r,'mm'):num('w','Ancho',s.w,'mm')+num('h','Alto',s.h,'mm'))}</div>`}
- else if(sel.k==='e'){const q=S.bc[sel.i];h=`<h2>${EN[sel.i]}</h2><p>Qué ocurre en este lado de la placa</p><div class="types">${[['fija','Temperatura fija','El borde se mantiene constante'],['conv','Convección','Intercambia calor con el aire'],['aisl','Aislado','No entra ni sale calor']].map(o=>`<button data-t="${o[0]}" aria-pressed="${q.t===o[0]}">${o[1]}<small>${o[2]}</small></button>`).join('')}</div>${q.t==='aisl'?'':`<div class="lab">Valores</div><div class="nums">${num('v',q.t==='fija'?'Temperatura':'Aire',q.v,'°C')}${q.t==='conv'?num('hc','Coef. h',q.h,'W/m²K'):''}</div>`}`}
- else h=`<h2>Placa</h2><p>100 × 50 mm, celdas de 1 mm</p>${mats(S.base,3)}`;
+ if(sel.k==='s'){const s=S.shapes[sel.i];h=`<h2>${s.t==='c'?'Circle':'Rectangle'}</h2><p>${s.m===3?'Insulated void':'k = '+M[s.m].k+' W/(m·K)'}</p>${mats(s.m,4)}<div class="lab">Position and size</div><div class="nums">${num('x',s.t==='c'?'Center x':'x',s.x,'mm')+num('y',s.t==='c'?'Center y':'y',s.y,'mm')+(s.t==='c'?num('r','Radius',s.r,'mm'):num('w','Width',s.w,'mm')+num('h','Height',s.h,'mm'))}</div>`}
+ else if(sel.k==='e'){const q=S.bc[sel.i];h=`<h2>${EN[sel.i]}</h2><p>Choose a boundary condition</p><div class="types">${[['fixed','Fixed temperature','Keep the edge temperature constant'],['conv','Convection','Exchange heat with the air'],['insulated','Insulated','No heat crosses this edge']].map(o=>`<button data-t="${o[0]}" aria-pressed="${q.t===o[0]}">${o[1]}<small>${o[2]}</small></button>`).join('')}</div>${q.t==='insulated'?'':`<div class="lab">Values</div><div class="nums">${num('v',q.t==='fixed'?'Temperature':'Air',q.v,'°C')}${q.t==='conv'?num('hc','Film h',q.h,'W/m²K'):''}</div>`}`}
+ else h=`<h2>Plate</h2><p>100 × 50 mm, 1 mm cells</p>${mats(S.base,3)}`;
  $('insp').innerHTML=h;
- $('lay').innerHTML=S.shapes.map((s,i)=>`<button data-l="${i}" aria-pressed="${sel.k==='s'&&sel.i===i}">${sw(s.m)}${s.t==='c'?'Círculo':'Rectángulo'} ${i+1}</button>`).reverse().join('')+`<button data-l="-1" aria-pressed="${sel.k==='b'}">${sw(S.base)}Placa</button>`}
+ $('lay').innerHTML=S.shapes.map((s,i)=>`<button data-l="${i}" aria-pressed="${sel.k==='s'&&sel.i===i}">${sw(s.m)}${s.t==='c'?'Circle':'Rectangle'} ${i+1}</button>`).reverse().join('')+`<button data-l="-1" aria-pressed="${sel.k==='b'}">${sw(S.base)}Plate</button>`}
 function chart(){const v=$('ch'),W=v.clientWidth,H=v.clientHeight;if(!W)return;const[a,b]=rng(),L=42,Q=W-74,tm=Math.max(time,1),X=t=>L+(Q-L)*t/tm,Y=q=>70-(q-a)/(b-a)*60;v.setAttribute('viewBox',`0 0 ${W} ${H}`);
  let o=[a,(a+b)/2,b].map(q=>`<line x1="${L}" x2="${Q}" y1="${Y(q)}" y2="${Y(q)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(q)+4}" text-anchor="end">${Math.round(q)}°</text>`).join('')+`<text x="${L}" y="89">0 s</text><text x="${Q}" y="89" text-anchor="end">${tm.toFixed(0)} s</text>`;
  if(hist.length>1){const y=[1,2].map(k=>Y(hist.at(-1)[k]));if(Math.abs(y[0]-y[1])<16){const m=(y[0]+y[1])/2,s=y[0]<y[1]?-8:8;y[0]=m+s;y[1]=m-s}
@@ -184,10 +184,10 @@ function chart(){const v=$('ch'),W=v.clientWidth,H=v.clientHeight;if(!W)return;c
  v.innerHTML=o}
 function live(){paint();chart();$('tm').textContent=time<100?time.toFixed(1)+' s':time.toFixed(0)+' s';
  let q=0;if(ready&&time)for(let e=0;e<4;e++){const f=flux(e);if(f>0)q+=f}
- $('ss').textContent=!time?'Sin simular':steady?'Régimen estacionario':`Entran ${(q/1000).toFixed(1)} kW por metro de espesor`;
- $('runT').textContent=run?'Pausar':time&&!steady?'Continuar':steady?'Repetir':'Simular';$('runI').setAttribute('d',run?'M6 4v12M14 4v12':'M6 4l10 6-10 6z')}
+ $('ss').textContent=!time?'Ready':steady?'Steady state':`Heat input ${(q/1000).toFixed(1)} kW per meter of thickness`;
+ $('runT').textContent=run?'Pause':time&&!steady?'Resume':steady?'Restart':'Simulate';$('runI').setAttribute('d',run?'M6 4v12M14 4v12':'M6 4l10 6-10 6z')}
 function all(){const[a,b]=rng();$('lo').textContent=a+' °C';$('hi').textContent=b+' °C';$('mG').setAttribute('aria-pressed',mode==='G');$('mT').setAttribute('aria-pressed',mode==='T');$('undo').disabled=!past.length;$('redo').disabled=!fut.length;edges();over();insp();live()}
-const save=()=>{try{localStorage.setItem('termico1',JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem('thermalEditor1',JSON.stringify(S))}catch(e){}};
 function push(){past.push(cl(S));if(past.length>60)past.shift();fut=[]}
 function changed(full=true){run=false;build();save();full?all():(edges(),over(),live())}
 function edit(f){push();f();changed()}

@@ -12,14 +12,19 @@ using Avalonia.Platform;
 using Avalonia.Automation;
 using Avalonia.Layout;
 using System.Text.Json;
+using System.Globalization;
 
 namespace HeatEditor.App;
 
 public class EditorApp : Application
 {
     [STAThread]
-    public static void Main(string[] args) =>
+    public static void Main(string[] args)
+    {
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.DefaultThreadCurrentCulture;
         AppBuilder.Configure<EditorApp>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+    }
 
     public override void Initialize()
     {
@@ -40,7 +45,7 @@ static class Ui
 {
     public const string Assets = "avares://HeatEditor.App/Assets/";
     static readonly Dictionary<string, string> Text = JsonSerializer.Deserialize<Dictionary<string, string>>(
-        AssetLoader.Open(new Uri(Assets + "es.json")))!;
+        AssetLoader.Open(new Uri(Assets + "en.json")))!;
     public static string L(string key) => Text[key];
     public static T Named<T>(T c, string label) where T : Control
     {
