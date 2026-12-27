@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Editor térmico</title>
+<meta name="claude:search" content="Editor de geometría y simulador de conducción de calor en una placa 2D. Se dibujan rectángulos y círculos de distintos materiales, se fijan las condiciones de cada borde y se ve evolucionar la temperatura con isotermas y dos sondas. Aplicación de escritorio moderna con lienzo central, barra de herramientas y panel de propiedades; parecida a un CAD ligero o a un solver de elementos finitos.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efecf1,#17131c);--panel:light-dark(#fff,#231d2a);--ink:light-dark(#1f1726,#f3eef6);--soft:light-dark(#665d6e,#aaa0b3);--line:light-dark(#e0dbe4,#372f40);--field:light-dark(#f4f1f6,#2e2737);--hot:light-dark(#b02a5f,#ff7f9f);--dot:light-dark(#d5cfda,#30283a);--hotbg:light-dark(#fbe6ee,#43243a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Onest,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;border-radius:10px}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.app{min-height:100%;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 292px;gap:12px;padding:12px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:17px;font-weight:600;margin:0 6px 0 4px;letter-spacing:-.01em}
+.sp{flex:1}
+.seg{display:flex;background:var(--panel);border-radius:12px;padding:4px}
+.seg button{padding:7px 14px;color:var(--soft);border-radius:9px;font-weight:500}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ic{width:40px;height:40px;display:grid;place-items:center;color:var(--soft)}
+.ic:hover{background:var(--panel);color:var(--ink)}.ic:disabled{opacity:.35;cursor:default}
+header select{height:40px;border:0;border-radius:12px;background:var(--panel);padding:0 12px;max-width:210px}
+.main{display:flex;align-items:center;gap:8px;height:42px;padding:0 18px 0 14px;background:var(--hot);color:light-dark(#fff,#2a0f1c);font-weight:600;border-radius:13px}
+.stage{position:relative;border-radius:20px;display:grid;place-items:center;padding:34px 64px 40px 128px;background:radial-gradient(var(--dot) 1.2px,transparent 1.3px) 0 0/22px 22px}
+.dock{position:absolute;left:0;top:50%;transform:translateY(-50%);background:var(--panel);border-radius:16px;padding:6px;display:grid;gap:2px;z-index:3}
+.dock button{width:58px;padding:8px 0 6px;display:grid;justify-items:center;gap:3px;font-size:13px;color:var(--soft)}
+.dock button:hover{background:var(--field);color:var(--ink)}
+.plate{position:relative;width:100%;max-width:min(980px,calc((100vh - 370px)*2));min-width:min(100%,420px);aspect-ratio:2}
+.plate canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:3px;filter:drop-shadow(0 14px 22px light-dark(#3a1f4a2e,#0008))}
+.plate>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none}
+.edge{position:absolute;transform:translate(-50%,-50%);background:var(--panel);border-radius:99px;padding:6px 12px 6px 9px;display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;white-space:nowrap;box-shadow:0 2px 8px light-dark(#3a1f4a26,#0007);z-index:2}
+.edge[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.edge i{width:10px;height:10px;border-radius:50%}
+</style>
+<div class="app">
+<header>
+<h1>Editor térmico</h1>
+<select id="preset" aria-label="Ejemplo"><option value="">Abrir ejemplo</option><option value="0">Placa con agujero</option><option value="1">Disipador de aluminio</option><option value="2">Puente térmico</option></select>
+<button class="ic" id="undo" aria-label="Deshacer"><svg class="i"><path d="M8 5 4 9l4 4M4 9h8a4 4 0 0 1 0 8h-2"/></svg></button>
+<button class="ic" id="redo" aria-label="Rehacer"><svg class="i"><path d="m12 5 4 4-4 4M16 9H8a4 4 0 0 0 0 8h2"/></svg></button>
+<span class="sp"></span>
+<div class="seg"><button id="mG" aria-pressed="false">Geometría</button><button id="mT" aria-pressed="true">Temperatura</button></div>
+<button class="main" id="run"><svg class="i"><path id="runI" d="M6 4l10 6-10 6z"/></svg><span id="runT">Simular</span></button>
+</header>
+<main class="stage">
+<div class="dock">
+<button id="addR"><svg class="i"><rect x="3" y="5" width="14" height="10" rx="1.5"/></svg>Rect.</button>
+<button id="addC"><svg class="i"><circle cx="10" cy="10" r="6.5"/></svg>Círculo</button>
+<button id="dup"><svg class="i"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M16 7v7a2 2 0 0 1-2 2H7"/></svg>Duplicar</button>
+<button id="del"><svg class="i"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>Borrar</button>
+</div>
+<div class="plate" id="plate"><canvas id="cv" width="1200" height="600" role="img" aria-label="Placa"></canvas><svg id="ov" viewBox="0 0 100 50"></svg><div id="edges"></div></div>
+</main>
+<style>
+aside{background:var(--panel);border-radius:20px;padding:18px;align-self:stretch}
+aside h2{font-size:16px;font-weight:600;margin:0 0 2px}
+aside p{margin:0 0 14px;color:var(--soft);font-size:14px}
+.lab{font-size:13px;color:var(--soft);margin:16px 0 6px}
+.mats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mats button{display:flex;align-items:center;gap:8px;padding:9px 10px;background:var(--field);font-size:14px;text-align:left}
+.mats i{width:20px;height:20px;border-radius:6px;flex:none}
+.mats [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--hot);background:var(--hotbg)}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.num{background:var(--field);border-radius:11px;padding:7px 11px;display:block;font-size:13px;color:var(--soft)}
+.num:focus-within{box-shadow:inset 0 0 0 2px var(--hot)}
+.num span{display:flex;align-items:baseline;gap:4px}
+.num input{width:100%;border:0;background:none;padding:0;font-size:16px;font-weight:500;color:var(--ink);outline:0;appearance:textfield;-moz-appearance:textfield}
+.num input::-webkit-inner-spin-button{display:none}
+.types{display:grid;gap:6px}
+.types button{padding:11px 12px;background:var(--field);text-align:left;font-weight:500}
+.types small{display:block;font-size:13px;font-weight:400;color:var(--soft)}
+.types [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--hot);background:var(--hotbg)}
+.lay{display:grid;gap:2px}
+.lay button{display:flex;align-items:center;gap:9px;padding:8px;text-align:left;font-size:14px}
+.lay button:hover{background:var(--field)}.lay [aria-pressed=true]{background:var(--field);font-weight:500}
+.lay i{width:16px;height:16px;border-radius:5px}
+.void{background:repeating-linear-gradient(45deg,var(--soft) 0 1.5px,transparent 1.5px 5px)!important;box-shadow:inset 0 0 0 1.5px var(--soft)}
+</style>
+<aside><div id="insp"></div><div class="lab">Capas</div><div class="lay" id="lay"></div></aside>
+<style>
+footer{grid-column:1/-1;background:var(--panel);border-radius:20px;padding:14px 20px;display:grid;grid-template-columns:auto minmax(0,1fr) 250px;gap:26px;align-items:center}
+.t b{display:block;font-size:30px;font-weight:600;line-height:1.1;letter-spacing:-.02em}.t span{font-size:13px;color:var(--soft)}
+#ch{width:100%;height:92px;display:block}#ch text{font-size:13px;fill:var(--soft)}
+.sc canvas{width:100%;height:12px;border-radius:6px;display:block}
+.sc div{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:5px}
+.sc label{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px}.sc input{accent-color:var(--hot);width:17px;height:17px;margin:0}
+@media(max-width:860px){.app{grid-template:auto/minmax(0,1fr)}.stage{padding:26px 50px 100px}.dock{left:50%;top:auto;bottom:0;transform:translateX(-50%);grid-auto-flow:column}.plate{max-width:none;min-width:0}footer{grid-template-columns:auto minmax(0,1fr);gap:16px}#cw{grid-column:1/-1;grid-row:2}}
+@media(max-width:520px){.sp{display:none}.seg{order:3;flex:1 0 100%}.seg button{flex:1}.main{order:4;flex:1 0 100%;justify-content:center}header select{flex:1}.edge{padding:4px 9px 4px 7px}}
+</style>
+<footer>
+<div class="t"><b id="tm">0.0 s</b><span id="ss">Sin simular</span></div>
+<div id="cw"><svg id="ch" role="img" aria-label="Temperatura de las sondas en el tiempo"></svg></div>
+<div class="sc"><canvas id="cb" width="256" height="1" aria-hidden="true"></canvas><div><span id="lo"></span><span id="hi"></span></div><label><input type="checkbox" id="iso" checked>Isotermas</label></div>
+</footer>
+</div>
+<script>
+{
+const NX=100,NY=50,N=NX*NY,dx=1e-3,T0=20,$=i=>document.getElementById(i);
+const M=[{n:'Acero',k:45,rc:3.75e6,c:['#a9a6b0','#8d8a95']},{n:'Cobre',k:400,rc:3.45e6,c:['#e39a72','#c4703f']},{n:'Aluminio',k:205,rc:2.42e6,c:['#dfe1e8','#bfc3cf']},{n:'Hueco',k:0,rc:1,c:null}];
+const EN=['Borde izquierdo','Borde derecho','Borde superior','Borde inferior'],EP=[[0,50],[100,50],[50,0],[50,100]];
+const B=(t,v=20,h=50)=>({t,v,h}),R=(x,y,w,h,m)=>({t:'r',x,y,w,h,m}),C=(x,y,r,m)=>({t:'c',x,y,r,m});
+const PRE=[
+{base:0,shapes:[C(33,25,10,3),R(58,14,24,22,1)],bc:[B('fija',100),B('conv',20,200),B('aisl'),B('aisl')],pr:[[15,25],[90,25]]},
+{base:2,shapes:[0,1,2,3,4].map(i=>R(10+i*18,0,8,36,3)),bc:[B('aisl'),B('aisl'),B('conv',20,2000),B('fija',90)],pr:[[23,42],[23,4]]},
+{base:0,shapes:[R(0,0,100,17,3),R(0,33,100,17,3),R(0,0,22,50,1),R(78,0,22,50,2)],bc:[B('fija',150),B('fija',20),B('aisl'),B('aisl')],pr:[[30,25],[70,25]]}];
+const cl=o=>JSON.parse(JSON.stringify(o));
+let S=cl(PRE[0]),sel={k:'s',i:1},mode='T',past=[],fut=[],run=false,ready=false,time=0,dt=0,steady=false,hist=[],nextH=0,co,mat=new Uint8Array(N),T=new Float64Array(N),U=new Float64Array(N);
+try{const q=JSON.parse(localStorage.getItem('termico1'));if(q&&q.shapes&&q.bc.length===4&&q.pr)S=q;if(!S.shapes[1])sel={k:'b'}}catch(e){}
+const IN=[[0,0,4],[40,11,84],[101,21,110],[159,42,99],[212,72,66],[245,125,21],[250,193,39],[252,255,164]];
+const LUT=Array.from({length:256},(_,i)=>{const t=(.13+.84*i/255)*7,a=Math.min(6,Math.floor(t)),f=t-a;return IN[a].map((v,j)=>Math.round(v+(IN[a+1][j]-v)*f))});
+const css=c=>`rgb(${c})`;
+const rng=()=>{let a=T0,b=T0;S.bc.forEach(q=>{if(q.t!=='aisl'){a=Math.min(a,q.v);b=Math.max(b,q.v)}});return[a,b-a<1?a+1:b]};
+const col=v=>{const[a,b]=rng();return LUT[Math.max(0,Math.min(255,Math.round((v-a)/(b-a)*255)))]};
+const inS=(s,x,y)=>s.t==='c'?(x-s.x)**2+(y-s.y)**2<=s.r*s.r:x>=s.x&&x<=s.x+s.w&&y>=s.y&&y<=s.y+s.h;
+
+function build(){
+ for(let p=0;p<N;p++){let m=S.base;const x=p%NX+.5,y=(p/NX|0)+.5;for(const s of S.shapes)if(inS(s,x,y))m=s.m;mat[p]=m}
+ co={};for(const a of'lrudsb')co[a]=new Float64Array(N);co.e=[0,1,2,3].map(()=>[]);let mx=0;
+ const nb=(p,q)=>{const a=M[mat[p]].k,b=M[mat[q]].k;return a&&b?2*a*b/(a+b):0};
+ const ed=(p,e)=>{const k=M[mat[p]].k,q=S.bc[e];if(!k||q.t==='aisl')return 0;const G=q.t==='fija'?2*k:q.h*dx/(1+q.h*dx/(2*k));co.b[p]+=G;co.s[p]+=G*q.v;co.e[e].push([p,G]);return G};
+ for(let p=0;p<N;p++){const i=p%NX,j=p/NX|0;let t=0;
+  t+=i?co.l[p]=nb(p,p-1):ed(p,0);t+=i<NX-1?co.r[p]=nb(p,p+1):ed(p,1);
+  t+=j?co.u[p]=nb(p,p-NX):ed(p,2);t+=j<NY-1?co.d[p]=nb(p,p+NX):ed(p,3);mx=Math.max(mx,t/M[mat[p]].rc)}
+ dt=mx?.9*dx*dx/mx:.01;
+ for(let p=0;p<N;p++){const f=dt/(M[mat[p]].rc*dx*dx);for(const a of'lrudsb')co[a][p]*=f}
+ T.fill(T0);time=0;hist=[];nextH=0;steady=false;ready=true}
+function step(){const{l,r,u,d,s,b}=co;let m=0;for(let p=0;p<N;p++){const t=T[p];let q=s[p]-b[p]*t;
+ if(l[p])q+=l[p]*(T[p-1]-t);if(r[p])q+=r[p]*(T[p+1]-t);if(u[p])q+=u[p]*(T[p-NX]-t);if(d[p])q+=d[p]*(T[p+NX]-t);U[p]=t+q;if(q>m)m=q;else if(-q>m)m=-q}
+ const z=T;T=U;U=z;time+=dt;if(m/dt<2e-3)steady=true;
+ if(time>=nextH){hist.push([time,...S.pr.map(at)]);nextH=time+Math.max(.25,time/400)}}
+const cell=q=>Math.min(NY-1,Math.max(0,Math.floor(q[1])))*NX+Math.min(NX-1,Math.max(0,Math.floor(q[0]))),at=q=>T[cell(q)];
+function adv(ms,lim=1e9){const e=performance.now()+ms;while(!steady&&time<lim&&performance.now()<e)for(let i=0;i<20;i++)step()}
+
+const cv=$('cv'),g=cv.getContext('2d'),K=12,mk=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+const lowc=mk(NX,NY),lg=lowc.getContext('2d'),im=lg.createImageData(NX,NY),msk=mk(1200,600),mg=msk.getContext('2d');
+const path=(c,s)=>{c.beginPath();s.t==='c'?c.arc(s.x*K,s.y*K,s.r*K,0,7):c.rect(s.x*K,s.y*K,s.w*K,s.h*K)};
+function mask(){mg.globalCompositeOperation='source-over';mg.fillStyle='#fff';mg.fillRect(0,0,1200,600);for(const s of S.shapes){mg.globalCompositeOperation=s.m===3?'destination-out':'source-over';path(mg,s);mg.fill()}}
+function grad(m){const q=g.createLinearGradient(0,0,500,600);q.addColorStop(0,M[m].c[0]);q.addColorStop(1,M[m].c[1]);return q}
+function paint(){
+ g.globalCompositeOperation='source-over';g.clearRect(0,0,1200,600);
+ if(mode==='T'){
+  const D=Float64Array.from(T),ok=new Uint8Array(N);for(let p=0;p<N;p++)ok[p]=mat[p]!==3;
+  for(let n=0;n<2;n++){const o=ok.slice();for(let p=0;p<N;p++)if(!o[p]){let s=0,c=0;const i=p%NX;for(const[q,v]of[[p-1,i>0],[p+1,i<NX-1],[p-NX,p>=NX],[p+NX,p<N-NX]])if(v&&o[q]){s+=D[q];c++}if(c){D[p]=s/c;ok[p]=1}}}
+  const[a,b]=rng();for(let p=0;p<N;p++){const c=LUT[Math.max(0,Math.min(255,Math.round((D[p]-a)/(b-a)*255)))];im.data.set([c[0],c[1],c[2],255],p*4)}
+  lg.putImageData(im,0,0);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(lowc,0,0,1200,600);
+  if($('iso').checked){g.strokeStyle='#ffffff8c';g.lineWidth=1.6;g.beginPath();
+   for(let n=1;n<12;n++){const L=a+(b-a)*n/12;for(let j=0;j<NY-1;j++)for(let i=0;i<NX-1;i++){const p=j*NX+i,q=[p,p+1,p+NX+1,p+NX];if(!(ok[q[0]]&&ok[q[1]]&&ok[q[2]]&&ok[q[3]]))continue;
+    const v=q.map(z=>D[z]-L),P=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]],h=[];for(let e=0;e<4;e++){const w=(e+1)%4;if(v[e]<0!==v[w]<0){const f=v[e]/(v[e]-v[w]);h.push([(P[e][0]+(P[w][0]-P[e][0])*f+.5)*K,(P[e][1]+(P[w][1]-P[e][1])*f+.5)*K])}}
+    for(let e=0;e+1<h.length;e+=2){g.moveTo(...h[e]);g.lineTo(...h[e+1])}}}g.stroke()}
+ }else{g.fillStyle=grad(S.base);g.fillRect(0,0,1200,600);for(const s of S.shapes)if(s.m!==3){path(g,s);g.fillStyle=grad(s.m);g.fill()}}
+ mask();g.globalCompositeOperation='destination-in';g.drawImage(msk,0,0);
+ cv.setAttribute('aria-label',mode==='T'?`Mapa de temperatura a los ${time.toFixed(0)} segundos`:`Placa de ${M[S.base].n} con ${S.shapes.length} formas`)}
+
+const el=(s,a)=>s.t==='c'?`<circle cx="${s.x}" cy="${s.y}" r="${s.r}" ${a}/>`:`<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" ${a}/>`;
+const hd=s=>s.t==='c'?[s.x+s.r*.7071,s.y+s.r*.7071]:[s.x+s.w,s.y+s.h];
+function over(){
+ let o='';S.shapes.forEach((s,i)=>{const on=sel.k==='s'&&sel.i===i;o+=el(s,`fill="transparent" vector-effect="non-scaling-stroke" stroke="${on?'var(--hot)':mode==='T'?'#ffffff70':s.m===3?'var(--soft)':'none'}" stroke-width="${on?2.5:1.2}" style="cursor:move"`)});
+ if(sel.k==='s'&&S.shapes[sel.i]){const[x,y]=hd(S.shapes[sel.i]);o+=`<circle cx="${x}" cy="${y}" r="1.25" fill="var(--panel)" stroke="var(--hot)" stroke-width="2.5" vector-effect="non-scaling-stroke" style="cursor:nwse-resize"/>`}
+ if(mode==='T')S.pr.forEach((p,i)=>o+=`<g style="cursor:grab"><circle cx="${p[0]}" cy="${p[1]}" r="2.1" fill="var(--panel)"/><text x="${p[0]}" y="${p[1]+.95}" text-anchor="middle" font-size="2.7" font-weight="600" fill="var(--ink)">${'AB'[i]}</text></g>`);
+ [[-1.6,0,1,50],[100.6,0,1,50],[0,-1.6,100,1],[0,50.6,100,1]].forEach((r,i)=>{const q=S.bc[i];o+=`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx=".5" fill="${q.t==='aisl'?'var(--soft)':css(col(q.v))}" opacity="${q.t==='aisl'?.35:1}"/>`});
+ $('ov').innerHTML=o}
+function flux(e){return co.e[e].reduce((a,[p,G])=>a+G*(S.bc[e].v-T[p]),0)}
+function edges(){$('edges').innerHTML=EN.map((n,i)=>{const q=S.bc[i],x=q.t==='aisl'?'Aislado':q.t==='fija'?q.v+' °C':'Aire '+q.v+' °C';return`<button class="edge" data-e="${i}" aria-label="${n}: ${x}" aria-pressed="${sel.k==='e'&&sel.i===i}" style="left:${EP[i][0]}%;top:${EP[i][1]}%"><i style="background:${q.t==='aisl'?'var(--soft)':css(col(q.v))}"></i>${x}</button>`}).join('')}
+const sw=m=>m===3?'<i class="void"></i>':`<i style="background:linear-gradient(135deg,${M[m].c})"></i>`;
+const mats=(v,n)=>`<div class="lab">Material</div><div class="mats">${M.slice(0,n).map((m,i)=>`<button data-m="${i}" aria-pressed="${i===v}">${sw(i)}${m.n}</button>`).join('')}</div>`;
+const num=(k,l,v,u)=>`<label class="num">${l}<span><input id="n_${k}" data-n="${k}" type="number" step="any" value="${+(+v).toFixed(1)}">${u}</span></label>`;
+function insp(){let h='';
+ if(sel.k==='s'){const s=S.shapes[sel.i];h=`<h2>${s.t==='c'?'Círculo':'Rectángulo'}</h2><p>${s.m===3?'Hueco sin material':'k = '+M[s.m].k+' W/(m·K)'}</p>${mats(s.m,4)}<div class="lab">Posición y tamaño</div><div class="nums">${num('x',s.t==='c'?'Centro x':'x',s.x,'mm')+num('y',s.t==='c'?'Centro y':'y',s.y,'mm')+(s.t==='c'?num('r','Radio',s.r,'mm'):num('w','Ancho',s.w,'mm')+num('h','Alto',s.h,'mm'))}</div>`}
+ else if(sel.k==='e'){const q=S.bc[sel.i];h=`<h2>${EN[sel.i]}</h2><p>Qué ocurre en este lado de la placa</p><div class="types">${[['fija','Temperatura fija','El borde se mantiene constante'],['conv','Convección','Intercambia calor con el aire'],['aisl','Aislado','No entra ni sale calor']].map(o=>`<button data-t="${o[0]}" aria-pressed="${q.t===o[0]}">${o[1]}<small>${o[2]}</small></button>`).join('')}</div>${q.t==='aisl'?'':`<div class="lab">Valores</div><div class="nums">${num('v',q.t==='fija'?'Temperatura':'Aire',q.v,'°C')}${q.t==='conv'?num('hc','Coef. h',q.h,'W/m²K'):''}</div>`}`}
+ else h=`<h2>Placa</h2><p>100 × 50 mm, celdas de 1 mm</p>${mats(S.base,3)}`;
+ $('insp').innerHTML=h;
+ $('lay').innerHTML=S.shapes.map((s,i)=>`<button data-l="${i}" aria-pressed="${sel.k==='s'&&sel.i===i}">${sw(s.m)}${s.t==='c'?'Círculo':'Rectángulo'} ${i+1}</button>`).reverse().join('')+`<button data-l="-1" aria-pressed="${sel.k==='b'}">${sw(S.base)}Placa</button>`}
+function chart(){const v=$('ch'),W=v.clientWidth,H=v.clientHeight;if(!W)return;const[a,b]=rng(),L=42,Q=W-74,tm=Math.max(time,1),X=t=>L+(Q-L)*t/tm,Y=q=>70-(q-a)/(b-a)*60;v.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ let o=[a,(a+b)/2,b].map(q=>`<line x1="${L}" x2="${Q}" y1="${Y(q)}" y2="${Y(q)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(q)+4}" text-anchor="end">${Math.round(q)}°</text>`).join('')+`<text x="${L}" y="89">0 s</text><text x="${Q}" y="89" text-anchor="end">${tm.toFixed(0)} s</text>`;
+ if(hist.length>1){const y=[1,2].map(k=>Y(hist.at(-1)[k]));if(Math.abs(y[0]-y[1])<16){const m=(y[0]+y[1])/2,s=y[0]<y[1]?-8:8;y[0]=m+s;y[1]=m-s}
+ [1,2].forEach(k=>{const c=k===1?'var(--hot)':'var(--ink)';o+=`<path d="M${hist.map(h=>X(h[0]).toFixed(1)+' '+Y(h[k]).toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="2.2" ${k===2?'stroke-dasharray="6 4"':''}/><text x="${Q+8}" y="${y[k-1]+4}" style="fill:${c};font-weight:600">${'AB'[k-1]} ${hist.at(-1)[k].toFixed(1)}°</text>`})}
+ v.innerHTML=o}
+function live(){paint();chart();$('tm').textContent=time<100?time.toFixed(1)+' s':time.toFixed(0)+' s';
+ let q=0;if(ready&&time)for(let e=0;e<4;e++){const f=flux(e);if(f>0)q+=f}
+ $('ss').textContent=!time?'Sin simular':steady?'Régimen estacionario':`Entran ${(q/1000).toFixed(1)} kW por metro de espesor`;
+ $('runT').textContent=run?'Pausar':time&&!steady?'Continuar':steady?'Repetir':'Simular';$('runI').setAttribute('d',run?'M6 4v12M14 4v12':'M6 4l10 6-10 6z')}
+function all(){const[a,b]=rng();$('lo').textContent=a+' °C';$('hi').textContent=b+' °C';$('mG').setAttribute('aria-pressed',mode==='G');$('mT').setAttribute('aria-pressed',mode==='T');$('undo').disabled=!past.length;$('redo').disabled=!fut.length;edges();over();insp();live()}
+const save=()=>{try{localStorage.setItem('termico1',JSON.stringify(S))}catch(e){}};
+function push(){past.push(cl(S));if(past.length>60)past.shift();fut=[]}
+function changed(full=true){run=false;build();save();full?all():(edges(),over(),live())}
+function edit(f){push();f();changed()}
+function loop(){if(!run)return;adv(11);if(steady)run=false;live();if(run)requestAnimationFrame(loop)}
+function go(v){if(v){mode='T';if(!ready||steady)build();run=true;all();loop()}else{run=false;live()}}
+$('run').onclick=()=>go(!run);
+$('mG').onclick=()=>{run=false;mode='G';all()};$('mT').onclick=()=>{mode='T';all()};$('iso').onchange=paint;
+const hop=(a,b)=>{if(!a.length)return;b.push(cl(S));S=a.pop();if(sel.k==='s'&&!S.shapes[sel.i])sel={k:'b'};changed()};
+$('undo').onclick=()=>hop(past,fut);$('redo').onclick=()=>hop(fut,past);
+$('preset').onchange=e=>{const v=e.target.value;e.target.value='';if(v==='')return;edit(()=>{S=cl(PRE[v]);sel={k:'b'}});go(true)};
+const add=s=>{mode='G';edit(()=>{S.shapes.push(s);sel={k:'s',i:S.shapes.length-1}})};
+$('addR').onclick=()=>add(R(42,18,16,14,2));$('addC').onclick=()=>add(C(50,25,7,3));
+$('dup').onclick=()=>{if(sel.k==='s')add({...S.shapes[sel.i],x:S.shapes[sel.i].x+4,y:S.shapes[sel.i].y+4})};
+$('del').onclick=()=>{if(sel.k==='s')edit(()=>{S.shapes.splice(sel.i,1);sel={k:'b'}})};
+$('edges').onclick=e=>{const b=e.target.closest('[data-e]');if(b){sel={k:'e',i:+b.dataset.e};all()}};
+$('lay').onclick=e=>{const b=e.target.closest('[data-l]');if(b){sel=+b.dataset.l<0?{k:'b'}:{k:'s',i:+b.dataset.l};all()}};
+$('insp').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m)edit(()=>{sel.k==='s'?S.shapes[sel.i].m=+b.dataset.m:S.base=+b.dataset.m});if(b.dataset.t)edit(()=>{S.bc[sel.i].t=b.dataset.t})};
+const LIM={x:[0,100],y:[0,50],w:[1,100],h:[1,50],r:[1,50],v:[-200,2000],hc:[1,1e5]};
+$('insp').onchange=e=>{const k=e.target.dataset.n;if(!k)return;const v=parseFloat(e.target.value);if(!isFinite(v)){insp();return}const q=Math.max(LIM[k][0],Math.min(LIM[k][1],v));edit(()=>{if(sel.k==='s')S.shapes[sel.i][k]=q;else S.bc[sel.i][k==='hc'?'h':'v']=q})};
+let dr=null;const ov=$('ov'),pos=e=>{const r=$('plate').getBoundingClientRect();return[(e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*50]};
+ov.onpointerdown=e=>{const[x,y]=pos(e),near=(a,d)=>Math.hypot(x-a[0],y-a[1])<d;ov.setPointerCapture(e.pointerId);
+ if(sel.k==='s'&&near(hd(S.shapes[sel.i]),2.6)){push();dr={k:'z'};return}
+ if(mode==='T')for(let i=0;i<2;i++)if(near(S.pr[i],3)){dr={k:'p',i};return}
+ for(let i=S.shapes.length-1;i>=0;i--)if(inS(S.shapes[i],x,y)){sel={k:'s',i};dr={k:'m',o:[x-S.shapes[i].x,y-S.shapes[i].y],f:cl(S)};all();return}
+ sel={k:'b'};all()};
+ov.onpointermove=e=>{if(!dr)return;const[x,y]=pos(e),s=S.shapes[sel.i],r=(v,a,b)=>Math.max(a,Math.min(b,Math.round(v)));
+ if(dr.k==='p'){S.pr[dr.i]=[Math.max(0,Math.min(99,x)),Math.max(0,Math.min(49,y))];over();return}
+ if(dr.k==='m'){const a=r(x-dr.o[0],s.t==='c'?0:-s.w+2,98),b=r(y-dr.o[1],s.t==='c'?0:-s.h+2,48);if(a===s.x&&b===s.y)return;if(dr.f){past.push(dr.f);fut=[];dr.f=null}s.x=a;s.y=b}
+ else if(s.t==='c')s.r=r(Math.hypot(x-s.x,y-s.y),1,50);else{s.w=r(x-s.x,1,100);s.h=r(y-s.y,1,50)}
+ mode='G';run=false;paint();over()};
+ov.onpointerup=ov.onpointercancel=()=>{if(!dr)return;const k=dr.k,m=k==='z'||k==='m'&&!dr.f;dr=null;if(m)changed();else if(k==='p'){hist=[];nextH=time;save();if(time)hist.push([time,...S.pr.map(at)]);all()}};
+addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?hop(fut,past):hop(past,fut)}
+ else if((e.key==='Delete'||e.key==='Backspace')&&sel.k==='s')$('del').click();else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();go(!run)}});
+const cb=$('cb').getContext('2d'),ci=cb.createImageData(256,1);LUT.forEach((c,i)=>ci.data.set([...c,255],i*4));cb.putImageData(ci,0,0);
+const ro=new ResizeObserver(chart);ro.observe($('ch'));
+build();all();
+const warm=()=>{adv(30,90);live();if(time<90&&!steady&&!run&&mode==='T')setTimeout(warm,0)};setTimeout(warm,30);
+}
+</script></body></html>

@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'HeatEditor.Core' and '$(MSBuildProjectName)' != 'Heat'">
+    <None Include="$(MSBuildThisFileDirectory)../examples/hole.json;$(MSBuildThisFileDirectory)../examples/sink.json;$(MSBuildThisFileDirectory)../examples/bridge.json" Link="examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

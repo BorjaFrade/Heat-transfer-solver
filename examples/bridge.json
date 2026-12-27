@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "domain": {
+    "size_mm": [
+      100,
+      50
+    ],
+    "cell_mm": 1,
+    "material": "steel"
+  },
+  "initial_temperature": 20,
+  "shapes": [
+    {
+      "type": "rect",
+      "origin": [
+        0,
+        0
+      ],
+      "size": [
+        100,
+        17
+      ],
+      "material": "void"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        0,
+        33
+      ],
+      "size": [
+        100,
+        17
+      ],
+      "material": "void"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        0,
+        0
+      ],
+      "size": [
+        22,
+        50
+      ],
+      "material": "copper"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        78,
+        0
+      ],
+      "size": [
+        22,
+        50
+      ],
+      "material": "aluminum"
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "temperature",
+      "value": 150
+    },
+    "right": {
+      "type": "temperature",
+      "value": 20
+    },
+    "top": {
+      "type": "insulated"
+    },
+    "bottom": {
+      "type": "insulated"
+    }
+  },
+  "probes": {
+    "A": [
+      30,
+      25
+    ],
+    "B": [
+      70,
+      25
+    ]
+  }
+}
