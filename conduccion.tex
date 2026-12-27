@@ -1,0 +1,312 @@
+% Build with tectonic conduccion.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,xcolor}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\definecolor{blueink}{HTML}{174965}
+\newcommand{\topic}[1]{\section{\textcolor{blueink}{#1}}}
+\newcommand{\dt}{\Delta t}
+\newcommand{\dr}{\Delta r}
+\newcommand{\src}{\dot q_v}
+\newcommand{\lap}{\nabla^2}
+\begin{document}
+{\LARGE\bfseries Numerical heat conduction in solids}\par
+{\large A common solver for Cartesian, cylindrical and spherical grids}
+\topic{Physical model and input data}
+The objective is to compute the temperature in every grid cell at successive
+times. A bar, a plate and a hollow sphere can all use the same linear
+solver. The geometry determines the cell volumes, face areas, distances
+and neighbours. This document proposes a numerical design for
+\texttt{heat-solver-rs}.
+
+For a stationary solid with isotropic conductivity, Fourier's law gives
+the heat flux $\mathbf q=-k\nabla T$. Conservation of energy gives
+\[
+ \boxed{\rho c_p\,\partial_t T=\nabla\cdot(k\nabla T)+\src}.
+\]
+The density $\rho$ is in $\mathrm{kg/m^3}$, specific heat $c_p$ in
+$\mathrm{J/(kg\,K)}$, conductivity $k$ in $\mathrm{W/(m\,K)}$ and
+volumetric heat generation $\src$ in $\mathrm{W/m^3}$. For constant $k$
+the diffusion term becomes $k\lap T$. Keeping the divergence form allows
+different materials in adjacent cells.
+
+\subsection*{What defines a problem?}
+Specify the domain, grid, material properties, initial field
+$T(\mathbf x,0)=T_0(\mathbf x)$, source, time step and end time.
+Assign one condition to each exposed face. With outward unit normal
+$\mathbf n$, the outward heat flux is $q_n''=-k\nabla T\cdot\mathbf n$.
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Condition & Input & Physical meaning\\\midrule
+Dirichlet & $T=T_b$ & Prescribed surface temperature\\
+Neumann & $q_n''=q_b''$ & Positive flux removes heat\\
+Insulation or symmetry & $q_n''=0$ & No heat crosses the face\\
+Robin & $q_n''=h(T-T_\infty)$ & Convection to a fluid\\
+\bottomrule
+\end{tabular}
+\end{center}
+Here $h$ is in $\mathrm{W/(m^2\,K)}$. Boundary data and heat generation
+may depend on position and time. The linear formulation below assumes
+positive, time-independent material properties and prescribed sources.
+
+\subsection*{Choosing the dimension}
+Drop a coordinate only when the domain, material distribution, initial
+state, sources and boundary conditions preserve the corresponding
+symmetry. A finite cylinder heated at one end generally needs both $r$
+and $z$, even if the heating is uniform around its circumference.
+A local hot spot may require all three coordinates.
+\newpage
+\topic{From the heat equation to one equation per cell}
+Place each unknown $T_P$ at the centre of a cell $P$. Integrate the
+heat equation over its volume $V_P$ and apply the divergence theorem.
+With $C_P=\rho_P c_{p,P}V_P$ in $\mathrm{J/K}$, the balance is
+\[
+ C_P\frac{dT_P}{dt}=-\sum_{f} A_f q_{n,f}''+\src{}_P V_P .
+\]
+This is a finite-volume balance with centred finite differences for
+internal temperature gradients. On a uniform Cartesian grid with constant
+properties it gives the usual second differences.
+
+\subsection*{Internal faces}
+Let a face of area $A_f$ separate cells $P$ and $N$. The distances from
+their centres to the face along the normal are $d_P$ and $d_N$.
+Equating the heat rate on the two sides of the interface gives
+\[
+ k_P A_f\frac{T_P-T_f}{d_P}
+ =k_N A_f\frac{T_f-T_N}{d_N}.
+\]
+Eliminating the unknown face temperature $T_f$ gives the rate entering $P$,
+\[
+ \boxed{Q_{N\to P}=G_f(T_N-T_P)},\qquad
+ G_f=\frac{A_f}{d_P/k_P+d_N/k_N}.
+\]
+Store the same conductance in both rows. The two rates then cancel exactly
+in the global balance. This approximation assumes an orthogonal grid and
+perfect thermal contact.
+
+\subsection*{Boundary faces}
+Write each boundary contribution entering the cell as $B_f-H_f T_P$.
+For convection, the resistance from the centre to the surface and the
+resistance from the surface to the fluid act in series.
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Condition & $H_f$ $[\mathrm{W/K}]$ & $B_f$ $[\mathrm W]$\\\midrule
+Fixed temperature & $k_P A_f/d_P$ & $H_f T_b$\\
+Prescribed outward flux & $0$ & $-A_f q_b''$\\
+Insulated & $0$ & $0$\\
+Convection ($h>0$) & $A_f/(d_P/k_P+1/h)$ & $H_f T_\infty$\\
+\bottomrule
+\end{tabular}
+\end{center}
+For a uniform mesh the distance to a boundary is half a cell width.
+A fixed surface temperature therefore gives twice the conductance of an
+internal face of equal area in the same material. At a corner, add each
+boundary face separately.
+
+With $D_P=\sum_N G_{PN}+\sum_b H_b$ and
+$S_P=\src{}_P V_P+\sum_b B_b$, the complete equation is
+\[
+ C_P\frac{dT_P}{dt}+D_P T_P-\sum_N G_{PN}T_N=S_P .
+\]
+\newpage
+\topic{Cartesian grids in 1D, 2D and 3D}
+For constant conductivity the spatial operator is the sum of the second
+derivatives in the active directions. Denote the cell widths by
+$\Delta x,\Delta y,\Delta z$. The following table gives the geometry
+for a uniform grid. Opposite faces have equal area.
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Domain & Cell volume & Areas normal to active axes & Neighbours\\\midrule
+Bar, section $A$ & $A\Delta x$ & $A$ & up to 2\\
+Plate, thickness $e$ & $e\Delta x\Delta y$ &
+$e\Delta y,\ e\Delta x$ & up to 4\\
+Block & $\Delta x\Delta y\Delta z$ &
+$\Delta y\Delta z,\ \Delta x\Delta z,\ \Delta x\Delta y$ & up to 6\\
+\bottomrule
+\end{tabular}
+\end{center}
+The reduced models assume no heat flow in omitted directions. If a thin
+plate is approximately uniform through its thickness but loses heat from
+its broad faces, include those losses in the cell balance using a suitable
+through-thickness approximation.
+
+\subsection*{1D bar}
+For an interior cell, $G_x=kA/\Delta x$. Dividing the balance by $C_P$
+and writing $\alpha=k/(\rho c_p)$ and $s=\src/(\rho c_p)$ gives
+\[
+ \frac{dT_i}{dt}=\alpha\frac{T_{i-1}-2T_i+T_{i+1}}{\Delta x^2}+s_i .
+\]
+\subsection*{2D plate}
+The two additional faces contribute $G_y=ke\Delta x/\Delta y$ each.
+The resulting interior equation is
+\[
+ \frac{dT_{i,j}}{dt}=\alpha\left(
+ \frac{T_{i-1,j}-2T_{i,j}+T_{i+1,j}}{\Delta x^2}
+ +\frac{T_{i,j-1}-2T_{i,j}+T_{i,j+1}}{\Delta y^2}
+ \right)+s_{i,j}.
+\]
+\subsection*{3D block}
+With $P=(i,j,\ell)$ and $P\pm a$ the adjacent cells along axis $a$,
+\[
+ \frac{dT_P}{dt}=\alpha\sum_{a=x,y,z}
+ \frac{T_{P-a}-2T_P+T_{P+a}}{(\Delta a)^2}+s_P.
+\]
+At a boundary, replace the missing neighbour contribution using the
+boundary table. For piecewise constant materials use the face conductances
+directly. A single loop over faces then handles all three cases.
+
+\textbf{Indexing example.} With zero-based indices, use
+$p=i+N_x(j+N_y\ell)$. The strides are $1,N_x,N_xN_y$.
+Check each coordinate before applying a stride to avoid connecting the
+end of one row to the beginning of the next.
+\newpage
+\topic{Cylindrical and spherical grids}
+For constant $k$, the cylindrical Laplacian in $(r,\varphi,z)$ is
+\[
+ \lap T=\frac{1}{r}\partial_r(rT_r)+\frac{T_{\varphi\varphi}}{r^2}+T_{zz}.
+\]
+For spherical coordinates $(r,\theta,\varphi)$, with polar angle $\theta$
+and azimuth $\varphi$, it is
+\[
+ \lap T=\frac{1}{r^2}\partial_r(r^2T_r)
+ +\frac{\partial_\theta(\sin\theta\,T_\theta)}{r^2\sin\theta}
+ +\frac{T_{\varphi\varphi}}{r^2\sin^2\theta}.
+\]
+Use the same cell balance as before. Let $a,b$ be the inner and outer
+cell radii, $r_c=(a+b)/2$, and $r_f$ a radial face coordinate.
+Angles are in radians. Distances below are centre-to-face distances for
+coordinate midpoints.
+
+\subsection*{Cylinder or tube}
+For a sector of height $\Delta z$ and angle $\Delta\varphi$,
+\[
+ V=\tfrac12(b^2-a^2)\Delta\varphi\,\Delta z.
+\]
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Face normal & Area & Distance\\\midrule
+$r$ & $r_f\Delta\varphi\,\Delta z$ & $(b-a)/2$\\
+$\varphi$ & $(b-a)\Delta z$ & $r_c\Delta\varphi/2$\\
+$z$ & $(b^2-a^2)\Delta\varphi/2$ & $\Delta z/2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+For axisymmetric $r,z$ problems take $\Delta\varphi=2\pi$ and omit
+azimuthal faces. For purely radial conduction also omit axial faces and
+use the cylinder length for $\Delta z$.
+
+\subsection*{Sphere or spherical shell}
+Let $u,v$ be the polar bounds, $\theta_c=(u+v)/2$, $\theta_f$ a polar
+face coordinate and $w=\cos u-\cos v$. Then
+\[
+ V=\tfrac13(b^3-a^3)w\Delta\varphi.
+\]
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Face normal & Area & Distance\\\midrule
+$r$ & $r_f^2 w\Delta\varphi$ & $(b-a)/2$\\
+$\theta$ & $(b^2-a^2)\sin\theta_f\,\Delta\varphi/2$ & $r_c(v-u)/2$\\
+$\varphi$ & $(b^2-a^2)(v-u)/2$ & $r_c\sin\theta_c\,\Delta\varphi/2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+For radial symmetry use $u=0$, $v=\pi$, $\Delta\varphi=2\pi$ and radial
+faces only. For a full azimuthal mesh connect the last sector to the first.
+Skip zero-area faces at the origin, axis and poles. Cell centres stay away
+from coordinate singularities. Angular gradients use midpoint metric factors.
+\newpage
+\topic{Solving the coupled equations}
+Approximate $dT_P/dt$ by $(T_P^{n+1}-T_P^n)/\dt$ and evaluate heat
+rates at $t_{n+1}$. Backward Euler gives one sparse linear system per step,
+\[
+ \boxed{a_P T_P^{n+1}-\sum_N G_{PN} T_N^{n+1}=b_P},
+ \qquad
+ a_P=C_P/\dt+D_P,\quad b_P=C_P T_P^n/\dt+S_P^{n+1}.
+\]
+Each row couples the cell to its neighbours only. For example, an interior
+radial shell has two conductances $G_-,G_+$ computed from its two
+different face areas. Its row has coefficients $(-G_-,a_P,-G_+)$.
+The innermost cell of a solid has $G_-=0$.
+
+\subsection*{A solver that works in every dimension}
+Gauss--Seidel iteration updates each cell using the most recent neighbour
+values. Start with $U=T^n$ and keep the old field fixed in $b$.
+\begin{verbatim}
+Build cells and shared internal faces
+while time < end_time:
+    dt = min(requested_step, end_time - time)
+    assemble a, b and neighbour lists at time + dt
+    U = copy(T)
+    for sweep = 1 to max_sweeps:
+        for each cell P:
+            U[P] = (b[P] + sum(G[P,N]*U[N] for N adjacent)) / a[P]
+        R = max over P of abs(b[P] - a[P]*U[P] + sum(G[P,N]*U[N]))
+        if R <= abs_tol + rel_tol * max(abs(b)): break
+    if tolerance was not met: report failure and stop
+    T = U
+    time = time + dt
+    save(time, T)
+\end{verbatim}
+Evaluate the residual after a complete sweep. The absolute tolerance is
+in watts and the relative tolerance is dimensionless. Positive heat
+capacities make the transient matrix strictly diagonally dominant.
+Backward Euler is stable for linear diffusion, but large steps can obscure
+rapid changes. Halve $\dt$ to check temporal accuracy.
+
+\subsection*{Direct steady-state calculation}
+Remove both $C_P/\dt$ terms and solve the resulting system once.
+Each connected region needs a temperature reference, such as a fixed
+temperature or convection with $h>0$. With only prescribed fluxes, steady
+state requires $\sum_P S_P=0$ in each region. In that case fix a reference
+temperature or prescribe the mean to remove the arbitrary additive constant.
+\newpage
+\topic{Worked example: heating a three-cell bar}
+A bar of length $0.03\,\mathrm m$ and section $10^{-4}\,\mathrm{m^2}$
+starts at $0\,^\circ\mathrm C$. At $t=0$ the left face is brought to
+$100\,^\circ\mathrm C$ and the right face stays at $0\,^\circ\mathrm C$.
+The sides are insulated and there is no internal generation. Take
+$k=100\,\mathrm{W/(m\,K)}$, $\rho c_p=10^6\,\mathrm{J/(m^3\,K)}$
+and $\dt=1\,\mathrm s$.
+
+\subsection*{1. Assemble the coefficients}
+Three equal cells give $\Delta x=0.01\,\mathrm m$ and $V=10^{-6}\,\mathrm{m^3}$.
+For each cell $C/\dt=1\,\mathrm{W/K}$. Internal faces have
+$G=kA/\Delta x=1\,\mathrm{W/K}$ and each end has
+$H=kA/(\Delta x/2)=2\,\mathrm{W/K}$. The left boundary contributes
+$2\times100=200\,\mathrm W$ to the first row.
+\[
+ \begin{bmatrix}4&-1&0\\-1&3&-1\\0&-1&4\end{bmatrix}
+ \begin{bmatrix}T_1^1\\T_2^1\\T_3^1\end{bmatrix}
+ =\begin{bmatrix}200\\0\\0\end{bmatrix}.
+\]
+\subsection*{2. Iterate and advance}
+Starting from zero, the first sweep gives $U_1=200/4=50$,
+$U_2=(50+0)/3$ and $U_3=U_2/4$. Repeat until the residual is small.
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Sweep at $t=1\,\mathrm s$ & $U_1$ & $U_2$ & $U_3$\\\midrule
+1 & 50.000 & 16.667 & 4.167\\
+2 & 54.167 & 19.444 & 4.861\\
+Converged ($^\circ\mathrm C$) & 55.000 & 20.000 & 5.000\\
+\bottomrule
+\end{tabular}
+\end{center}
+At the next step the same matrix multiplies the new temperatures.
+The right-hand side becomes $(255,20,5)^\mathsf T$, giving
+$(72.25,34,9.75)^\mathsf T\,^\circ\mathrm C$ at $t=2\,\mathrm s$.
+
+\subsection*{3. Check conservation}
+During the first step, stored energy increases by
+$1(55+20+5)=80\,\mathrm J$. The implicit boundary rates give
+$[2(100-55)-2(5-0)]\times1=80\,\mathrm J$.
+Agreement checks the boundary signs and half-cell distances.
+For any mesh, compare $\sum_P C_P(T_P^{n+1}-T_P^n)$ with the step
+duration times net boundary input plus internal generation.
+\end{document}
