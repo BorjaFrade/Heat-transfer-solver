@@ -3,25 +3,45 @@
 Transient heat conduction in Cartesian solids. The Rust core uses cell-centred
 finite volumes, backward Euler and Gauss–Seidel iteration. The C# console
 app calls Rust through P/Invoke and renders CSV results with ScottPlot.
-See [the numerical design](conduccion.tex) for the equations.
+See [the numerical design](heat-conduction.tex) for the equations.
 
-## Run from the repository root
+## Build and launch Thermal Editor
 
-Use stable Rust (edition 2024) and the .NET 10 SDK. The first build
-downloads ScottPlot from NuGet. On macOS run
+Install stable Rust with Cargo (edition 2024), the native linker for your
+Rust toolchain and the .NET 10 SDK. Use a graphical desktop with the
+Avalonia platform libraries. The first build needs access to crates.io
+and NuGet. Run this command from the repository root.
 
-```sh
-cargo build --manifest-path core/Cargo.toml
-cargo test --manifest-path core/Cargo.toml
-dotnet build app
-export DYLD_LIBRARY_PATH="$PWD/core/target/debug"
+```bash
+bash run.sh
+```
+
+| Platform | Terminal | Native Rust library |
+|---|---|---|
+| Windows | Git Bash with native Windows Rust and .NET | `heat_solver_rs.dll` |
+| Linux | Bash | `libheat_solver_rs.so` |
+| macOS | Terminal, including the default zsh shell | `libheat_solver_rs.dylib` |
+
+The script builds Rust first, then the C# solution and console app in
+Release. It copies the native library beside the console executable and
+runs the Rust and C# test suites in Release. Build and test logs appear
+in the terminal. The [desktop editor](app/README.md) starts only if both
+builds and both test suites succeed. Any failure stops the script immediately.
+Keep the terminal open while the editor runs. Use `bash run.sh --build-only`
+to skip both tests and launch. The desktop editor uses its own 2D C# solver.
+
+## Run the Rust solver through the C# console
+
+After either build command, run the following from the repository root.
+The local library copy avoids changes to system library search paths.
+
+```bash
 mkdir -p results
 for name in bar plate block; do
-    dotnet run --no-build --project app -- examples/$name.json results/$name.csv
+    dotnet run -c Release --no-build --project app/cli -- examples/$name.json results/$name.csv
 done
 ```
 
-On Linux use LD_LIBRARY_PATH instead. On Windows add core/target/debug to PATH.
 Edit a copy of an example JSON to configure a case. The app reports progress
 and saves a PNG next to each new CSV. Choose fresh CSV names on subsequent
 runs. A failed simulation can leave a partial CSV.
@@ -29,7 +49,7 @@ runs. A failed simulation can leave a partial CSV.
 ## Plot existing results
 
 ```sh
-dotnet run --project app -- --plot results/bar.csv
+dotnet run -c Release --project app/cli -- --plot results/bar.csv
 ```
 
 This command requires only .NET and the solver CSV. It replaces the matching
@@ -39,14 +59,21 @@ ScottPlot shows up to five profiles for a bar, the final temperature map
 for a plate or a near-midplane xy slice for a block. Distances are shown
 in centimetres.
 
-## Case format and limits
+## Tests
+
+```bash
+cargo test --release --manifest-path core/Cargo.toml
+dotnet test app/HeatEditor.sln -c Release
+```
+
+## Rust case format and limits
 
 - cells and lengths_m follow x, y, z order. Use one cell and insulated
   faces along inactive axes. The grid supports up to one million cells.
 - faces_c follows x−, x+, y−, y+, z−, z+ order. Use a constant surface
   temperature in °C or null for insulation.
 - conductivity (W/m/K), density (kg/m³), specific_heat (J/kg/K) and
-  initial_c (°C) are uniform. Duration equals dt_s (seconds) times steps.
+  initial_c (°C) are uniform. Duration equals dt (seconds) times steps.
 - The solver stops when the maximum absolute row residual after scaling
   by dt / cell heat capacity falls below 1e-9 K, or fails after 10,000 sweeps.
 - Radial grids, convection, heat generation and animations remain future work.
