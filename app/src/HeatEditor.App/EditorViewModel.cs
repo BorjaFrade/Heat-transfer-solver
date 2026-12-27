@@ -27,5 +27,4 @@ public partial class EditorViewModel : ObservableObject
     public void Mode(bool thermal){Thermal=thermal;Changed?.Invoke();}
     public void Reset(){}
     public void Toggle(){}
-    public void Tool(string key){}
 }
