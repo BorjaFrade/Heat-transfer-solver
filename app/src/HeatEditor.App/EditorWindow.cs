@@ -7,90 +7,103 @@ namespace HeatEditor.App;
 
 public partial class EditorWindow : Window
 {
-    readonly EditorViewModel vm=new();
-    readonly ContentControl stage=new(),inspector=new(),footer=new(),header=new();
-    readonly string[] presets=["new","hole","sink","bridge"];
-    readonly string[] edges=["left","right","top","bottom"];
-    public EditorWindow(){
-        DataContext=vm;
+    readonly EditorViewModel vm = new();
+    readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
+    readonly string[] presets = ["new", "hole", "sink", "bridge"];
+    readonly string[] edges = ["left", "right", "top", "bottom"];
+    public EditorWindow()
+    {
+        DataContext = vm;
         ConnectFiles();
-        Title=L("title");Width=1360;Height=860;MinWidth=960;MinHeight=640;
-        FontFamily=new(Assets+"#Onest");
-        FontSize=14;
-        var grid=new Grid{Margin=new(12),ColumnDefinitions=new("*,292"),RowDefinitions=new("46,*,132"),RowSpacing=12,ColumnSpacing=12};
-        Place(grid,header,0,0,2);Place(grid,stage,0,1);Place(grid,inspector,1,1);Place(grid,footer,0,2,2);
-        foreach(var host in new[]{header,stage,inspector,footer}){
-            host.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-            host.VerticalContentAlignment=VerticalAlignment.Stretch;
+        Opened += Review;
+        Title = L("title"); Width = 1360; Height = 860; MinWidth = 960; MinHeight = 640;
+        FontFamily = new(Assets + "#Onest");
+        FontSize = 14;
+        var grid = new Grid { Margin = new(12), ColumnDefinitions = new("*,292"), RowDefinitions = new("46,*,132"), RowSpacing = 12, ColumnSpacing = 12 };
+        Place(grid, header, 0, 0, 2); Place(grid, stage, 0, 1); Place(grid, inspector, 1, 1); Place(grid, footer, 0, 2, 2);
+        foreach (var host in new[] { header, stage, inspector, footer })
+        {
+            host.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            host.VerticalContentAlignment = VerticalAlignment.Stretch;
         }
-        Content=grid;
-        vm.Changed+=Refresh;
-        timer.Tick+=(_,_)=>{if(vm.Poll())UpdateFrame();};timer.Start();
-        Closed+=(_,_)=>{timer.Stop();vm.Reset();};
-        ActualThemeVariantChanged+=(_,_)=>Refresh();
+        Content = new Border { Child = grid };
+        vm.Changed += Refresh;
+        timer.Tick += (_, _) => { if (vm.Poll()) UpdateFrame(); }; timer.Start();
+        Closed += (_, _) => { timer.Stop(); vm.Reset(); };
+        ActualThemeVariantChanged += (_, _) => Refresh();
         Refresh();
     }
 
-    void Refresh(){
-        Dark=ActualThemeVariant==ThemeVariant.Dark;
-        Background=Bg;Foreground=Fg;
-        var top=new Grid{ColumnDefinitions=new("Auto,*,Auto")};
-        var left=Row(5);
-        left.Children.Add(Label(Title!,17,true));
-        var examples=Btn(L("examples"),()=>{},L("examples")+"  ▾");
-        examples.Background=PanelColor;
-        var menu=new MenuFlyout();
-        foreach(var id in presets){
-            var item=Named(new MenuItem{Header=L(id)},L(id));
-            item.Click+=(_,_)=>Preset(id);
+    void Refresh()
+    {
+        Dark = ActualThemeVariant == ThemeVariant.Dark;
+        Background = Bg; Foreground = Fg; ((Border)Content!).Background = Bg;
+        var top = new Grid { ColumnDefinitions = new("Auto,*,Auto") };
+        var left = Row(5);
+        left.Children.Add(Label(Title!, 17, true));
+        var examples = Btn(L("examples"), () => { }, L("examples") + "  ▾");
+        examples.Background = PanelColor;
+        var menu = new MenuFlyout();
+        foreach (var id in presets)
+        {
+            var item = Named(new MenuItem { Header = L(id) }, L(id));
+            item.Click += (_, _) => Preset(id);
             menu.Items.Add(item);
         }
-        examples.Flyout=menu;
+        examples.Flyout = menu;
         left.Children.Add(examples);
-        foreach(var (key,icon) in new[]{("open","M2,17 L2,4 L9,4 L11,7 L19,7 L19,10 M2,18 L5,10 L22,10 L19,18 Z"),("save","M3,3 L17,3 L21,7 L21,21 L3,21 Z M7,3 V10 H16 V3 M7,21 V14 H17 V21"),("undo","M9,4 L3,10 L9,16 M4,10 H15 A5,5 0 0 1 15,20 H11"),("redo","M15,4 L21,10 L15,16 M20,10 H9 A5,5 0 0 0 9,20 H13")}){
-            var b=Btn(L(key),()=>Command(key),new Avalonia.Controls.Shapes.Path{Data=Geometry.Parse(icon),Stroke=Soft,StrokeThickness=1.8,Width=24,Height=24});
-            b.Padding=new(6);b.Background=Brushes.Transparent;
-            b.IsEnabled=key switch{"undo"=>vm.History.CanUndo,"redo"=>vm.History.CanRedo,_=>true};
+        foreach (var (key, icon) in new[] { ("open", "M2,17 L2,4 L9,4 L11,7 L19,7 L19,10 M2,18 L5,10 L22,10 L19,18 Z"), ("save", "M3,3 L17,3 L21,7 L21,21 L3,21 Z M7,3 V10 H16 V3 M7,21 V14 H17 V21"), ("undo", "M9,4 L3,10 L9,16 M4,10 H15 A5,5 0 0 1 15,20 H11"), ("redo", "M15,4 L21,10 L15,16 M20,10 H9 A5,5 0 0 0 9,20 H13") })
+        {
+            var b = Btn(L(key), () => Command(key), new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = Soft, StrokeThickness = 1.8, Width = 24, Height = 24 });
+            b.Padding = new(6); b.Background = Brushes.Transparent;
+            b.IsEnabled = key switch { "undo" => vm.History.CanUndo, "redo" => vm.History.CanRedo, _ => true };
             left.Children.Add(b);
         }
-        Place(top,left,0);
-        var right=Row(10);
-        var modes=Row(0);
-        foreach(bool heat in new[]{false,true}){
-            var b=Btn(L(heat?"heat":"geometry"),()=>vm.Mode(heat));
-            b.Background=heat==vm.Thermal?Fg:Brushes.Transparent;
-            b.Foreground=heat==vm.Thermal?Bg:Soft;
+        Place(top, left, 0);
+        var right = Row(10);
+        var modes = Row(0);
+        foreach (bool heat in new[] { false, true })
+        {
+            var b = Btn(L(heat ? "heat" : "geometry"), () => vm.Mode(heat));
+            b.Background = heat == vm.Thermal ? Fg : Brushes.Transparent;
+            b.Foreground = heat == vm.Thermal ? Bg : Soft;
             modes.Children.Add(b);
         }
-        right.Children.Add(Card(modes,4,13));
-        var run=Btn(L("run"),vm.Toggle,"▶   "+L("run"));
-        run.Background=Accent;run.Foreground=Ink("#ffffff","#2A0F1C");run.Height=42;run.Width=126;run.FontWeight=FontWeight.SemiBold;
+        right.Children.Add(Card(modes, 4, 13));
+        var run = Btn(L("run"), vm.Toggle);
+        run.Background = Accent; run.Foreground = Ink("#ffffff", "#2A0F1C"); run.Height = 42; run.Width = 126; run.FontWeight = FontWeight.SemiBold;
         right.Children.Add(run);
-        Place(top,right,2);header.Content=top;
-        var work=new Grid();
-        var dock=new StackPanel{Spacing=3};
-        foreach(var (key,icon) in new[]{("rect","▭"),("circle","○"),("copy","⧉"),("delete","×")}){
-            var b=Btn(L(key),()=>vm.Tool(key),new StackPanel{Children={
-                new TextBlock{Text=icon,FontSize=22,HorizontalAlignment=HorizontalAlignment.Center},Label(L(key=="rect"?"short":key),12)}});
-            b.Background=Brushes.Transparent;b.Width=64;b.Padding=new(1,5);
-            b.IsEnabled=key is "rect" or "circle" || vm.Selection>=0;
+        Place(top, right, 2); header.Content = top;
+        var work = new Grid();
+        var dock = new StackPanel { Spacing = 3 };
+        foreach (var (key, icon) in new[] { ("rect", "▭"), ("circle", "○"), ("copy", "⧉"), ("delete", "×") })
+        {
+            var b = Btn(L(key), () => vm.Tool(key), new StackPanel
+            {
+                Children ={
+                new TextBlock{Text=icon,FontSize=22,HorizontalAlignment=HorizontalAlignment.Center},Label(L(key=="rect"?"short":key),12)}
+            });
+            b.Background = Brushes.Transparent; b.Width = 64; b.Padding = new(1, 5);
+            b.IsEnabled = key is "rect" or "circle" || vm.Selection >= 0;
             dock.Children.Add(b);
         }
-        var tools=Card(dock,5,16);tools.HorizontalAlignment=HorizontalAlignment.Left;tools.VerticalAlignment=VerticalAlignment.Center;
-        work.Children.Add(tools);stage.Content=work;
-        inspector.Content=Card(Label(L("plate")));
-        footer.Content=Card(Label(L("initial")));
-        Populate(work,run);
+        var tools = Card(dock, 5, 16); tools.HorizontalAlignment = HorizontalAlignment.Left; tools.VerticalAlignment = VerticalAlignment.Center;
+        work.Children.Add(tools); stage.Content = work;
+        inspector.Content = Card(Label(L("plate")));
+        footer.Content = Card(Label(L("initial")));
+        Populate(work, run);
     }
-    void Command(string key){
-        if(key is "undo" or "redo")vm.Undo(key=="redo");
+    void Command(string key)
+    {
+        if (key is "undo" or "redo") vm.Undo(key == "redo");
         else FileAction(key);
     }
-    void Preset(string key){
-        var p=EditorViewModel.Example(key=="new"?"hole":key);
-        vm.Edit(key=="new"?p with{Shapes=[],Edges=[new(),new(),new(),new()]}:p);
-        if(key!="new")vm.Toggle();else vm.Mode(false);
+    void Preset(string key)
+    {
+        var p = EditorViewModel.Example(key == "new" ? "hole" : key);
+        vm.Edit(key == "new" ? p with { Shapes = [], Edges = [new(), new(), new(), new()] } : p);
+        if (key != "new") vm.Toggle(); else vm.Mode(false);
     }
     partial void FileAction(string key);
-    partial void Populate(Grid work,Button run);
+    partial void Populate(Grid work, Button run);
 }
