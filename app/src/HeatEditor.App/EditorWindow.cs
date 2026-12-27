@@ -13,6 +13,7 @@ public partial class EditorWindow : Window
     readonly string[] edges=["left","right","top","bottom"];
     public EditorWindow(){
         DataContext=vm;
+        ConnectFiles();
         Title=L("title");Width=1360;Height=860;MinWidth=960;MinHeight=640;
         FontFamily=new(Assets+"#Onest");
         FontSize=14;
@@ -88,6 +89,7 @@ public partial class EditorWindow : Window
     void Preset(string key){
         var p=EditorViewModel.Example(key=="new"?"hole":key);
         vm.Edit(key=="new"?p with{Shapes=[],Edges=[new(),new(),new(),new()]}:p);
+        if(key!="new")vm.Toggle();else vm.Mode(false);
     }
     partial void FileAction(string key);
     partial void Populate(Grid work,Button run);
