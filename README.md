@@ -22,6 +22,11 @@ bash run.sh
 | Linux | Bash | `libheat_solver_rs.so` |
 | macOS | Terminal, including the default zsh shell | `libheat_solver_rs.dylib` |
 
+Every build, including `--build-only`, starts by cleaning `core/target`
+and removing the app projects' `bin`, `obj`, `TestResults` and
+`.avalonia-build-tasks` directories across all configurations. Saved cases,
+simulation results and shared Cargo and NuGet caches are preserved.
+
 The script builds Rust first, then the C# solution and console app in
 Release. It copies the native library beside the console executable and
 runs the Rust and C# test suites in Release. Build and test logs appear

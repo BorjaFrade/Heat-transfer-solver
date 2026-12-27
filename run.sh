@@ -27,15 +27,24 @@ case "$(uname -s)" in
     *) echo "Unsupported platform. On Windows, use Git Bash." >&2; exit 1 ;;
 esac
 
-stages=5
+stages=6
 if [[ ${1:-} == --build-only ]]; then
-    stages=2
+    stages=3
 fi
 
-printf '\n[1/%s] Building Rust solver (release)\n' "$stages"
+printf '\n[1/%s] Cleaning Rust and .NET build outputs and test artifacts\n' "$stages"
+cargo clean --manifest-path core/Cargo.toml --target-dir core/target
+# Remove stale files that MSBuild may no longer track, including the copied
+# native library. The app root also contains outputs from the original CLI.
+for project in app app/cli app/src/HeatEditor.App app/src/HeatEditor.Core app/tests/HeatEditor.Core.Tests; do
+    printf 'Cleaning %s build directories\n' "$project"
+    rm -rf -- "$project/bin" "$project/obj" "$project/TestResults" "$project/.avalonia-build-tasks"
+done
+
+printf '\n[2/%s] Building Rust solver (release)\n' "$stages"
 cargo build --release --locked --manifest-path core/Cargo.toml --target-dir core/target
 
-printf '\n[2/%s] Building C# editor and CLI (Release)\n' "$stages"
+printf '\n[3/%s] Building C# editor and CLI (Release)\n' "$stages"
 dotnet build app/HeatEditor.sln --configuration Release --verbosity normal
 dotnet build app/cli/Heat.csproj --configuration Release --verbosity normal
 
@@ -46,11 +55,11 @@ if [[ ${1:-} == --build-only ]]; then
     exit 0
 fi
 
-printf '\n[3/5] Running Rust tests (release)\n'
+printf '\n[4/6] Running Rust tests (release)\n'
 cargo test --release --locked --manifest-path core/Cargo.toml --target-dir core/target
 
-printf '\n[4/5] Running C# tests (Release)\n'
+printf '\n[5/6] Running C# tests (Release)\n'
 dotnet test app/HeatEditor.sln --configuration Release --no-build --logger "console;verbosity=normal"
 
-printf '\n[5/5] All tests passed. Starting Thermal Editor (Release)\n'
+printf '\n[6/6] All tests passed. Starting Thermal Editor (Release)\n'
 exec dotnet run --project app/src/HeatEditor.App/HeatEditor.App.csproj --configuration Release --no-build

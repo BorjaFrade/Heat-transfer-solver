@@ -22,7 +22,10 @@ and the standard Avalonia platform libraries are needed for the editor.
 bash ../run.sh
 ```
 
-The [launcher](../run.sh) builds Rust first, then the C# solution and
+The [launcher](../run.sh) cleans Rust and .NET build outputs, intermediate
+files and test artifacts before every build, including `--build-only`.
+It preserves saved cases, simulation results and shared package caches.
+It then builds Rust, followed by the C# solution and
 console app in Release. It runs the Rust and C# tests in Release and
 streams the results to the terminal. Any build or test failure stops the
 script before Thermal Editor opens. Use `bash ../run.sh --build-only`
