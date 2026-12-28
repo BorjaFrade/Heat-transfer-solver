@@ -9,8 +9,8 @@ public partial class EditorWindow : Window
 {
     readonly EditorViewModel vm = new();
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
-    readonly string[] presets = ["new", "hole", "sink", "bridge"];
-    readonly string[] edges = ["left", "right", "top", "bottom"];
+    readonly string[] presets = ["hole", "sink", "bridge"];
+    readonly string[] edges = ["left", "right", "top", "bottom", "front", "back"];
     public EditorWindow()
     {
         DataContext = vm;
@@ -52,7 +52,14 @@ public partial class EditorWindow : Window
         }
         examples.Flyout = menu;
         left.Children.Add(examples);
-        foreach (var (key, icon) in new[] { ("open", "M2,17 L2,4 L9,4 L11,7 L19,7 L19,10 M2,18 L5,10 L22,10 L19,18 Z"), ("save", "M3,3 L17,3 L21,7 L21,21 L3,21 Z M7,3 V10 H16 V3 M7,21 V14 H17 V21"), ("undo", "M9,4 L3,10 L9,16 M4,10 H15 A5,5 0 0 1 15,20 H11"), ("redo", "M15,4 L21,10 L15,16 M20,10 H9 A5,5 0 0 0 9,20 H13") })
+        foreach (var (key, icon) in new[]
+        {
+            ("new", "M4,2 H14 L20,8 V22 H4 Z M14,2 V8 H20 M8,14 H16 M12,10 V18"),
+            ("open", "M2,17 L2,4 L9,4 L11,7 L19,7 L19,10 M2,18 L5,10 L22,10 L19,18 Z"),
+            ("save", "M3,3 L17,3 L21,7 L21,21 L3,21 Z M7,3 V10 H16 V3 M7,21 V14 H17 V21"),
+            ("undo", "M9,4 L3,10 L9,16 M4,10 H15 A5,5 0 0 1 15,20 H11"),
+            ("redo", "M15,4 L21,10 L15,16 M20,10 H9 A5,5 0 0 0 9,20 H13")
+        })
         {
             var b = Btn(L(key), () => Command(key), new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = Soft, StrokeThickness = 1.8, Width = 24, Height = 24 });
             b.Padding = new(6); b.Background = Brushes.Transparent;
@@ -97,14 +104,19 @@ public partial class EditorWindow : Window
     }
     void Command(string key)
     {
-        if (key is "undo" or "redo") vm.Undo(key == "redo");
+        if (key == "new")
+        {
+            var plate = EditorViewModel.Example("hole") with { Shapes = [], Edges = [new(), new(), new(), new(), new(), new()] };
+            vm.Thermal = false;
+            vm.Edit(plate);
+        }
+        else if (key is "undo" or "redo") vm.Undo(key == "redo");
         else FileAction(key);
     }
     void Preset(string key)
     {
-        var p = EditorViewModel.Example(key == "new" ? "hole" : key);
-        vm.Edit(key == "new" ? p with { Shapes = [], Edges = [new(), new(), new(), new()] } : p);
-        if (key != "new") vm.Toggle(); else vm.Mode(false);
+        vm.Edit(EditorViewModel.Example(key));
+        vm.Toggle();
     }
     partial void FileAction(string key);
     partial void Populate(Grid work, Button run);

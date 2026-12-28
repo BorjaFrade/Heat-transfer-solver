@@ -44,7 +44,7 @@ public partial class EditorWindow
                     await Task.Delay(300); Capture("dark");
                 }
             }
-            Preset("new"); vm.Tool("rect");
+            Command("new"); vm.Tool("rect");
             string file = Path.Combine(directory, Guid.NewGuid() + ".json");
             WriteLocal(file, vm.Model);
             vm.Load(CaseFile.Read(File.ReadAllText(file)));
