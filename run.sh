@@ -61,5 +61,5 @@ cargo test --release --locked --manifest-path core/Cargo.toml --target-dir core/
 printf '\n[5/6] Running C# tests (Release)\n'
 dotnet test app/HeatEditor.sln --configuration Release --no-build --logger "console;verbosity=normal"
 
-printf '\n[6/6] All tests passed. Starting Thermal Editor (Release)\n'
+printf '\n[6/6] All tests passed. Starting HeatSim (Release)\n'
 exec dotnet run --project app/src/HeatEditor.App/HeatEditor.App.csproj --configuration Release --no-build

@@ -43,7 +43,7 @@
   "map": "Temperature map",
   "traces": "Probe histories",
   "seconds": "Time (s)",
-  "title": "Thermal Editor",
+  "title": "HeatSim",
   "examples": "Examples",
   "hole": "Plate with a hole",
   "sink": "Aluminum heat sink",

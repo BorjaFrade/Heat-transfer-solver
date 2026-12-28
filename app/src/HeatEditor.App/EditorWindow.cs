@@ -8,6 +8,8 @@ namespace HeatEditor.App;
 public partial class EditorWindow : Window
 {
     readonly EditorViewModel vm = new();
+    readonly Avalonia.Media.Imaging.Bitmap logo;
+    TextBlock appName = null!;
     Button restart = null!, stop = null!;
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
     readonly string[] presets = ["hole", "sink", "bridge"];
@@ -17,6 +19,9 @@ public partial class EditorWindow : Window
         DataContext = vm;
         ConnectFiles();
         Opened += Review;
+        Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.ico")));
+        using var image = Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.png"));
+        logo = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(image, 96);
         Title = L("title"); Width = 1360; Height = 860; MinWidth = 960; MinHeight = 640;
         FontFamily = new(Assets + "#Onest");
         FontSize = 14;
@@ -29,8 +34,9 @@ public partial class EditorWindow : Window
         }
         Content = new Border { Child = grid };
         vm.Changed += Refresh;
+        SizeChanged += (_, _) => appName.IsVisible = Bounds.Width >= 1230;
         timer.Tick += (_, _) => { if (vm.Poll()) UpdateFrame(); }; timer.Start();
-        Closed += (_, _) => { timer.Stop(); vm.Reset(); };
+        Closed += (_, _) => { timer.Stop(); vm.Reset(); logo.Dispose(); };
         ActualThemeVariantChanged += (_, _) => Refresh();
         Refresh();
     }
@@ -40,8 +46,11 @@ public partial class EditorWindow : Window
         Dark = ActualThemeVariant == ThemeVariant.Dark;
         Background = Bg; Foreground = Fg; ((Border)Content!).Background = Bg;
         var top = new Grid { ColumnDefinitions = new("Auto,*,Auto") };
-        var left = Row(5);
-        left.Children.Add(Label(Title!, 17, true));
+        var left = Row(3);
+        appName = Label(Title!, 17, true);
+        appName.IsVisible = Bounds.Width >= 1230;
+        left.Children.Add(new Image { Source = logo, Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center });
+        left.Children.Add(appName);
         var examples = Btn(L("examples"), () => { }, L("examples") + "  ▾");
         examples.Background = PanelColor;
         var menu = new MenuFlyout();

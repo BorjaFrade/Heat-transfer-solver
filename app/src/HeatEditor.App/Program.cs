@@ -28,6 +28,7 @@ public class EditorApp : Application
 
     public override void Initialize()
     {
+        Name = "HeatSim";
         var theme = new FluentTheme();
         theme.Palettes[ThemeVariant.Light] = new ColorPaletteResources { Accent = Color.Parse("#B02A5F") };
         theme.Palettes[ThemeVariant.Dark] = new ColorPaletteResources { Accent = Color.Parse("#FF7F9F") };
@@ -43,7 +44,7 @@ public class EditorApp : Application
 
 static class Ui
 {
-    public const string Assets = "avares://HeatEditor.App/Assets/";
+    public const string Assets = "avares://HeatSim/Assets/";
     static readonly Dictionary<string, string> Text = JsonSerializer.Deserialize<Dictionary<string, string>>(
         AssetLoader.Open(new Uri(Assets + "en.json")))!;
     public static string L(string key) => Text[key];

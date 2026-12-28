@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Thermal Editor</title>
+<title>HeatSim</title>
 <meta name="description" content="Interactive plate geometry editor and 2D heat conduction simulator with material layers, boundary conditions, contours and two temperature probes.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
 <style>
@@ -41,7 +41,7 @@ header select{height:40px;border:0;border-radius:12px;background:var(--panel);pa
 </style>
 <div class="app">
 <header>
-<h1>Thermal Editor</h1>
+<h1>HeatSim</h1>
 <select id="preset" aria-label="Example"><option value="">Examples</option><option value="0">Plate with a hole</option><option value="1">Aluminum heat sink</option><option value="2">Thermal bridge</option></select>
 <button class="ic" id="undo" aria-label="Undo"><svg class="i"><path d="M8 5 4 9l4 4M4 9h8a4 4 0 0 1 0 8h-2"/></svg></button>
 <button class="ic" id="redo" aria-label="Redo"><svg class="i"><path d="m12 5 4 4-4 4M16 9H8a4 4 0 0 0 0 8h2"/></svg></button>
