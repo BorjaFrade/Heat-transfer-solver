@@ -1,11 +1,15 @@
-# heat-solver-rs
+# HeatSim
 
-Transient heat conduction in Cartesian solids. The Rust core uses cell-centred
-finite volumes, backward Euler and Gauss–Seidel iteration. The C# console
-app calls Rust through P/Invoke and renders CSV results with ScottPlot.
+HeatSim models transient conduction in bars, plates, blocks and radial
+cylindrical or spherical shells. The Avalonia desktop app and C# console
+share a Rust finite-volume engine via P/Invoke. ScottPlot renders results.
+The console uses backward Euler with Gauss–Seidel iteration.
 See [the numerical design](heat-conduction.tex) for the equations.
 
-## Build and launch Thermal Editor
+## Build and launch HeatSim
+
+On macOS, `bash run.sh` builds and launches
+`app/src/HeatEditor.App/bin/Release/HeatSim.app` with its Dock icon.
 
 Install stable Rust with Cargo (edition 2024), the native linker for your
 Rust toolchain and the .NET 10 SDK. Use a graphical desktop with the
@@ -33,7 +37,7 @@ runs the Rust and C# test suites in Release. Build and test logs appear
 in the terminal. The [desktop editor](app/README.md) starts only if both
 builds and both test suites succeed. Any failure stops the script immediately.
 Keep the terminal open while the editor runs. Use `bash run.sh --build-only`
-to skip both tests and launch. The desktop editor uses its own 2D C# solver.
+to skip both tests and launch. Open **Settings** to choose geometry, mesh and integration method.
 
 ## Run the Rust solver through the C# console
 
