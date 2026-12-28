@@ -135,11 +135,12 @@ public partial class EditorWindow
             var mat = s?.Material ?? p.Base;
             Add(Label(L(s == null ? "plate" : s.Circle ? "circle" : "rect"), 17, true));
             Add(Label(s == null ? $"{p.Width} × {p.Height} mm · {L("cell")} {p.Cell} mm" :
-                mat == Material.Void ? L("voidInfo") : $"k = {Solver.K(mat)} W/(m·K)", 13));
+                mat == Material.Void ? L("voidInfo") : $"k = {Solver.K(mat, p.Custom)} W/(m·K)", 13));
             Section("material");
             var mats = new Grid { ColumnDefinitions = new("*,*"), RowDefinitions = new("Auto,Auto"), RowSpacing = 6, ColumnSpacing = 6 };
             foreach (var m in Enum.GetValues<Material>())
             {
+                if (m == Material.Custom) continue;
                 if (m == Material.Void && s == null) continue;
                 Place(mats, Choice(L(m.ToString().ToLowerInvariant()), () =>
                 {
@@ -147,6 +148,12 @@ public partial class EditorWindow
                 }, m == mat, m), (int)m % 2, (int)m / 2);
             }
             Add(mats);
+            Add(Choice(MaterialName(p, Material.Custom), () =>
+            {
+                if (p.Custom == null) EditMaterial(true);
+                else if (s == null) vm.Edit(p with { Base = Material.Custom });
+                else vm.SetShape(s with { Material = Material.Custom });
+            }, mat == Material.Custom, Material.Custom));
             if (s != null)
             {
                 Section("dimensions");

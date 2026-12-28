@@ -33,7 +33,7 @@ sealed partial class PlateView : Panel
     int target = -1, probe = -1;
     bool resize;
     Position start;
-    public static string Swatch(Material m) => m switch { Material.Steel => "#a9a6b0", Material.Copper => "#e39a72", Material.Aluminum => "#dfe1e8", _ => "#00000000" };
+    public static string Swatch(Material m) => m switch { Material.Steel => "#a9a6b0", Material.Copper => "#e39a72", Material.Custom => "#87c8be", Material.Aluminum => "#dfe1e8", _ => "#00000000" };
     public PlateView(EditorViewModel model, TextBlock info)
     {
         vm = model; hover = info; p = vm.Model;
@@ -103,7 +103,7 @@ sealed partial class PlateView : Panel
         using var fill = new SKPaint { IsAntialias = true };
         void MaterialFill(Material m)
         {
-            var end = m switch { Material.Steel => "#8d8a95", Material.Copper => "#c4703f", _ => "#bfc3cf" };
+            var end = m switch { Material.Steel => "#8d8a95", Material.Custom => "#40847e", Material.Copper => "#c4703f", _ => "#bfc3cf" };
             using var shader = SKShader.CreateLinearGradient(new(0, 0), new(rect.Width / 2, rect.Height),
                 [SKColor.Parse(Swatch(m)), SKColor.Parse(end)], null, SKShaderTileMode.Clamp);
             fill.Shader = shader;
@@ -171,7 +171,7 @@ sealed partial class PlateView : Panel
         string text = "";
         if (area.Contains(pt))
         {
-            text = $"{q.X:F1}, {q.Y:F1} mm   ·   " + L(p.At(q.X, q.Y).ToString().ToLowerInvariant());
+            text = $"{q.X:F1}, {q.Y:F1} mm   ·   " + EditorWindow.MaterialName(p, p.At(q.X, q.Y));
             Readout(q, ref text);
         }
         hover.Text = text;
