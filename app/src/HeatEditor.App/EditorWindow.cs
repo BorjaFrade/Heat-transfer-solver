@@ -70,6 +70,7 @@ public partial class EditorWindow : Window
         left.Children.Add(ExportMenu());
         Place(top, left, 0);
         var right = Row(3);
+        right.Children.Add(Btn(L("settings"), ConfigureSimulation));
         right.Children.Add(Btn(L("materials"), () => EditMaterial(false)));
         var modes = Row(0);
         foreach (bool heat in new[] { false, true })

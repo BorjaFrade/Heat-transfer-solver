@@ -56,6 +56,7 @@ public partial class EditorWindow
     {
         surface = new PlateView(vm, hover);
         work.Children.Insert(0, surface);
+        work.Children.Add(ModelControls());
         hover.HorizontalAlignment = HorizontalAlignment.Center;
         hover.VerticalAlignment = VerticalAlignment.Bottom;
         hover.Foreground = Soft; hover.IsHitTestVisible = false;

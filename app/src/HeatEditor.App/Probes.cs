@@ -37,6 +37,32 @@ public partial class EditorWindow
 {
     string SideLabel(Plate p, int i) => L(p.Radial && i < 2 ? i == 1 ? "outerEdge" : p.Options.InnerRadius == 0 ? "axis" : "innerEdge" : edges[i]);
 
+    Control ModelControls()
+    {
+        var p = vm.Model;
+        var tools = Row();
+        var mode = Btn(L(p.Options.Geometry == GeometryKind.Plate ? "plate2" : p.Options.Geometry.ToString().ToLowerInvariant()) +
+            $"  ·  {p.Nx} × {p.Ny} × {p.Nz}  ▾", ConfigureSimulation);
+        mode.Background = PanelColor; mode.FontSize = 12;
+        tools.Children.Add(mode);
+        if (p.Nz > 1)
+        {
+            var slice = Named(new ComboBox
+            {
+                ItemsSource = Enumerable.Range(0, p.Nz).Select(i => $"z = {(i + .5) * p.Cell:G5} mm").ToArray(),
+                SelectedIndex = vm.SliceIndex,
+                MinWidth = 130,
+                Background = PanelColor,
+                CornerRadius = new(10)
+            }, L("slice"));
+            slice.SelectionChanged += (_, _) => { if (slice.SelectedIndex >= 0 && slice.SelectedIndex != vm.SliceIndex) vm.ShowSlice(slice.SelectedIndex); };
+            tools.Children.Add(slice);
+        }
+        tools.VerticalAlignment = VerticalAlignment.Top;
+        tools.HorizontalAlignment = HorizontalAlignment.Center;
+        return tools;
+    }
+
     Control ProbeControls()
     {
         var row = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 6 };
