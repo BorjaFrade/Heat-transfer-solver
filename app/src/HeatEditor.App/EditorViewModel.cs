@@ -13,7 +13,7 @@ public partial class EditorViewModel : ObservableObject
     public int PointIndex => -8 - Selection;
     public void BeginPoint()
     {
-        PlacingPoint = !PlacingPoint;
+        PlacingProbe = false; PlacingPoint = !PlacingPoint;
         if (PlacingPoint) Pause();
         Changed?.Invoke();
     }
@@ -36,7 +36,7 @@ public partial class EditorViewModel : ObservableObject
     [ObservableProperty] private bool contours = true;
     public event Action? Changed;
     public void Load(Plate p) { History = new History(p); Reset(); Select(p.Shapes.Length - 1); }
-    public void Select(int index) { PlacingPoint = false; Selection = index; Changed?.Invoke(); }
+    public void Select(int index) { PlacingProbe = false; PlacingPoint = false; Selection = index; Changed?.Invoke(); }
     public void Edit(Plate p, int index = -1)
     {
         History.Commit(p);
@@ -49,5 +49,5 @@ public partial class EditorViewModel : ObservableObject
         History.Move(redo);
         Reset(); Select(-1);
     }
-    public void Mode(bool thermal) { if (!thermal) { Pause(); } Thermal = thermal; Changed?.Invoke(); }
+    public void Mode(bool thermal) { if (!thermal) { PlacingProbe = false; Pause(); } Thermal = thermal; Changed?.Invoke(); }
 }

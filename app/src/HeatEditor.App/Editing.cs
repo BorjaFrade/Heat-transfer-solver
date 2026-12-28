@@ -52,8 +52,6 @@ public partial class EditorWindow
 {
     readonly TextBlock hover = Label("", 13);
     PlateView? surface;
-    string SideLabel(Plate p, int i) => L(p.Radial && i < 2 ? i == 1 ? "outerEdge" : p.Options.InnerRadius == 0 ? "axis" : "innerEdge" : edges[i]);
-
     partial void Populate(Grid work, Button run)
     {
         surface = new PlateView(vm, hover);
@@ -156,6 +154,8 @@ public partial class EditorWindow
             Place(sides, choice, j % 2, j / 2);
         }
         Add(sides);
+        Add(ProbeControls());
+        if (vm.PlacingProbe) Add(Label(L("pickProbe"), 12, true));
         Add(new Border { Background = Line, Height = 1, Margin = new(0, 5) });
         if (vm.PointIndex >= 0)
         {

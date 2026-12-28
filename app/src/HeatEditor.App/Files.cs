@@ -116,6 +116,7 @@ public partial class EditorWindow
 
     void Shortcut(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && vm.PlacingProbe) { vm.BeginProbe(); e.Handled = true; return; }
         if (e.Key == Key.Escape && vm.PlacingPoint) { vm.BeginPoint(); e.Handled = true; return; }
         bool mod = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         if (mod && e.Key is Key.O or Key.S) Command(e.Key == Key.O ? "open" : "save");

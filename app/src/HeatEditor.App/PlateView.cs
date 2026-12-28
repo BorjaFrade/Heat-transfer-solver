@@ -38,7 +38,7 @@ sealed partial class PlateView : Panel
     {
         vm = model; hover = info; p = vm.Model;
         Named(this, L("canvas"));
-        if (vm.PlacingPoint) Cursor = new Cursor(StandardCursorType.Cross);
+        if (vm.PlacingPoint || vm.PlacingProbe) Cursor = new Cursor(StandardCursorType.Cross);
         surface = new Surface(this) { IsHitTestVisible = false }; Children.Add(surface);
         Background = Brushes.Transparent; ClipToBounds = true;
         for (int i = 0; i < Math.Min(p.SideCount, 4); i++)
@@ -193,6 +193,12 @@ sealed partial class PlateView : Panel
         for (int i = 0; i < Math.Min(p.SideCount, 4); i++) if (Bar(i).Inflate(2).Contains(pt)) { vm.Select(-2 - i); return; }
         bool Near(SKPoint a, double r) => Math.Pow(a.X - pt.X, 2) + Math.Pow(a.Y - pt.Y, 2) <= r * r;
         start = Local(pt) with { Z = vm.SliceZ };
+        if (vm.PlacingProbe)
+        {
+            e.Handled = true;
+            if (area.Contains(pt) && !vm.AddProbe(start)) hover.Text = L("pointVoid");
+            return;
+        }
         if (vm.PlacingPoint)
         {
             e.Handled = true;
