@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using System.Diagnostics;
@@ -11,9 +12,9 @@ public partial class EditorWindow
     async void Review(object? sender, EventArgs args)
     {
         if (Environment.GetEnvironmentVariable("HEAT_EDITOR_REVIEW") is not string directory) return;
-        void Capture(string name)
+        void Capture(string name, Window? window = null)
         {
-            var root = (Control)Content!;
+            var root = (Control)(window ?? this).Content!;
             using var bitmap = new RenderTargetBitmap(new PixelSize((int)root.Bounds.Width, (int)root.Bounds.Height));
             bitmap.Render(root);
             bitmap.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
@@ -25,10 +26,51 @@ public partial class EditorWindow
             vm.Mode(false);
             await Task.Delay(500);
             Capture("geometry");
+            var settings = new SettingsWindow(vm.Model) { FontFamily = FontFamily, RequestedThemeVariant = ActualThemeVariant };
+            var pending = settings.ShowDialog<Plate?>(this);
+            await Task.Delay(500);
+            Capture("settings", settings);
+            var combos = settings.GetVisualDescendants().OfType<ComboBox>().ToList();
+            combos[0].SelectedIndex = (int)GeometryKind.Block;
+            combos[1].SelectedIndex = (int)Integrator.Implicit;
+            await Task.Delay(500);
+            Capture("implicit", settings);
+            settings.GetVisualDescendants().OfType<Button>().Single(b => b.IsDefault)
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var configured = await pending.WaitAsync(TimeSpan.FromSeconds(2));
+            if (configured?.Nz != 5 || configured.Options.Scheme != Integrator.Implicit) throw new InvalidOperationException("Settings failed.");
+            var brass = new CustomMaterial("Brass", 110, 8500, 380);
+            vm.SaveMaterial(brass, false);
+            var dialog = new MaterialDialog(vm, true) { FontFamily = FontFamily, RequestedThemeVariant = ActualThemeVariant };
+            var result = dialog.ShowDialog<CustomMaterial?>(this);
+            await Task.Delay(300);
+            Capture("materials", dialog);
+            var apply = dialog.GetVisualDescendants().OfType<Button>().Single(b => b.IsDefault);
+            apply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var saved = await result.WaitAsync(TimeSpan.FromSeconds(2));
+            if (saved != brass || !dialog.Apply) throw new InvalidOperationException("Material dialog failed.");
+            vm.SaveMaterial(saved, dialog.Apply);
+            if (vm.Model.Shapes[vm.Selection].Material != Material.Custom) throw new InvalidOperationException("Material assignment failed.");
+            vm.Undo(false);
+            vm.Undo(false);
+            if (vm.Model.Custom != null) throw new InvalidOperationException("Material undo failed.");
+            vm.Select(-2);
+            vm.SetEdge(new Edge(Kind.Insulated));
+            if (vm.Model.Edges[0].Type != Kind.Insulated) throw new InvalidOperationException("Insulation failed.");
+            await Task.Delay(150); Capture("boundaries");
+            vm.BeginPoint();
+            if (vm.PlacePoint(new Position(33, 25)) || !vm.PlacePoint(new Position(48, 18)))
+                throw new InvalidOperationException("Unexpected fixed-cell placement.");
+            await Task.Delay(150); Capture("point");
+            if (vm.Temperature(new Position(48, 18)) != 100) throw new InvalidOperationException("Missing fixed temperature.");
+            vm.RemovePoint();
+            vm.Undo(false);
+            if (vm.Model.Points.Length != 1) throw new InvalidOperationException("Point undo failed.");
+            Console.WriteLine("Fixed points and insulated edges verified.");
             vm.Tool("circle"); vm.Tool("copy"); vm.Tool("delete"); vm.Undo(false); vm.Undo(true);
             foreach (string id in new[] { "hole", "sink", "bridge" })
             {
-                vm.Load(EditorViewModel.Example(id)); vm.Toggle();
+                Preset(id);
                 double goal = id == "hole" ? 90 : 10;
                 var clock = Stopwatch.StartNew();
                 while ((vm.Frame?.Time ?? 0) < goal && vm.Running && clock.Elapsed.TotalSeconds < 25) await Task.Delay(30);
@@ -42,9 +84,65 @@ public partial class EditorWindow
                         File.WriteAllBytes(Path.Combine(directory, key + ".png"), RenderOutput(key));
                     RequestedThemeVariant = ThemeVariant.Dark;
                     await Task.Delay(300); Capture("dark");
+                    var original = vm.Model;
+                    restart.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    if (!vm.Running || vm.Frame != null || vm.Traces.Any(t => t.Count != 1 || t[0].Time != 0))
+                        throw new InvalidOperationException("Restart failed to reset the simulation.");
+                    await Task.Delay(300);
+                    if (vm.Frame == null || vm.Frame.Time >= goal) throw new InvalidOperationException("Restart did not advance.");
+                    stop.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(100);
+                    if (vm.HasSession || vm.Frame != null || vm.Traces.Any(t => t.Count != 0) || vm.Model != original)
+                        throw new InvalidOperationException("Stop failed to clear the session.");
+                    Console.WriteLine("Restart and Stop verified.");
                 }
             }
-            Command("new"); vm.Tool("rect");
+            // Exercise the postprocessing path with a completed simulation.
+            Preset("sink");
+            var watch = Stopwatch.StartNew();
+            while (vm.Running && watch.Elapsed.TotalSeconds < 15) await Task.Delay(40);
+            var completed = vm.Frame;
+            if (completed?.Steady != true) throw new InvalidOperationException("Sink did not reach steady state.");
+            vm.MoveProbe(0, new(5, 35));
+            vm.MoveProbe(1, new(25, 40));
+            vm.AddProbe(new(40, 42));
+            if (vm.Frame != completed || vm.Traces.Length != 3 || vm.Traces.Any(t => t.Count < 3 || t[^1].Time != completed.Time))
+                throw new InvalidOperationException("Probe histories lost after steady state.");
+            await Task.Delay(200); Capture("probes");
+            vm.RemoveProbe(2);
+            Console.WriteLine("Steady state probe reconstruction verified.");
+            foreach (var kind in new[] { GeometryKind.Block, GeometryKind.Bar, GeometryKind.Cylinder, GeometryKind.Sphere })
+            {
+                var test = EditorViewModel.Example("hole") with
+                {
+                    Cell = 2,
+                    Shapes = [],
+                    Options = new()
+                    {
+                        Geometry = kind,
+                        Scheme = Integrator.Implicit,
+                        Method = LinearMethod.CG,
+                        Dt = .2,
+                        FinalTime = 2,
+                        SteadyTolerance = 0,
+                        InnerRadius = 5,
+                        Grid = true
+                    }
+                };
+                test.Edges[4] = new Edge(Kind.Temperature, 70);
+                vm.Load(test); vm.Toggle();
+                watch.Restart();
+                while (vm.Running && watch.Elapsed.TotalSeconds < 10) await Task.Delay(40);
+                if (vm.Frame?.AtEnd != true || vm.Frame.Time != 2) throw new InvalidOperationException(kind + " failed: " + vm.Frame?.Error);
+                vm.ShowSlice(test.Nz / 2);
+                await Task.Delay(180); Capture(kind.ToString().ToLowerInvariant());
+                File.WriteAllBytes(Path.Combine(directory, kind + "-plot.png"), RenderOutput("map"));
+                Console.WriteLine(kind + " final time verified.");
+            }
+            Command("new");
+            if (vm.Model.Shapes.Length != 0 || vm.Model.Edges.Any(e => e.Type != Kind.Insulated) || vm.Thermal || vm.Running)
+                throw new InvalidOperationException("Expected a blank insulated plate in geometry mode.");
+            vm.Tool("rect");
             string file = Path.Combine(directory, Guid.NewGuid() + ".json");
             WriteLocal(file, vm.Model);
             vm.Load(CaseFile.Read(File.ReadAllText(file)));
