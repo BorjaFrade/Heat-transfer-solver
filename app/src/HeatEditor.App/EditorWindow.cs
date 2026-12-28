@@ -8,6 +8,7 @@ namespace HeatEditor.App;
 public partial class EditorWindow : Window
 {
     readonly EditorViewModel vm = new();
+    Button restart = null!, stop = null!;
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
     readonly string[] presets = ["hole", "sink", "bridge"];
     readonly string[] edges = ["left", "right", "top", "bottom", "front", "back"];
@@ -80,8 +81,28 @@ public partial class EditorWindow : Window
         }
         right.Children.Add(Card(modes, 4, 13));
         var run = Btn(L("run"), vm.Toggle);
-        run.Background = Accent; run.Foreground = Ink("#ffffff", "#2A0F1C"); run.Height = 42; run.Width = 126; run.FontWeight = FontWeight.SemiBold;
+        run.Background = Accent; run.Foreground = Ink("#ffffff", "#2A0F1C"); run.Height = 42; run.Width = 112; run.FontWeight = FontWeight.SemiBold;
         right.Children.Add(run);
+        Button Playback(string key, Action action, string path)
+        {
+            var icon = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse(path),
+                Width = 24,
+                Height = 24,
+                Stroke = Fg,
+                StrokeThickness = 2,
+                Fill = key == "stop" ? Fg : Brushes.Transparent
+            };
+            var button = Btn(L(key), action, icon);
+            button.Background = PanelColor;
+            button.Width = button.Height = 42;
+            button.Padding = new(6);
+            right.Children.Add(button);
+            return button;
+        }
+        restart = Playback("restart", vm.Restart, "M4,4 V10 H10 M4,10 A8,8 0 1 1 5,16");
+        stop = Playback("stop", vm.Stop, "M6,6 H18 V18 H6 Z");
         Place(top, right, 2); header.Content = top;
         var work = new Grid();
         var dock = new StackPanel { Spacing = 3 };

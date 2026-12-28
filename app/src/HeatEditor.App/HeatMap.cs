@@ -32,9 +32,11 @@ sealed partial class PlateView
         if (solid == null)
         {
             solid = new bool[nx * ny];
-            for (int j = 0; j < solid.Length; j++) solid[j] = p.At((j % nx + .5) * p.Cell, (j / nx + .5) * p.Cell) != Material.Void;
+            for (int j = 0; j < solid.Length; j++) solid[j] = p.Solid(p.Center(j));
         }
-        var values = vm.Frame?.Temperature.ToArray() ?? Enumerable.Repeat(p.Initial, nx * ny).ToArray();
+        var values = vm.Frame == null ? Enumerable.Repeat(p.Initial, nx * ny).ToArray() : vm.Frame.Temperature.AsSpan(vm.SliceIndex * p.Plane, p.Plane).ToArray();
+        if (vm.Frame == null)
+            foreach (var point in p.Points) if (p.Slice(point.Position.Z) == vm.SliceIndex) values[p.Index(point.Position) % p.Plane] = point.Temperature;
         // Extrapolate only for rendering. Bilinear filtering at a curved hole
         // should sample adjacent solid temperatures rather than the initial field.
         var valid = solid.ToArray();
@@ -101,17 +103,19 @@ sealed partial class PlateView
     {
         using var pen = new SKPaint { IsAntialias = true };
         using var font = new SKFont(Face, 19);
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < p.Probes.Length; i++)
         {
             var q = probe == i && dragged is Position pos ? pos : p.Probes[i];
+            if (p.Slice(q.Z) != vm.SliceIndex) continue;
             var point = Pixel(q.X, q.Y);
-            pen.Color = C(PanelColor); c.DrawCircle(point, 17, pen);
-            pen.Color = C(Fg); c.DrawText(i == 0 ? "A" : "B", point.X, point.Y + 6, SKTextAlign.Center, font, pen);
+            pen.Color = SKColor.Parse(p.ProbeColors[i]); c.DrawCircle(point, 18, pen);
+            pen.Color = C(PanelColor); c.DrawCircle(point, 15, pen);
+            pen.Color = C(Fg); c.DrawText(p.ProbeNames[i][..Math.Min(2, p.ProbeNames[i].Length)], point.X, point.Y + 6, SKTextAlign.Center, font, pen);
         }
     }
     partial void ProbeDrag(Position q, bool finish)
     {
-        dragged = new(Math.Clamp(q.X, 0, p.Width), Math.Clamp(q.Y, 0, p.Height));
+        dragged = new(Math.Clamp(q.X, 0, p.Width), p.OneDimensional ? p.Height / 2 : Math.Clamp(q.Y, 0, p.Height), vm.SliceZ);
         if (finish) vm.MoveProbe(probe, dragged.Value);
         else Repaint();
     }

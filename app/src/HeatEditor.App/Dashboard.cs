@@ -9,8 +9,8 @@ public partial class EditorWindow
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     readonly AvaPlot chart = Named(new AvaPlot(), L("chart"));
     readonly TextBlock time = Named(Label("", 29, true), L("time")), status = Named(Label("", 13), L("status"));
-    readonly TextBlock[] readings = [Label("", 13, true), Label("", 13, true)];
-    readonly Canvas values = new() { Width = 86, Height = 100 };
+    TextBlock[] readings = [];
+    readonly StackPanel values = new() { Spacing = 2 };
     Button primary = null!;
     static SP.Color PlotColor(SolidColorBrush brush) => new SP.Color(brush.Color.R, brush.Color.G, brush.Color.B);
 
@@ -20,7 +20,7 @@ public partial class EditorWindow
         var grid = new Grid { ColumnDefinitions = new("190,*,86,230"), ColumnSpacing = 12 };
         if (chart.Parent is Grid old)
         {
-            old.Children.Remove(chart); old.Children.Remove(values);
+            old.Children.Remove(chart); ((ScrollViewer)values.Parent!).Content = null;
             ((StackPanel)time.Parent!).Children.Clear();
         }
         status.TextWrapping = TextWrapping.Wrap;
@@ -37,8 +37,10 @@ public partial class EditorWindow
         plot.Axes.Bottom.TickGenerator = new SP.TickGenerators.NumericAutomatic { LabelFormatter = x => $"{x:G3} s" };
         plot.Axes.Left.TickGenerator = new SP.TickGenerators.NumericAutomatic { LabelFormatter = x => $"{x:G3}°" };
         Place(grid, chart, 1);
-        if (values.Children.Count == 0) foreach (var label in readings) values.Children.Add(label);
-        Place(grid, values, 2);
+        values.Children.Clear();
+        readings = vm.Model.Probes.Select(_ => Label("", 12, true)).ToArray();
+        foreach (var label in readings) values.Children.Add(label);
+        Place(grid, new ScrollViewer { Content = values, VerticalAlignment = VerticalAlignment.Center, MaxHeight = 98 }, 2);
         var scale = new StackPanel { Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
         var ramp = new LinearGradientBrush { StartPoint = RelativePoint.TopLeft, EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative) };
         for (int i = 0; i < 256; i++) ramp.GradientStops.Add(new GradientStop(Color.Parse(Inferno.Palette[i].ToString()), i / 255d));
@@ -60,37 +62,35 @@ public partial class EditorWindow
     {
         var f = vm.Frame;
         double seconds = f?.Time ?? 0;
+        var flowKey = vm.Model.Options.Geometry switch { GeometryKind.Bar => "input1d", GeometryKind.Cylinder => "inputCylinder", GeometryKind.Sphere or GeometryKind.Block => "input3d", _ => vm.Model.Points.Length == 0 ? "flow" : "edgeFlow" };
         time.Text = $"{seconds:F1} s";
-        status.Text = f?.Steady == true ? L("steady") : f == null ? L("initial") : !vm.Running ? L("paused") :
-            string.Format(L("flow"), f.Flux.Sum(x => Math.Max(0, x)) / 1000);
-        string title = L(vm.Running ? "pause" : f?.Steady == true ? "restart" : seconds == 0 ? "run" : "resume");
+        status.Text = f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :
+            string.Format(L(flowKey), f.Flux.Sum(x => Math.Max(0, x)) / (vm.Model.Options.Geometry == GeometryKind.Plate ? 1000 : 1));
+        restart.IsVisible = vm.HasSession && f?.Finished != true;
+        stop.IsVisible = vm.HasSession;
+        ToolTip.SetTip(status, f?.Error ?? (f == null ? "" : $"Δt = {f.Dt:G6} s · {f.Rate:G4} K/s"));
+        string title = L(vm.Running ? "pause" : f?.Finished == true ? "restart" : vm.HasSession ? "resume" : "run");
         primary.Content = (vm.Running ? "Ⅱ   " : "▶   ") + title; Named(primary, title);
         surface?.Repaint();
         var plot = chart.Plot;
         plot.Clear();
         var (low, high) = vm.Range;
-        double[] y = new double[2];
-        for (int i = 0; i < 2; i++)
+
+        for (int i = 0; i < readings.Length; i++)
         {
             var series = vm.Traces[i];
-            var color = i == 0 ? Accent : Fg;
+            var color = new SolidColorBrush(Color.Parse(vm.Model.ProbeColors[i]));
             if (series.Count > 0)
             {
                 var curve = plot.Add.Scatter(series.Select(q => q.Time).ToArray(), series.Select(q => q.Value).ToArray());
-                curve.Color = PlotColor(color); curve.LineWidth = 2.3f; curve.MarkerSize = 0;
-                if (i == 1) curve.LinePattern = SP.LinePattern.Dashed;
+                curve.Color = PlotColor(color); curve.LineWidth = 2.3f; curve.MarkerSize = series.Count == 1 ? 5 : 0;
+                if (i % 2 == 1) curve.LinePattern = SP.LinePattern.Dashed;
             }
             var value = vm.Temperature(vm.Model.Probes[i]);
-            readings[i].Text = (i == 0 ? "A  " : "B  ") + (value is double t ? $"{t:F1}°" : "—");
+            readings[i].Text = (vm.Model.ProbeNames[i] + "  ") + (value is double t ? $"{t:F1}°" : "—");
             readings[i].Foreground = color;
-            y[i] = 70 - 60 * ((value ?? low) - low) / (high - low);
+            readings[i].TextTrimming = TextTrimming.CharacterEllipsis;
         }
-        if (Math.Abs(y[0] - y[1]) < 17)
-        {
-            int upper = y[0] < y[1] ? 0 : 1;
-            y[upper] = Math.Clamp((y[0] + y[1]) / 2 - 9, 0, 63); y[1 - upper] = y[upper] + 18;
-        }
-        for (int i = 0; i < 2; i++) Canvas.SetTop(readings[i], y[i]);
         plot.Axes.SetLimits(0, seconds > 0 ? seconds : 1, low - (high - low) * .11, high + (high - low) * .14);
         chart.Refresh();
     }

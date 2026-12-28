@@ -83,6 +83,16 @@ public partial class EditorViewModel
         Traces = Model.Probes.Select(_ => new List<(double Time, double Value)>()).ToArray();
     }
     public void Pause() { if (session != null) session.Paused = true; }
+    public void Stop()
+    {
+        Reset();
+        Changed?.Invoke();
+    }
+    public void Restart()
+    {
+        Reset();
+        Toggle();
+    }
     public void Toggle()
     {
         if (Running) Pause();
