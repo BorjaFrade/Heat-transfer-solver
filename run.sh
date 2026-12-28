@@ -50,6 +50,15 @@ dotnet build app/cli/Heat.csproj --configuration Release --verbosity normal
 
 # MSBuild handles the desktop library. Keep the native library next to Heat.dll.
 cp "core/target/release/$library" app/cli/bin/Release/net10.0/
+if [[ $library == libheat_solver_rs.dylib ]]; then
+    # The Dock reads the application icon from the macOS bundle.
+    project=app/src/HeatEditor.App
+    bundle="$project/bin/Release/HeatSim.app/Contents"
+    mkdir -p "$bundle/MacOS" "$bundle/Resources"
+    cp "$project/Info.plist" "$bundle/"
+    cp "$project/Assets/HeatSim.icns" "$bundle/Resources/"
+    cp -R "$project/bin/Release/net10.0/." "$bundle/MacOS/"
+fi
 if [[ ${1:-} == --build-only ]]; then
     printf '\nRelease build complete. Tests and launch skipped.\n'
     exit 0
@@ -62,4 +71,7 @@ printf '\n[5/6] Running C# tests (Release)\n'
 dotnet test app/HeatEditor.sln --configuration Release --no-build --logger "console;verbosity=normal"
 
 printf '\n[6/6] All tests passed. Starting HeatSim (Release)\n'
+if [[ -n ${bundle:-} && $library == libheat_solver_rs.dylib ]]; then
+    exec "$bundle/MacOS/HeatSim"
+fi
 exec dotnet run --project app/src/HeatEditor.App/HeatEditor.App.csproj --configuration Release --no-build
