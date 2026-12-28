@@ -20,21 +20,21 @@ squares on cell centres. The chart keeps independent, decimated histories.
 
 Edits replace the affected shape or boundary array. Pointer movement uses
 a temporary preview and commits on release. Probe movement updates the
-probe location and clears only its trace. A simulation session has one
+probe location and resamples retained fields. A simulation session has one
 worker. It assembles the stencil and advances without accessing UI objects.
 The worker checks cancellation between steps and publishes a complete
 Frame by volatile reference. The UI polls at roughly 30 Hz. A cancelled
 worker cannot publish into a replacement session. Pausing retains the
 field. Frame production is paced to about 0.6 simulated seconds per 33 ms
-for the default mesh. The session stops at the steady-state threshold.
+for the default mesh. Final time or a steady field ends integration.
+FieldHistory retains up to 2048 snapshots within a 64 MiB data budget
+plus the latest frame. It halves sampling frequency when full.
 
-## Rust replacement
+## Native solver
 
-Implement IThermalSolver in an adapter that owns a native handle. Translate
-the validated case once at construction. Keep fields and coefficients in
-Rust. Use a batched native step routine with cancellation between batches,
-then copy a snapshot into managed memory with the same x-fastest layout,
-time, maximum absolute rate and four inward fluxes. Release the handle
-with SafeHandle. Replace the solver construction in Session and run the
-analytical and regression tests against both implementations before
-switching. The existing CLI ABI writes CSV and lacks this session contract.
+Solver implements IThermalSolver and owns a SafeHandle. It sends a
+rasterised case in SI units to hs_new once. Rust owns the assembled
+rows, time integration and factorisations. hs_step advances one step.
+hs_snapshot copies the x-fastest temperature field, time, maximum
+absolute rate and six inward boundary fluxes. hs_free releases the session.
+The CSV entry point builds a session from the console case format.

@@ -98,4 +98,16 @@ public class SimulationTests
         Assert.Equal(plate.ProbeNames, saved.ProbeNames);
         Assert.Equal(plate.ProbeColors, saved.ProbeColors);
     }
+    [Fact]
+    public void MovingProbeAfterDecimationSamplesTheNewCellThroughTheLastFrame()
+    {
+        var history = new FieldHistory();
+        for (int i = 1; i <= 5000; i++) history.Add(i, [i, -i]);
+        var trace = new List<(double Time, double Value)>();
+        history.Sample(1, trace);
+        Assert.InRange(trace.Count, 2, 2049);
+        Assert.Equal(1d, trace[0].Time);
+        Assert.Equal(5000d, trace[^1].Time);
+        Assert.All(trace, s => Assert.Equal(-s.Time, s.Value));
+    }
 }

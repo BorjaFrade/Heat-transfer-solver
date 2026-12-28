@@ -46,16 +46,25 @@ public partial class EditorViewModel
 {
     Session? session;
     [ObservableProperty] private Frame? frame;
-    public readonly List<(double Time, double Value)>[] Traces = [[], []];
-    public bool Running => session is { Paused: false } && Frame?.Steady != true;
+    public List<(double Time, double Value)>[] Traces { get; private set; } = [[], []];
+    readonly FieldHistory history = new();
+    public int SliceIndex { get; private set; }
+    public double SliceZ => Model.Nz == 1 ? 0 : (SliceIndex + .5) * Model.Cell;
+    public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }
+    public bool HasSession => session != null;
+    public bool Running => session is { Paused: false } && Frame?.Finished != true;
     public (double Min, double Max) Range
     {
         get
         {
             double lo = Model.Initial, hi = lo;
-            foreach (var e in Model.Edges.Where(e => e.Type != Kind.Insulated))
+            foreach (var e in Model.Edges.Take(Model.SideCount).Skip(Model.Radial && Model.Options.InnerRadius == 0 ? 1 : 0).Where(e => e.Type != Kind.Insulated))
             {
                 lo = Math.Min(lo, e.Value); hi = Math.Max(hi, e.Value);
+            }
+            foreach (var point in Model.Points.Where(pt => Model.Solid(pt.Position)))
+            {
+                lo = Math.Min(lo, point.Temperature); hi = Math.Max(hi, point.Temperature);
             }
             return (lo, Math.Max(lo + 1, hi));
         }
@@ -63,13 +72,15 @@ public partial class EditorViewModel
     public double? Temperature(Position pos)
     {
         int index = Model.Index(pos);
-        if (Model.At((index % Model.Nx + .5) * Model.Cell, (index / Model.Nx + .5) * Model.Cell) == Material.Void) return null;
-        return Frame?.Temperature[index] ?? Model.Initial;
+        if (!Model.Solid(pos)) return null;
+        return Frame?.Temperature[index] ??
+            Model.Points.FirstOrDefault(pt => Model.Index(pt.Position) == index)?.Temperature ?? Model.Initial;
     }
     public void Reset()
     {
         session?.Cancel(); session = null; Frame = null;
-        foreach (var trace in Traces) trace.Clear();
+        history.Clear(); SliceIndex = Math.Min(SliceIndex, Model.Nz - 1);
+        Traces = Model.Probes.Select(_ => new List<(double Time, double Value)>()).ToArray();
     }
     public void Pause() { if (session != null) session.Paused = true; }
     public void Toggle()
@@ -78,11 +89,11 @@ public partial class EditorViewModel
         else
         {
             Thermal = true;
-            if (Frame?.Steady == true) Reset();
+            if (Frame?.Finished == true) Reset();
             if (session == null)
             {
-                Sample(0); Sample(1);
                 session = new Session(Model);
+                RebuildTraces();
                 session.Start();
             }
             else session.Paused = false;
@@ -94,25 +105,37 @@ public partial class EditorViewModel
         var next = session?.Latest;
         if (next == null || next == Frame) return false;
         Frame = next;
-        Sample(0); Sample(1);
+        history.Add(next.Time, next.Temperature);
+        RebuildTraces();
         return true;
     }
-    void Sample(int i)
+    void RebuildTraces()
     {
-        var points = Traces[i];
-        if (Temperature(Model.Probes[i]) is not double temp) return;
-        double time = Frame?.Time ?? 0;
-        if (points.Count == 0 || points[^1].Time < time) points.Add((time, temp));
-        if (points.Count > 2048)
+        if (Traces.Length != Model.Probes.Length)
+            Traces = Model.Probes.Select(_ => new List<(double Time, double Value)>()).ToArray();
+        for (int i = 0; i < Traces.Length; i++)
         {
-            for (int j = 0; j < 1024; j++) points[j] = points[2 * j];
-            points.RemoveRange(1024, 1024);
+            var trace = Traces[i];
+            trace.Clear();
+            if (!HasSession && Frame == null) continue;
+            var point = Model.Probes[i];
+            if (!Model.Solid(point)) continue;
+            int cell = Model.Index(point);
+            double initial = Model.Points.FirstOrDefault(q => Model.Index(q.Position) == cell)?.Temperature ?? Model.Initial;
+            trace.Add((0, initial));
+            history.Sample(cell, trace);
         }
     }
+
+    public void ChangeProbes(Position[] positions, string[] names, string[] colors)
+    {
+        History.UpdateProbes(positions, names, colors);
+        RebuildTraces();
+        Changed?.Invoke();
+    }
+
     public void MoveProbe(int i, Position pos)
     {
-        Model.Probes[i] = pos;
-        Traces[i].Clear(); Sample(i);
-        Changed?.Invoke();
+        ChangeProbes(Replace(Model.Probes, i, pos), Model.ProbeNames, Model.ProbeColors);
     }
 }
