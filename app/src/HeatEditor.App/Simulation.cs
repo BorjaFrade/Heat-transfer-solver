@@ -95,6 +95,7 @@ public partial class EditorViewModel
     }
     public void Toggle()
     {
+        PlacingPoint = false;
         if (Running) Pause();
         else
         {

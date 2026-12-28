@@ -38,12 +38,14 @@ sealed partial class PlateView : Panel
     {
         vm = model; hover = info; p = vm.Model;
         Named(this, L("canvas"));
+        if (vm.PlacingPoint) Cursor = new Cursor(StandardCursorType.Cross);
         surface = new Surface(this) { IsHitTestVisible = false }; Children.Add(surface);
         Background = Brushes.Transparent; ClipToBounds = true;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < Math.Min(p.SideCount, 4); i++)
         {
             int side = i;
             var edge = p.Edges[i];
+            if (p.Radial && i == 0 && p.Options.InnerRadius == 0) edge = new Edge();
             string text = edge.Type == Kind.Insulated ? L("insulated") : (edge.Type == Kind.Convection ? L("air") + " " : "") + edge.Value + " °C";
             var row = Row();
             row.Children.Add(new Border { Background = EdgeColor(edge), Width = 9, Height = 9, CornerRadius = new(5) });
@@ -51,6 +53,7 @@ sealed partial class PlateView : Panel
             label.Foreground = vm.Selection == -2 - i ? Bg : Fg;
             row.Children.Add(label);
             var b = Btn(L(new[] { "left", "right", "top", "bottom" }[i]) + ": " + text, () => vm.Select(-2 - side), row);
+            if (p.Radial && i == 0 && p.Options.InnerRadius == 0) b.IsEnabled = false;
             b.Background = vm.Selection == -2 - i ? Fg : PanelColor; b.Padding = new(10, 6); b.CornerRadius = new(18);
             Children.Add(b);
         }
@@ -69,7 +72,7 @@ sealed partial class PlateView : Panel
         area = new((size.Width - w + 76) / 2, (size.Height - h - 12) / 2, w, h);
         Point[] centres = [new(area.Left,area.Center.Y),new(area.Right,area.Center.Y),
             new(area.Center.X,area.Top),new(area.Center.X,area.Bottom)];
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < Math.Min(p.SideCount, 4); i++)
         {
             var c = Children[i + 1]; var s = c.DesiredSize;
             c.Arrange(new Rect(centres[i].X - s.Width / 2, centres[i].Y - s.Height / 2, s.Width, s.Height));
@@ -111,10 +114,25 @@ sealed partial class PlateView : Panel
         }
         MaterialFill(p.Base); c.DrawRect(rect, fill);
         foreach (var s in shapes) { MaterialFill(s.Material); Draw(c, s, fill); }
-        if (vm.Thermal && preview == null) PaintHeat(c, rect);
+        if (vm.Thermal && preview == null)
+        {
+            if (p.OneDimensional)
+            {
+                c.Clear(SKColors.Transparent);
+                using var mask = new SKPaint { Color = SKColors.White };
+                for (int j = 0; j < p.Nx; j++) if (p.Solid(p.Center(j))) c.DrawRect((float)(j * p.Cell), 0, (float)p.Cell, rect.Height, mask);
+            }
+            PaintHeat(c, rect);
+        }
+        if (p.Options.Grid && p.Cell * zoom >= 3)
+        {
+            using var grid = new SKPaint { Color = SKColors.White.WithAlpha(100), StrokeWidth = (float)(.8 / zoom), BlendMode = SKBlendMode.SrcATop };
+            for (int j = 1; j < p.Nx; j++) c.DrawLine((float)(j * p.Cell), 0, (float)(j * p.Cell), rect.Height, grid);
+            for (int j = 1; j < p.Ny; j++) c.DrawLine(0, (float)(j * p.Cell), rect.Width, (float)(j * p.Cell), grid);
+        }
         c.Restore();
         pen.Style = SKPaintStyle.Stroke;
-        for (int i = 0; i < shapes.Length; i++)
+        for (int i = 0; i < shapes.Length && !(p.OneDimensional && vm.Thermal); i++)
         {
             bool active = i == (preview == null ? vm.Selection : target);
             pen.Color = active ? C(Accent) : vm.Thermal ? SKColors.White.WithAlpha(115) : C(Soft);
@@ -123,13 +141,14 @@ sealed partial class PlateView : Panel
         }
         c.Restore();
         pen.Style = SKPaintStyle.Fill;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < Math.Min(p.SideCount, 4); i++)
         {
-            pen.Color = C(EdgeColor(p.Edges[i]));
-            if (p.Edges[i].Type == Kind.Insulated) pen.Color = pen.Color.WithAlpha(95);
+            var edge = p.Radial && i == 0 && p.Options.InnerRadius == 0 ? new Edge() : p.Edges[i]; pen.Color = C(EdgeColor(edge));
+            if (edge.Type == Kind.Insulated) pen.Color = pen.Color.WithAlpha(95);
             var a = Bar(i);
             c.DrawRoundRect(new SKRect((float)a.Left, (float)a.Top, (float)a.Right, (float)a.Bottom), 4, 4, pen);
         }
+        if (p.OneDimensional && !vm.Thermal) { pen.Color = C(Accent); pen.StrokeWidth = 2; c.DrawLine(Pixel(0, p.Height / 2), Pixel(p.Width, p.Height / 2), pen); }
         int selected = preview == null ? vm.Selection : target;
         if (selected >= 0)
         {
@@ -137,6 +156,25 @@ sealed partial class PlateView : Panel
             pen.Color = C(Accent); c.DrawCircle(h, 9, pen); pen.Color = C(PanelColor); c.DrawCircle(h, 6, pen);
         }
         if (vm.Thermal && preview == null) PaintProbes(c);
+        if (p.Points.Length > 0)
+        {
+            using var font = new SKFont(Face, 13);
+            for (int j = 0; j < p.Points.Length; j++)
+            {
+                var point = p.Points[j];
+                if (p.Slice(point.Position.Z) != vm.SliceIndex || !p.Solid(point.Position)) continue;
+                var center = Pixel(point.Position.X, point.Position.Y);
+                pen.Color = C(PanelColor); c.DrawCircle(center, 9, pen);
+                pen.Color = C(Accent); c.DrawCircle(center, 6, pen);
+                if (vm.PointIndex != j) continue;
+                var text = $"{point.Temperature} °C";
+                float width = font.MeasureText(text, pen) + 18;
+                float x = Math.Clamp(center.X - width / 2, 0, (float)Bounds.Width - width);
+                float y = center.Y - 38;
+                pen.Color = C(PanelColor); c.DrawRoundRect(new SKRect(x, y, x + width, y + 24), 9, 9, pen);
+                pen.Color = C(Fg); c.DrawText(text, x + 9, y + 17, SKTextAlign.Left, font, pen);
+            }
+        }
         context.Custom(new Picture(new Rect(Bounds.Size), recorder.EndRecording()));
     }
     partial void PaintHeat(SKCanvas c, SKRect rect);
@@ -152,11 +190,19 @@ sealed partial class PlateView : Panel
         if (e.Handled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var pt = e.GetPosition(this);
         if (Children.Skip(1).Any(b => b.Bounds.Contains(pt))) return;
-        for (int i = 0; i < 4; i++) if (Bar(i).Inflate(2).Contains(pt)) { vm.Select(-2 - i); return; }
+        for (int i = 0; i < Math.Min(p.SideCount, 4); i++) if (Bar(i).Inflate(2).Contains(pt)) { vm.Select(-2 - i); return; }
         bool Near(SKPoint a, double r) => Math.Pow(a.X - pt.X, 2) + Math.Pow(a.Y - pt.Y, 2) <= r * r;
-        start = Local(pt);
+        start = Local(pt) with { Z = vm.SliceZ };
+        if (vm.PlacingPoint)
+        {
+            e.Handled = true;
+            if (area.Contains(pt) && !vm.PlacePoint(start)) hover.Text = L("pointVoid");
+            return;
+        }
+        int point = Array.FindLastIndex(p.Points, q => p.Slice(q.Position.Z) == vm.SliceIndex && p.Solid(q.Position) && Near(Pixel(q.Position.X, q.Position.Y), 9));
+        if (point >= 0) { vm.Select(-8 - point); return; }
         resize = vm.Selection >= 0 && Near(Handle(p.Shapes[vm.Selection]), 12);
-        if (!resize && vm.Thermal) probe = Array.FindIndex(p.Probes, q => Near(Pixel(q.X, q.Y), 18));
+        if (!resize && vm.Thermal) probe = Array.FindIndex(p.Probes, q => p.Slice(q.Z) == vm.SliceIndex && Near(Pixel(q.X, q.Y), 18));
         if (probe < 0)
         {
             target = resize ? vm.Selection : area.Contains(pt) ? p.Hit(start.X, start.Y) : -1;
@@ -167,7 +213,7 @@ sealed partial class PlateView : Panel
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         var pt = e.GetPosition(this);
-        var q = Local(pt);
+        var q = Local(pt) with { Z = vm.SliceZ };
         string text = "";
         if (area.Contains(pt))
         {
