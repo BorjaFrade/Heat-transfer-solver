@@ -1,7 +1,7 @@
 # Numerical model
 
-The domain has unit depth and square cells of side d = cell_mm / 1000 m.
-Cell p = x + nx (y + ny z), with z = 0, inherits the last shape containing
+The default plate has unit depth and square cells of side d = cell_mm / 1000 m.
+Cell p = x + nx (y + ny z), with z = 0 for plates, inherits the last shape containing
 its centre. Each solid cell stores temperature in °C with thermal mass
 C = ρc d² per metre of depth.
 
@@ -22,9 +22,47 @@ domain is the sum of G(T_boundary − T_cell) on each side in W/m.
 Forward Euler evaluates all differences on the old field. The global step
 is 0.9 min(C/ΣG) over positive sums. This leaves nonnegative weights
 summing to one. When all sums vanish the step is 0.01 s and the field
-immediately settles. The UI stops below max |ΔT|/Δt = 0.002 K/s.
+immediately settles. The default UI stops below max |ΔT|/Δt = 0.002 K/s.
 Steady analytical tests require 1e-8 K/s. The renderer extrapolates two
 layers into holes to smooth the image, without modifying solver values.
+
+## Other geometries
+
+The same x-fastest layout supports bars (unit cross-section), plates
+(unit depth) and blocks (cubic cells). For each half-cell, resistance
+is distance divided by conductivity and face area. A block extrudes
+the material map along Z and has independent front and back faces.
+
+Cylinder and sphere modes solve radial conduction only. For radii a < b,
+volume is π(b²−a²) per metre of cylinder or 4π(b³−a³)/3 for a sphere.
+Integrate dr/(k A(r)) between centre and face to get ln(b/a)/(2πk)
+for the cylinder and (1/a−1/b)/(4πk) for the sphere, using the endpoints
+of that half-cell. A face at zero radius has zero flux by symmetry.
+
+## Time integration
+
+With diagonal heat capacity M, conductance matrix K and boundary load f,
+solve (M + θ Δt K) ΔT = Δt (f − K T) and add ΔT to the old field.
+Forward Euler uses θ = 0, backward Euler 1 and Crank–Nicolson 1/2.
+A positive explicit step is capped at the automatic step. Implicit
+schemes accept larger steps, which can reduce transient accuracy.
+The last step is shortened to land on the requested final time.
+
+Gauss–Seidel and diagonally preconditioned conjugate gradient check
+the absolute residual per unit thermal mass against the tolerance in K.
+Dense Householder QR accepts at most 400 cells. For N cells and half
+bandwidth b, banded LU requires N(2b+1) ≤ 6 million and Nb² ≤ 200 million.
+Direct factors can be reused while the time step stays constant.
+The desktop grid limit is 250,000 cells.
+
+## Fixed cells
+
+A fixed point prescribes the temperature of one solid cell from time zero.
+Its update coefficients vanish, while adjacent cells retain the original
+interface conductance. Only free cells constrain the time step. A fixed
+cell can supply or absorb energy. The edge input display excludes these
+internal exchanges. The physical area of each fixed point is one cell,
+so changing the mesh changes the size of the prescribed region.
 
 ## Release test measurements
 
@@ -52,10 +90,8 @@ The ±0.2 °C regression limit checks compatibility. Separate tests check
 conservation in insulated composite solids, flux balance, the maximum
 principle, symmetry and isolation across a void.
 
-## Desktop run
+## Additional checks
 
-On the development Mac, a Release run of the default case with the live
-chart and contours advanced 90.239 simulated seconds in 5.142 wall-clock
-seconds (17.55×). The sink and bridge advanced just over 10 simulated
-seconds each in about 0.59 seconds. This measures throughput on one machine,
-not a guaranteed frame rate.
+SimulationTests compares implicit solvers and checks radial conduction.
+The desktop review moves probes after steady state, adds another probe
+and checks that saved fields still supply historical samples.

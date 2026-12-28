@@ -48,7 +48,7 @@ printf '\n[3/%s] Building C# editor and CLI (Release)\n' "$stages"
 dotnet build app/HeatEditor.sln --configuration Release --verbosity normal
 dotnet build app/cli/Heat.csproj --configuration Release --verbosity normal
 
-# Only the console app uses P/Invoke. Keep the native library next to Heat.dll.
+# MSBuild handles the desktop library. Keep the native library next to Heat.dll.
 cp "core/target/release/$library" app/cli/bin/Release/net10.0/
 if [[ ${1:-} == --build-only ]]; then
     printf '\nRelease build complete. Tests and launch skipped.\n'

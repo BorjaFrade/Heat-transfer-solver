@@ -13,27 +13,32 @@ sealed class Session(Plate plate)
     public void Cancel() => stop.Cancel();
     public void Start() => _ = Task.Run(async () =>
     {
-        IThermalSolver solver = new Solver(plate);
-        var clock = Stopwatch.StartNew();
         try
         {
+            using IThermalSolver solver = new Solver(plate);
+            var clock = Stopwatch.StartNew();
             while (!stop.IsCancellationRequested)
             {
                 if (Paused) { await Task.Delay(20, stop.Token); continue; }
                 clock.Restart();
-                double until = solver.Time + 0.6;
+                double until = solver.Time + (plate.Options.FinalTime > 0 ? Math.Min(.6, Math.Max(solver.StepSize, plate.Options.FinalTime / 100)) : .6);
                 do
                 {
                     solver.Step();
-                } while (solver.Time < until && solver.Rate >= .002 && !stop.IsCancellationRequested &&
+                } while (solver.Time < until && !solver.Finished && !stop.IsCancellationRequested &&
                     !Paused && clock.ElapsedMilliseconds < 22);
                 Latest = solver.Snapshot();
-                if (Latest.Steady) break;
+                if (Latest.Finished) break;
                 int delay = 33 - (int)clock.ElapsedMilliseconds;
                 if (delay > 0) await Task.Delay(delay, stop.Token);
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            var previous = Latest ?? new Frame(0, 0, Enumerable.Repeat(plate.Initial, plate.Count).ToArray(), new double[6], false, false, 0);
+            Latest = previous with { Error = e.Message };
+        }
     });
 }
 
