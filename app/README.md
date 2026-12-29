@@ -118,8 +118,10 @@ Choose a Z slice above the canvas to inspect a block.
 
 #### Advanced
 
-Automatic stepping uses BDF2. With a fixed time step, choose Forward Euler,
-Backward Euler, BDF2 or BDF3. Forward Euler splits unsafe steps and
+Choose Forward Euler, Backward Euler, BDF2 (default) or BDF3 with either
+Automatic or Fixed time steps. Automatic mode uses the mesh stability limit
+for Forward Euler and the accuracy target for implicit integrators.
+Forward Euler splits unsafe fixed steps and
 disables the linear solver selector. Choose Cholesky (default), conjugate
 gradient, LU or QR under Settings → Advanced → Linear solver. The choice
 stays fixed across mesh changes and works with automatic time stepping. See the [limits and measured errors](docs/numerics.md).

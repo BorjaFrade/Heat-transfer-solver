@@ -888,7 +888,7 @@ $2\,\mathrm{BE}(\mathrm{BE}(T,\dt/2),\dt/2)-\mathrm{BE}(T,\dt)$. Restart in the
 same way after a jump in a boundary value or source. HeatSim currently
 uses constant loads and starts a fresh session after a boundary edit.
 A shortened final step uses the variable BDF2 formula or backward Euler
-in a BDF3 run.
+in a fixed-step BDF3 run.
 
 \textbf{Variable step (BDF2).} With $\omega=\dt_n/\dt_{n-1}$, where $\dt_n$ is
 the new step, use
@@ -903,13 +903,27 @@ divided difference of the last four levels,
  \big|T[t_{n+1},t_n,t_{n-1},t_{n-2}]\big|,\qquad
  \dt_{\rm new}=\dt_n\,\operatorname{clamp}\!\left(0.9\,(\mathrm{tol}/\mathcal E)^{1/3},\,0.2,\,2\right).
 \]
-Take the maximum over free cells. The automatic controller starts with
+Take the maximum over free cells. The automatic BDF2 controller starts with
 two backward Euler steps of $0.5\min C_P/D_P$ (or $0.01\,\mathrm s$
 with no active conductance). It then uses error limits of 0.5, 0.1 and
 $0.02\,{}^\circ\mathrm C$ for Low, Normal and High. Reject a step above
 the limit and retry with a shorter interval. Only grow when the proposal
 allows a doubling. A ceiling of $2^{17}$ times the starting step limits
 ill-conditioning in nearly steady insulated solids.
+
+\textbf{Other automatic steps.} Forward Euler uses its stability cap.
+Backward Euler estimates the local error by half the step times the
+change in slope, with a square-root controller. For variable BDF3 let
+$h$ be the proposed step, $x=h+h_1$ and $y=x+h_2$, with $h_1,h_2$
+the two preceding steps. Differentiate the cubic through the levels at
+relative times $0,-h,-x,-y$. With $\gamma=1+h/x+h/y$, use
+\[
+  \mathcal E=\frac{h^2xy}{\gamma}
+  \big|T[t_{n+1},t_n,t_{n-1},t_{n-2},t_{n-3}]\big|.
+\]
+Use the BDF2 indicator for the first trial after the two extrapolated
+levels. Once five levels are available, use the fourth root of the
+tolerance ratio. Limit BDF3 growth to a factor of 1.4.
 
 \subsection*{Comparison}
 A $10\,\mathrm{mm}$ steel wall ($k=45$, $\rho c_p=3.75\times10^6$, SI units)
@@ -1005,7 +1019,7 @@ Integrator & Order & Work per step & When\\\midrule
 Forward Euler & 1 & None: direct update & Learning, coarse meshes, very short times\\
 Backward Euler & 1 & One linear system & Robust; never overshoots\\
 \textbf{BDF2} (default) & 2 & One linear system & Almost always\\
-BDF3 & 3 & One linear system & High accuracy, smooth changes, fixed step\\
+BDF3 & 3 & One linear system & High accuracy, smooth changes\\
 Semi-implicit Euler (planned) & 1 & One linear system & Radiation or variable
 properties, without iterating\\
 \bottomrule

@@ -45,6 +45,22 @@ public class MigrationTests
         Assert.Equal(expected.ToString(), JsonNode.Parse(CaseFile.Write(loaded))!["settings"]!["time"]!["linear_solver"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData(Integrator.Explicit)]
+    [InlineData(Integrator.Implicit)]
+    [InlineData(Integrator.BDF2)]
+    [InlineData(Integrator.BDF3)]
+    public void AutomaticTimePreservesIntegrator(Integrator scheme)
+    {
+        var p = CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", "bridge.json")));
+        var options = p.Options with { Scheme = scheme, Dt = 0, Method = LinearMethod.LU };
+        var loaded = CaseFile.Read(CaseFile.Write(p with { Options = options }));
+        Assert.Equal(options, loaded.Options);
+        using var solver = new Solver(loaded);
+        solver.Step();
+        Assert.True(solver.Time > 0);
+    }
+
     [Fact]
     public void V3PreservesClippedShapesAndPhysicalDepth()
     {

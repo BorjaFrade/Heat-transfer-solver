@@ -225,12 +225,14 @@ sealed class SettingsWindow : Window
         fields[duration].IsVisible = fields[unit].IsVisible = stop.SelectedIndex != 1;
         fields[rate].IsVisible = stop.SelectedIndex != 0;
         bool fixedStep = mode.SelectedIndex == 1;
-        fields[scheme].IsVisible = fields[step].IsVisible = fixedStep;
-        precision.IsEnabled = !fixedStep;
-        hints[precision].Text = L(fixedStep ? "fixedAccuracy" : "precisionHint") + (fixedStep ? "" : new[] { " 0.5", " 0.1", " 0.02" }[precision.SelectedIndex] + " °C");
-        var integrator = fixedStep ? (Integrator)scheme.SelectedIndex : Integrator.BDF2;
+        fields[step].IsVisible = fixedStep;
+        var integrator = (Integrator)scheme.SelectedIndex;
+        precision.IsEnabled = !fixedStep && integrator != Integrator.Explicit;
+        hints[precision].Text = precision.IsEnabled
+            ? L("precisionHint") + new[] { " 0.5", " 0.1", " 0.02" }[precision.SelectedIndex] + " °C"
+            : L(fixedStep ? "fixedAccuracy" : "stableStepHint");
         hints[scheme].Text = L(new[] { "feHint", "beHint", "bdf2Hint", "bdf3Hint" }[(int)integrator]);
-        hints[mode].Text = L(fixedStep ? "manualHint" : "stepHint");
+        hints[mode].Text = L(fixedStep ? "manualHint" : integrator == Integrator.Explicit ? "stableStepHint" : "stepHint");
         method.IsEnabled = integrator != Integrator.Explicit;
         hints[method].Text = L(method.IsEnabled ? "methodHint" : "unused");
         bool valid = true;

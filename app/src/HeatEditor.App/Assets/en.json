@@ -198,6 +198,7 @@
   "fixedStep": "Fixed",
   "stepMode": "Time step",
   "stepSec": "Step size · s",
+  "stableStepHint": "Forward Euler uses the stability limit.",
   "stepHint": "Let the solver adapt to temperature changes.",
   "fixedHint": "Interval between requested solution times.",
   "integration": "Integrator",

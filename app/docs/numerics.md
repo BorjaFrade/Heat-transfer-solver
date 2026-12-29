@@ -54,9 +54,16 @@ estimates local error. Reject an inaccurate trial without advancing the
 history. Grow only by doubling, with a ceiling of 2¹⁷ times the initial
 step to limit ill-conditioning near equilibrium.
 
+All four integrators support automatic steps. Forward Euler uses the
+stability cap, independent of the accuracy preset. Backward Euler estimates
+local error from the change in slope. Variable-step BDF3 differentiates
+the cubic interpolant on the actual time grid. Its first post-startup
+estimate uses the BDF2 indicator, then it uses fourth divided differences
+and limits growth to a factor of 1.4 per step.
+
 Fixed-step BDF2 starts with one backward Euler step. BDF3 starts with two
 extrapolated levels, each using two half steps and one full backward Euler
-step. A shortened final BDF2 step uses the actual step ratio. BDF3 uses
+step. A shortened final BDF2 step uses the actual step ratio. Fixed-step BDF3 uses
 backward Euler for a shortened last step. Each run starts with clean
 history and constant loads.
 

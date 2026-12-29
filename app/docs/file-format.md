@@ -51,8 +51,8 @@ Include all four groups and their fields. Unknown settings are rejected.
   the target. Each active dimension uses the nearest integer count,
   with at least one cell. Actual spacing equals length divided by count.
   The desktop limit is 250,000 cells.
-- `time.mode` is Automatic with `dt` zero and BDF2, or Fixed with a
-  positive `dt`. Fixed integrators are Explicit, Implicit, BDF2 and BDF3.
+- `time.mode` is Automatic with `dt` zero, or Fixed with a
+  positive `dt`. Both modes accept Explicit, Implicit, BDF2 and BDF3.
   `accuracy` accepts Low, Normal or High. `linear_solver` accepts
   Cholesky, CG, LU or QR. Early v3 files with Automatic load as Cholesky. Explicit steps skip the linear solve.
 - `end` and `steady_rate` each use zero to disable the condition. Enable

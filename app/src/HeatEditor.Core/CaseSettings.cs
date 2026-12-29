@@ -19,7 +19,7 @@ internal static class CaseSettings
     {
         var o = p.Options;
         var data = new V3(new(o.Geometry, o.InnerRadius, o.DepthMm, o.Layers), new(o.Level, p.Cell),
-            new(o.Dt == 0 ? Mode.Automatic : Mode.Fixed, o.Accuracy, o.Dt, o.Dt == 0 ? Integrator.BDF2 : o.Scheme, o.Method, o.FinalTime, o.SteadyTolerance),
+            new(o.Dt == 0 ? Mode.Automatic : Mode.Fixed, o.Accuracy, o.Dt, o.Scheme, o.Method, o.FinalTime, o.SteadyTolerance),
             new(o.Grid));
         return JsonSerializer.SerializeToNode(data, Settings.Json)!;
     }
@@ -33,7 +33,7 @@ internal static class CaseSettings
         var value = node.Deserialize<V3>(Settings.Json);
         if (value is not { Geometry: { } geometry, Mesh: { } mesh, Time: { } time, View: { } view })
             throw new InvalidDataException("settings");
-        if (time.Mode == Mode.Fixed ? time.Dt <= 0 : time.Dt != 0 || time.Integrator != Integrator.BDF2)
+        if (time.Mode == Mode.Fixed ? time.Dt <= 0 : time.Dt != 0)
             throw new InvalidDataException("settings.time");
         return (new Settings
         {
