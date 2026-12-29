@@ -479,3 +479,26 @@ fn graded_explicit_limit() {
     assert_eq!(model.explicit_limit, 0.9 * limit);
     assert_eq!(model.session.dt, model.explicit_limit);
 }
+
+#[test]
+fn total_heat_only_on_exposed_span() {
+    let m = mesh(
+        &[
+            rect(0.01, 0.01),
+            Contour::rectangle(4, [0.004, 0.], 0.002, 0.005, None),
+        ],
+        0.01,
+        Normal,
+    );
+    let mut p = Problem {
+        thickness: 0.003,
+        ..Default::default()
+    };
+    let mut sides = vec![(Boundary::default(), false); 8];
+    sides[0] = (Boundary::flux(7.), true);
+    sides[2] = (Boundary::fixed(20.), false);
+    p.apply_sides(&m, &sides).unwrap();
+    assert!((m.lengths()[&0] - 0.008).abs() < 1e-10);
+    let (_, b) = solve(&m, &p);
+    assert!((b.inward[&Port::Side(0)] - 7.).abs() < 1e-10);
+}

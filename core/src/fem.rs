@@ -387,3 +387,27 @@ impl Mesh {
 #[cfg(test)]
 #[path = "fem_tests.rs"]
 mod tests;
+
+impl Mesh {
+    /// Measure exposed portions only. Interfaces and covered sides have
+    /// no external load, even if the original contour was much longer.
+    pub fn lengths(&self) -> BTreeMap<Tag, f64> {
+        let mut lengths = BTreeMap::new();
+        for &([a, b], tag) in &self.boundary {
+            *lengths.entry(tag).or_default() += dist(self.points[a], self.points[b]);
+        }
+        lengths
+    }
+}
+impl Problem {
+    pub fn apply_sides(&mut self, mesh: &Mesh, sides: &[(Boundary, bool)]) -> Result<(), String> {
+        for (tag, length) in mesh.lengths() {
+            let &(mut bc, total) = sides.get(tag as usize).ok_or("Missing side condition")?;
+            if total {
+                bc.flux /= length * self.thickness;
+            }
+            self.sides.insert(tag, bc);
+        }
+        Ok(())
+    }
+}
