@@ -268,16 +268,9 @@ unsafe extern "C" fn hs_planar_step(run: *mut Run, out: *mut f64) -> bool {
     std::panic::catch_unwind(|| {
         let r = unsafe { &mut *run };
         let Ok(b) = r.model.step() else { return false };
-        let rates: BTreeMap<_, _> = b
-            .inward
-            .iter()
-            .map(|(k, v)| (format!("{k:?}"), *v))
-            .chain([("Stored".into(), b.stored)])
-            .collect();
-        let Ok(bytes) = serde_json::to_vec(&rates) else {
+        if !r.record(b) {
             return false;
-        };
-        r.balance = bytes;
+        }
         unsafe {
             *out = r.model.time();
             *out.add(1) = r.model.rate()
@@ -298,4 +291,44 @@ unsafe extern "C" fn hs_planar_field(run: *const Run, out: *mut f64, n: usize) -
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_planar_free(run: *mut Run) {
     drop(unsafe { Box::from_raw(run) })
+}
+
+impl Run {
+    fn record(&mut self, b: Balance) -> bool {
+        let rates: BTreeMap<_, _> = b
+            .inward
+            .iter()
+            .map(|(k, v)| (format!("{k:?}"), *v))
+            .chain([("Stored".into(), b.stored)])
+            .collect();
+        let Ok(bytes) = serde_json::to_vec(&rates) else {
+            return false;
+        };
+        self.balance = bytes;
+        true
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_planar_steady(
+    run: *mut Run,
+    flag: *const AtomicBool,
+    report_fn: extern "C" fn(usize),
+) -> i32 {
+    std::panic::catch_unwind(|| {
+        let r = unsafe { &mut *run };
+        match r.model.equilibrium(&crate::engine::Control {
+            flag: unsafe { &*flag },
+            report_fn,
+        }) {
+            Ok(b) => {
+                if r.record(b) {
+                    0
+                } else {
+                    -1
+                }
+            }
+            Err(code) => code,
+        }
+    })
+    .unwrap_or(-1)
 }

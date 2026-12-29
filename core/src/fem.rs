@@ -253,6 +253,7 @@ impl Problem {
                 return Err("Invalid thermal load".into());
             }
             rows[i].source += q;
+            rows[i].reference |= h > 0.;
             rows[i].sum += h;
         }
         for (&i, ports) in &fixed {
@@ -280,6 +281,7 @@ impl Problem {
             }
             r.neighbors.retain_mut(|(j, g)| {
                 if map[*j] == usize::MAX {
+                    r.reference |= *g != 0.;
                     r.source += *g * temp[*j];
                     false
                 } else {
@@ -446,5 +448,21 @@ impl Model {
             }
         }
         false
+    }
+}
+
+impl Model {
+    pub(crate) fn equilibrium(&mut self, ctrl: &super::Control) -> Result<Balance, i32> {
+        self.session.equilibrium(ctrl).map_err(|code| {
+            if code > 0 {
+                self.free[code as usize - 1] as i32 + 1
+            } else {
+                code
+            }
+        })?;
+        for (&i, &t) in self.free.iter().zip(&self.session.t) {
+            self.temperature[i] = t;
+        }
+        Ok(self.balance(&self.temperature, 0.))
     }
 }

@@ -242,3 +242,12 @@ absolute change. The estimate includes time and sampling effects.
 For eccentric circles with 10 s backward Euler steps and a 1e-10 K/s
 stop, inward power was 12494.64, 12330.38 and 12283.21 W. The estimate
 of 19.00 W underestimates the actual 38.24 W error against 12244.97 W.
+
+## Direct steady state
+
+The dedicated session removes mass terms and solves K T = f at time zero.
+Every connected component needs a prescribed node or surface, or a film.
+The error identifies a node in the offending region (one-based).
+For chip, bracket and heater the maximum differences from backward Euler
+at 1e-10 K/s were 1.0804e-8, 1.5324e-8 and 3.9543e-9 °C.
+Net inward power divided by the sum of absolute rates was below 9e-14.

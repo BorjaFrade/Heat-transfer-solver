@@ -223,3 +223,8 @@ the results window to cancel. Compare peak temperature, numbered probes
 and inward heat by boundary tag across three resolutions. The estimated
 fine error is indicative and can underestimate the actual error. Use a
 common final time for transient comparisons.
+
+Use the arrow by **Simulate** to start **Transient** or **Steady state**.
+Steady state shows current probe values without a time history. Stop
+discards the session. A direct factorization already in progress may
+finish before its worker exits.

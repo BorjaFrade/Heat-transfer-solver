@@ -44,6 +44,7 @@ struct Cell {
     source: f64,
     neighbors: Vec<(usize, f64)>,
     pinned: bool,
+    reference: bool,
 }
 
 pub(super) struct Session {
@@ -225,6 +226,7 @@ impl Input {
                         }
                     }
                     if g > 0. {
+                        row.reference = true;
                         faces.push((s, i, g, v));
                         row.sum += g;
                         row.source += g * v;
@@ -238,6 +240,7 @@ impl Input {
                     let g = 1. / (half(k, !low) + half(other, low));
                     row.sum += g;
                     if self.fixed[j] {
+                        row.reference = true;
                         row.source += g * self.initial[j];
                     } else {
                         row.neighbors.push((j, g));
@@ -435,15 +438,34 @@ impl Session {
                 .solve(&self.rows, alpha, &self.method, x)
                 .is_some();
         }
+        self.conjugate_gradient(alpha, None)
+    }
+
+    fn conjugate_gradient(&mut self, alpha: f64, steady: Option<&Control>) -> bool {
+        let x = &mut self.work;
         x.fill(0.);
-        // Residual divided by cell mass bounds the temperature error.
-        let small =
-            |i: usize, v: f64| self.rows[i].pinned || v.abs() <= self.tolerance * self.rows[i].mass;
+        let scale = self.rhs.iter().fold(0.0_f64, |v, r| v.max(r.abs()));
+        let small = |i: usize, v: f64| {
+            self.rows[i].pinned
+                || v.abs()
+                    <= self.tolerance
+                        * if steady.is_some() {
+                            scale
+                        } else {
+                            self.rows[i].mass
+                        }
+        };
         let (res, rest) = self.cg.split_at_mut(x.len());
         let (dir, ad) = rest.split_at_mut(x.len());
         res.copy_from_slice(&self.rhs);
         let mut prev = 0.;
         for k in 0..=self.iterations {
+            if let Some(ctrl) = steady {
+                if ctrl.cancelled() {
+                    return false;
+                }
+                ctrl.report(2 + k);
+            }
             if res.iter().enumerate().all(|(i, &r)| small(i, r)) {
                 return true;
             }
@@ -717,3 +739,86 @@ unsafe extern "C" fn hs_free(handle: *mut Session) {
 #[cfg(test)]
 #[path = "time_tests.rs"]
 mod time_tests;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+pub(crate) struct Control<'a> {
+    pub flag: &'a AtomicBool,
+    pub report_fn: extern "C" fn(usize),
+}
+impl Control<'_> {
+    fn cancelled(&self) -> bool {
+        self.flag.load(Ordering::Relaxed)
+    }
+    fn report(&self, n: usize) {
+        (self.report_fn)(n);
+    }
+}
+
+impl Session {
+    // §7. A dedicated session retains the stiffness matrix with no mass term.
+    fn equilibrium(&mut self, ctrl: &Control) -> Result<(), i32> {
+        ctrl.report(1);
+        let mut seen = vec![false; self.rows.len()];
+        for seed in 0..seen.len() {
+            if seen[seed] || self.rows[seed].pinned {
+                continue;
+            }
+            let mut queue = vec![seed];
+            let mut anchored = false;
+            while let Some(i) = queue.pop() {
+                if ctrl.cancelled() {
+                    return Err(-2);
+                }
+                if seen[i] {
+                    continue;
+                }
+                seen[i] = true;
+                let r = &self.rows[i];
+                anchored |= r.reference;
+                queue.extend(r.neighbors.iter().filter(|v| v.1 != 0.).map(|v| v.0));
+            }
+            if !anchored {
+                return Err(seed as i32 + 1);
+            }
+        }
+        ctrl.report(2);
+        for (i, r) in self.rows.iter_mut().enumerate() {
+            r.mass = 0.;
+            self.rhs[i] = if r.pinned { self.t[i] } else { r.source };
+        }
+        if self.method == "CG" {
+            if !self.conjugate_gradient(1., Some(ctrl)) {
+                return Err(-1);
+            }
+        } else {
+            self.work.copy_from_slice(&self.rhs);
+            self.factor
+                .solve(&self.rows, 1., &self.method, &mut self.work)
+                .ok_or(-1)?;
+        }
+        if ctrl.cancelled() {
+            return Err(-2);
+        }
+        if self.work.iter().any(|v| !v.is_finite()) {
+            return Err(-1);
+        }
+        self.t.copy_from_slice(&self.work);
+        Ok(())
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_steady(
+    s: *mut Session,
+    flag: *const AtomicBool,
+    report_fn: extern "C" fn(usize),
+) -> i32 {
+    std::panic::catch_unwind(|| unsafe {
+        (*s).equilibrium(&Control {
+            flag: &*flag,
+            report_fn,
+        })
+        .err()
+        .unwrap_or(0)
+    })
+    .unwrap_or(-1)
+}

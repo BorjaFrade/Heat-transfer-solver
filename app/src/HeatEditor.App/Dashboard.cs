@@ -64,7 +64,8 @@ public partial class EditorWindow
         var f = vm.Frame;
         double seconds = f?.Time ?? 0;
         var flowKey = vm.Model.Options.Geometry switch { GeometryKind.Bar => "input1d", GeometryKind.Cylinder => "inputCylinder", GeometryKind.Sphere or GeometryKind.Block => "input3d", _ => vm.Model.Points.Length == 0 ? "flow" : "edgeFlow" };
-        time.Text = $"{seconds:F1} s";
+        chart.IsVisible = !vm.Direct;
+        time.Text = vm.Direct ? L("steady") : $"{seconds:F1} s";
         status.Text = f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :
             string.Format(L(flowKey), f.Flux.Sum(x => Math.Max(0, x)) / (vm.Model.Options.Geometry == GeometryKind.Plate ? 1000 : 1));
         var limits = vm.Range;
@@ -76,7 +77,8 @@ public partial class EditorWindow
         stop.IsVisible = vm.HasSession;
         ToolTip.SetTip(status, f?.Error ?? (f == null ? "" : $"Δt = {f.Dt:G6} s · {f.Rate:G4} K/s"));
         string title = L(vm.Running ? "pause" : f?.Finished == true ? "restart" : vm.HasSession ? "resume" : "run");
-        primary.Content = (vm.Running ? "Ⅱ   " : "▶   ") + title; Named(primary, title);
+        if (vm.Direct) title = L(vm.Running ? "stop" : "steady");
+        primary.Content = (vm.Running ? vm.Direct ? "■   " : "Ⅱ   " : "▶   ") + title; Named(primary, title);
         surface?.Repaint();
         var plot = chart.Plot;
         plot.Clear();

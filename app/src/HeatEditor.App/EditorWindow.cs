@@ -35,7 +35,7 @@ public partial class EditorWindow : Window
         Content = new Border { Child = grid };
         vm.Changed += Refresh;
         SizeChanged += (_, _) => appName.IsVisible = Bounds.Width >= 1230;
-        timer.Tick += (_, _) => { if (vm.Poll()) UpdateFrame(); }; timer.Start();
+        timer.Tick += (_, _) => { if (vm.Poll()) UpdateFrame(); else if (vm.Direct && vm.Running) status.Text = vm.Stage < 2 ? L("wait") : string.Format(L("solving"), vm.Stage - 2); }; timer.Start();
         Closed += (_, _) => { timer.Stop(); vm.Reset(); logo.Dispose(); };
         ActualThemeVariantChanged += (_, _) => Refresh();
         Refresh();
@@ -94,6 +94,16 @@ public partial class EditorWindow : Window
         var run = Btn(L("run"), vm.Toggle);
         run.Background = Accent; run.Foreground = Ink("#ffffff", "#2A0F1C"); run.Height = 42; run.Width = 112; run.FontWeight = FontWeight.SemiBold;
         right.Children.Add(run);
+        var choice = Btn(L("solveMode"), () => { }, "▾");
+        var options = new MenuFlyout();
+        foreach (bool direct in new[] { false, true })
+        {
+            var item = new MenuItem { Header = L(direct ? "steady" : "transient") };
+            item.Click += (_, _) => vm.StartMode(direct);
+            options.Items.Add(item);
+        }
+        choice.Flyout = options;
+        right.Children.Add(choice);
         Button Playback(string key, Action action, string path)
         {
             var icon = new Avalonia.Controls.Shapes.Path

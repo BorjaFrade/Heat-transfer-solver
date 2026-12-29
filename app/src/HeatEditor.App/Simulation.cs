@@ -7,9 +7,10 @@ namespace HeatEditor.App;
 // complete field and its boundary fluxes. Discarding a session isolates old frames.
 public enum Playback { RealTime, Fast, Max }
 
-sealed class Session(Plate plate, Playback speed)
+sealed class Session(Plate plate, Playback speed, bool direct)
 {
     readonly CancellationTokenSource stop = new();
+    public volatile int Stage;
     public volatile Frame? Latest;
     // Keep early samples even when Max finishes before the first UI poll.
     public readonly System.Collections.Concurrent.ConcurrentQueue<Frame> Early = new();
@@ -19,6 +20,11 @@ sealed class Session(Plate plate, Playback speed)
     {
         try
         {
+            if (direct)
+            {
+                Latest = Equilibrium.Solve(plate, stop.Token, n => Stage = n);
+                return;
+            }
             using IThermalSolver solver = plate.OneDimensional ? new Solver(plate) : new PlanarSolver(plate, stop.Token);
             var clock = Stopwatch.StartNew();
             var paint = Stopwatch.StartNew();
@@ -61,6 +67,13 @@ sealed class Session(Plate plate, Playback speed)
 public partial class EditorViewModel
 {
     Session? session;
+    public bool Direct { get; private set; }
+    public int Stage => session?.Stage ?? 0;
+    public void StartMode(bool direct)
+    {
+        Direct = direct;
+        Restart();
+    }
     public Playback Speed { get; set; } = Playback.Max;
     [ObservableProperty] private Frame? frame;
     public List<(double Time, double Value)>[] Traces { get; private set; } = [[], []];
@@ -116,6 +129,7 @@ public partial class EditorViewModel
     public void Toggle()
     {
         CancelDrawing(); PlacingPoint = false;
+        if (Running && Direct) { Stop(); return; }
         if (Running) Pause();
         else
         {
@@ -123,7 +137,7 @@ public partial class EditorViewModel
             if (Frame?.Finished == true) Reset();
             if (session == null)
             {
-                session = new Session(Model, Speed);
+                session = new Session(Model, Speed, Direct);
                 RebuildTraces();
                 session.Start();
             }
@@ -149,7 +163,7 @@ public partial class EditorViewModel
         {
             var trace = Traces[i];
             trace.Clear();
-            if (!HasSession && Frame == null) continue;
+            if (Direct || !HasSession && Frame == null) continue;
             var point = Model.Probes[i];
             if (!Model.Solid(point)) continue;
             int cell = Model.Index(point);

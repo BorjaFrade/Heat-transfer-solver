@@ -48,6 +48,7 @@ public sealed class Solver : IThermalSolver
     public static double Capacity(Material m, CustomMaterial? custom = null) => m switch { Material.Steel => 3.75e6, Material.Copper => 3.45e6, Material.Aluminum => 2.42e6, Material.Custom => Require(custom).VolumetricCapacity, _ => 0 };
     static CustomMaterial Require(CustomMaterial? custom) => custom ?? throw new InvalidDataException("custom_material");
     readonly NativeSession session;
+    internal NativeSession Handle => session;
     readonly Plate plate;
     public double Time { get; private set; }
     public double StepSize { get; private set; }

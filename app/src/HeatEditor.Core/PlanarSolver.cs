@@ -103,6 +103,7 @@ internal sealed class PlanarHandle : SafeHandleZeroOrMinusOneIsInvalid
 public sealed class PlanarSolver : IThermalSolver
 {
     readonly PlanarHandle handle;
+    internal PlanarHandle Handle => handle;
     readonly Plate plate;
     public GridData Grid { get; }
     public double Time { get; private set; }
