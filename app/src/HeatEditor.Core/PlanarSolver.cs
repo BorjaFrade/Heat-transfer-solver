@@ -177,7 +177,7 @@ public sealed class PlanarSolver : IThermalSolver
             thickness = p.ThicknessMm / 1000,
             layers = p.Nz,
             initial = p.Initial,
-            materials = Enum.GetValues<Material>().Select(m => m == Material.Custom && p.Custom == null ? new double[] { 0, 0 } : new[] { Solver.K(m, p.Custom), Solver.Capacity(m, p.Custom) }),
+            materials = Enumerable.Range(0,5+p.Extra.Length).Select(i=>(Material)i).Select(m => m == Material.Custom && p.Custom == null ? new double[] { 0, 0 } : new[] { p.Conductivity(m), p.Capacity(m) }),
             sides = keys.Select(k => new object[] { Condition(p.Get(k)), p.Get(k).Total }),
             faces = new[] { 4, 5 }.Select(i => Condition(p.Edges.ElementAtOrDefault(i) ?? new Edge())),
             settings = new { order = (int)opt.Scheme, dt = opt.Dt, end = opt.FinalTime, method = opt.Method.ToString(), accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 } }

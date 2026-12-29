@@ -1,4 +1,4 @@
-# HeatSim desktop and console JSON v4–v6
+# HeatSim desktop and console JSON v4–v7
 
 Desktop cases store the problem definition in millimetres, seconds and °C.
 A reopened case starts at time zero. The [console](../../README.md#run-a-desktop-case-from-the-console) uses the same files.
@@ -143,7 +143,7 @@ use 1000 mm plate thickness and start with no heat sources. Saving writes
 version 4. The archived [sink](../tests/HeatEditor.Core.Tests/Fixtures/sink.json)
 retains the original insulated cutouts.
 
-## Optional custom material
+## Legacy custom material
 
 Set the domain or any shape's material to `"custom"` to reference the
 shared top-level `custom_material` object. The object is required when
@@ -183,3 +183,20 @@ Version 6 adds optional contour fields `from_z` and `to_z` in mm and a
 side field `group` for segments selected together within a loop. Omitted
 limits give full depth. Older sides remain independent. Cases without
 these extensions can still use v4 or v5. See [CAD import](import-dxf.md).
+
+## Material copies in version 7
+
+The desktop writes v7 on save, including autosave. The core also supports
+round-tripping legacy definitions in the earlier compact formats until
+they are upgraded. Loading v1–6 retains the historical constants, bar
+section and optional custom data. New cases embed a `materials` object
+keyed by `steel`, `copper`, `aluminum`, `custom` (when used) and consecutive
+case-local `slot5`, `slot6`, … keys for additional entries. The domain
+and shapes reference these keys. Void needs no properties. Extra case
+entries remain available for reuse even after their last region changes.
+The three historical definitions are fixed and validated, as is the
+copy of a legacy custom definition against `custom_material`.
+
+Each value has the same format as a [library entry](materials.md).
+The file also supports v6 depth limits and groups, and optional
+`bar_area_mm2`. No material lookup needs an external file.

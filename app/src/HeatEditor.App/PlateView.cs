@@ -33,7 +33,7 @@ sealed partial class PlateView : Panel
     int target = -1, probe = -1;
     bool resize;
     Position start;
-    public static string Swatch(Material m) => m switch { Material.Steel => "#a9a6b0", Material.Copper => "#e39a72", Material.Custom => "#87c8be", Material.Aluminum => "#dfe1e8", _ => "#00000000" };
+    public static string Swatch(Plate plate,Material m) => m==Material.Void?"#00000000":plate.Spec(m).Color;
     public PlateView(EditorViewModel model, TextBlock info)
     {
         vm = model; hover = info; p = vm.Model;
@@ -110,7 +110,7 @@ sealed partial class PlateView : Panel
         {
             var end = m switch { Material.Steel => "#8d8a95", Material.Custom => "#40847e", Material.Copper => "#c4703f", _ => "#bfc3cf" };
             using var shader = SKShader.CreateLinearGradient(new(0, 0), new(rect.Width / 2, rect.Height),
-                [SKColor.Parse(Swatch(m)), SKColor.Parse(end)], null, SKShaderTileMode.Clamp);
+                [SKColor.Parse(Swatch(p,m)), SKColor.Parse((int)m>=5?Swatch(p,m):end)], null, SKShaderTileMode.Clamp);
             fill.Shader = shader;
             fill.BlendMode = m == Material.Void ? SKBlendMode.Clear : SKBlendMode.SrcOver;
         }

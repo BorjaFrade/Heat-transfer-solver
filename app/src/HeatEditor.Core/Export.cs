@@ -117,7 +117,7 @@ public static class Export
         if (layered) for(int layer=0;layer<p.Nz;layer++) foreach(var tri in g.Triangles)
         {
             int m=g.MaterialAt(tri,layer);
-            if(m>=0) for(int j=0;j<3;j++) conductivity![layer*n+tri[j]]+=Solver.K((Material)m,p.Custom);
+            if(m>=0) for(int j=0;j<3;j++) conductivity![layer*n+tri[j]]+=p.Conductivity((Material)m);
         }
         // Preserve the actual unknowns. Extend each end to the physical face
         // using the prescribed value or the half-layer film resistance.
@@ -137,7 +137,7 @@ public static class Export
             var q=g.Points[i];
             var mat=p.At(q[0]*1000,q[1]*1000,(layer+.5)*p.Dz);
             if (mat==Material.Void) return t;
-            return t+(edge.Heat+h*(edge.Value-t))/(2000*Solver.K(mat,p.Custom)/p.Dz+h);
+            return t+(edge.Heat+h*(edge.Value-t))/(2000*p.Conductivity(mat)/p.Dz+h);
         }
         using var w=new StreamWriter(path);
         w.WriteLine("<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\"><UnstructuredGrid>");
@@ -183,7 +183,7 @@ public static class Export
             double ta=Mid(tri[0]),tb=Mid(tri[1])-ta,tc=Mid(tri[2])-ta;
             double dz=0;
             if (block) for (int j=0;j<3;j++) dz+=(T(z+1,tri[j])-T(z,tri[j]))/(3*(Z(z+1)-Z(z)));
-            double k=-Solver.K((Material)MaterialId(tri,z),p.Custom);
+            double k=-p.Conductivity((Material)MaterialId(tri,z));
             w.WriteLine(Invariant($"{k*(tb*s-tc*v)/det} {k*(u*tc-r*tb)/det} {k*dz}"));
         }
         End();

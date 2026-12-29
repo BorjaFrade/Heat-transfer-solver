@@ -124,7 +124,12 @@ public class CadTests(Xunit.Abstractions.ITestOutputHelper log)
             foreach(int x in new[]{20,60}) d.Entities.Add(new Circle(new XYZ(x,20,0),5){Layer=holes});
         });
         var p=cad.Preview(new(Layers:new Dictionary<string,CadLayer>{{"0",new(Boundary:new(Kind.Temperature,70))}})).Model!;
+        p=p.Include(MaterialLibrary.Defaults.Single(m=>m.Name=="FR-4"),out var material);
+        p=p with {Base=material,Outline=p.Outline! with {Material=material}};
+        var original=Equilibrium.Solve(p);
         var reopened=CaseFile.Read(CaseFile.Write(p));
+        Assert.Equal("FR-4",reopened.Spec(reopened.Base).Name);
+        Assert.Equal(70,original.Temperature.Min(),6);
         Assert.Equal(2,reopened.Shapes.Length);
         Assert.Equal(70,Equilibrium.Solve(reopened).Temperature.Min(),6);
     }
@@ -171,6 +176,13 @@ public class CadTests(Xunit.Abstractions.ITestOutputHelper log)
         var p=cad.Preview(new()).Model!;
         log.WriteLine($"Preview {clock.ElapsedMilliseconds} ms");
         Assert.Equal(5000,CaseFile.Read(CaseFile.Write(p)).Outline!.Sides().Length);
+        if(Environment.GetEnvironmentVariable("HEATSIM_LARGE")=="1")
+        {
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            using var solver=new PlanarSolver(p,timeout.Token);
+            log.WriteLine($"Meshed {solver.Grid.Points.Length} nodes in {clock.ElapsedMilliseconds} ms");
+            Assert.True(solver.Grid.Points.Length>=5000);
+        }
     }
 
     [Fact]

@@ -28,7 +28,7 @@ public record Settings
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+        Converters = { new MaterialKey(), new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
     public void Validate(Plate p)

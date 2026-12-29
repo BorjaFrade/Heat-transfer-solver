@@ -98,15 +98,20 @@ Choose **Heat flux** to see in-plane flux magnitude and arrows. Open
 region number (zero for the base), side and portion. W/m divides rates by
 the physical thickness in metres. The lower chart always shows temperature.
 
-### Custom material
+### Materials
 
-Select the plate or a shape, then open **Materials** next to **Geometry**.
-Enter a name, thermal conductivity, density and specific heat. The dialog
-shows the resulting volumetric heat capacity. **Save** stores the definition
-in the current case. **Save and apply** also assigns it to the selection.
-You can then reuse it from the inspector. Each case has one shared custom
-material. Editing it updates all layers using it and resets the simulation.
-Undo restores the previous definition and assignment.
+Select a region and open **Materials**. Search **User library**, choose a
+material and use **Apply to selection** to copy it into the case. **Save**
+updates the library independently. **This case** lists the local choices.
+Edit a local copy to update all its assignments, or duplicate a preset
+into the library first. Undo restores the previous case assignment.
+The inspector also offers Void for inner regions.
+
+**Import JSON** adds library entries and skips exact duplicates.
+**Export JSON** writes the selected collection. The library starts with
+[25 documented materials](docs/materials.md) and saves changes under
+LocalApplicationData/HeatEditor/materials.json. Library deletion requires
+a second click. Reassign all uses before removing a case entry.
 
 ### Settings
 
@@ -185,8 +190,7 @@ The interactive canvas retains smooth Skia geometry and contours.
 ## Scope
 
 Plates and blocks classify each triangle by its centroid. Bars and radial models sample
-the drawing along its centreline. Blocks use the same material drawing
-at every depth. The radial models assume no angular or axial variation.
+the drawing along its centreline. Block regions can have individual depth ranges. The radial models assume no angular or axial variation.
 Materials have constant properties. STL import, radiation and phase
 change are outside the current model. The console in `cli/` uses the same JSON schema and Rust engine.
 

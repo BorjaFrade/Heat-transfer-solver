@@ -77,7 +77,7 @@ public partial class EditorWindow
     }
     partial void Dashboard(Button run);
 
-    static Button Choice(string text, Action action, bool selected, Material? m = null, string? hint = null)
+    Button Choice(string text, Action action, bool selected, Material? m = null, string? hint = null)
     {
         var content = Row(7);
         if (m is Material material) content.Children.Add(new Border
@@ -85,7 +85,7 @@ public partial class EditorWindow
             Width = 16,
             Height = 16,
             CornerRadius = new(5),
-            Background = Brush.Parse(PlateView.Swatch(material)),
+            Background = Brush.Parse(PlateView.Swatch(vm.Model,material)),
             BorderBrush = Soft,
             BorderThickness = new(material == Material.Void ? 1 : 0)
         });
@@ -189,25 +189,17 @@ public partial class EditorWindow
             var mat = s?.Material ?? p.Base;
             Add(Label(L(s == null ? p.Options.Geometry == GeometryKind.Plate ? "plate" : p.Options.Geometry.ToString().ToLowerInvariant() : s.Circle ? "circle" : s.Path != null ? "polygon" : "rect"), 17, true));
             Add(Label(s == null ? $"{p.SizeText} · {L("cell")} {(p.OneDimensional ? p.SpacingText : $"{p.Target:G4} mm")}" :
-                mat == Material.Void ? L("voidInfo") : $"k = {Solver.K(mat, p.Custom)} W/(m·K)", 13));
+                mat == Material.Void ? L("voidInfo") : $"k = {p.Conductivity(mat)} W/(m·K)", 13));
             Section("material");
-            var mats = new Grid { ColumnDefinitions = new("*,*"), RowDefinitions = new("Auto,Auto"), RowSpacing = 6, ColumnSpacing = 6 };
-            foreach (var m in Enum.GetValues<Material>())
+            foreach(var m in p.Materials.Append(Material.Void))
             {
-                if (m == Material.Custom) continue;
-                if (m == Material.Void && s == null) continue;
-                Place(mats, Choice(L(m.ToString().ToLowerInvariant()), () =>
-                {
-                    if (s == null) vm.Edit(p with { Base = m }); else vm.SetShape(s with { Material = m });
-                }, m == mat, m), (int)m % 2, (int)m / 2);
+                if (m==Material.Void && s==null) continue;
+                Add(Choice(MaterialName(p,m),()=>{
+                    if (s==null) vm.Edit(p with {Base=m}); else vm.SetShape(s with {Material=m});
+                },mat==m,m));
             }
-            Add(mats);
-            Add(Choice(MaterialName(p, Material.Custom), () =>
-            {
-                if (p.Custom == null) EditMaterial(true);
-                else if (s == null) vm.Edit(p with { Base = Material.Custom });
-                else vm.SetShape(s with { Material = Material.Custom });
-            }, mat == Material.Custom, Material.Custom));
+            Add(Btn(L("library"),()=>EditMaterial(true)));
+            if(mat==Material.Custom) Add(Btn(L("customTitle"),()=>EditLegacy(false)));
             if (s != null && s.Path == null)
             {
                 Section("dimensions");

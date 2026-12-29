@@ -48,12 +48,15 @@ sealed class CadImport : Window
     readonly Plate current;
     readonly Func<Stream> source;
     readonly bool dwg;
+    readonly string libraryFile;
     CancellationTokenSource? active;
     CadDrawing? drawing;
     Plate? ready;
+    MaterialSpec[] choices=[];
     bool initializing=true;
-    public CadImport(Plate plate,Func<Stream> open,bool experimental)
+    public CadImport(Plate plate,Func<Stream> open,bool experimental,string? libraryPath=null)
     {
+        libraryFile=libraryPath??MaterialLibrary.PathName;
         current=plate; source=open; dwg=experimental;
         Title=L("cadImport"); Width=980; Height=680; MinWidth=830; MinHeight=520;
         Background=Bg; Foreground=Fg; WindowStartupLocation=WindowStartupLocation.CenterOwner;
@@ -114,23 +117,26 @@ sealed class CadImport : Window
             if (!IsVisible) return;
             units.Text=drawing.Unit?.ToString(CultureInfo.InvariantCulture)??"";
             units.PlaceholderText=L("cadRequired");
+            choices=current.Materials.Select(current.Spec).Concat(MaterialLibrary.Load(libraryFile)).Distinct().ToArray();
             foreach (string name in drawing.Layers)
             {
                 var include=new CheckBox { Content=name, IsChecked=true };
                 include.IsCheckedChanged+=(_,_)=>Refresh();
-                var material=Pick(["cadNested","steel","copper","aluminum","void"],0);
+                var material=new ComboBox {Width=162,ItemsSource=new[]{L("cadNested"),L("void")}.Concat(choices.Select(m=>m.Name)).ToArray(),SelectedIndex=0};
+                material.SelectionChanged+=(_,_)=>Refresh();
                 var condition=Pick(["insulated","fixed","convection"],0);
                 var t=Box("20"); var h=Box("50");
-                var choices=Row(); choices.Children.Add(material); choices.Children.Add(condition);
+                var selectors=Row(); selectors.Children.Add(material); selectors.Children.Add(condition);
                 var values=Row(); values.Children.Add(t); values.Children.Add(Label("°C")); values.Children.Add(h); values.Children.Add(Label("W/(m² K)"));
                 void Update() { values.IsVisible=condition.SelectedIndex!=0; h.IsEnabled=condition.SelectedIndex==2; }
                 condition.SelectionChanged+=(_,_)=>Update(); Update();
-                inputs.Children.Add(new StackPanel { Spacing=4, Children={include,choices,values} });
+                inputs.Children.Add(new StackPanel { Spacing=4, Children={include,selectors,values} });
                 layers[name]=()=>{
+                    if (include.IsChecked!=true) return new(false);
                     var kind=(Kind)condition.SelectedIndex;
                     var edge=new Edge(kind,kind==Kind.Insulated?20:Number(t),kind==Kind.Convection?Number(h):50);
                     if (edge.H<=0 || edge.Value is < -200 or > 2000) throw new InvalidDataException(L("cadValue"));
-                    return new(include.IsChecked==true,material.SelectedIndex==0?null:(Material)(material.SelectedIndex-1),edge);
+                    return new(include.IsChecked==true,material.SelectedIndex switch {0=>null,1=>Material.Void,_=>(Material)(5+material.SelectedIndex-2)},edge);
                 };
             }
             initializing=false;
@@ -159,7 +165,15 @@ sealed class CadImport : Window
             stats.Text=$"{view.Width:G6} × {view.Height:G6} mm";
             warnings.Text=string.Join("\n",view.Warnings);
             if (view.Model is not { } p) return;
-            p=p with { Initial=current.Initial,Thickness=current.Thickness,
+            var ids=new Dictionary<Material,Material>();
+            foreach(var m in p.Used.ToArray()) if((int)m>=5)
+            {
+                p=p.Include(choices[(int)m-5],out var id);
+                ids[m]=id;
+            }
+            Material Resolve(Material m)=>ids.GetValueOrDefault(m,m);
+            p=p with {Base=Resolve(p.Base),Outline=p.Outline! with {Material=Resolve(p.Base)},
+                Shapes=p.Shapes.Select(s=>s with {Material=Resolve(s.Material)}).ToArray(), Initial=current.Initial,Thickness=current.Thickness,
                 Options=p.Options with { Geometry=block?GeometryKind.Block:GeometryKind.Plate } };
             int count=await Task.Run(()=>{
                 var validated=CaseFile.Read(CaseFile.Write(p));

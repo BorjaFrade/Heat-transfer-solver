@@ -6,7 +6,7 @@ namespace HeatEditor.Core;
 public static class CaseFile
 {
     static readonly string[] Names = ["left", "right", "top", "bottom", "front", "back"];
-    static string Key(object value) => value.ToString()!.ToLowerInvariant();
+    static string Key(object value) => (value is Material m?MaterialKey.Name(m):value.ToString()!).ToLowerInvariant();
     static JsonNode Get(JsonNode n, string key, string path = "") =>
         n is JsonObject && n[key] is { } child ? child : throw new InvalidDataException(path + key);
     static string Word(JsonNode n, string path) => n is JsonValue v && v.TryGetValue<string>(out var s)
@@ -22,8 +22,12 @@ public static class CaseFile
     static Material ReadMaterial(JsonNode n, string path, bool allowVoid)
     {
         var key = Word(Get(n, "material", path), path + "material");
-        foreach (var m in Enum.GetValues<Material>())
-            if (Key(m) == key && (allowVoid || m != Material.Void)) return m;
+        try
+        {
+            var m=MaterialKey.Parse(key);
+            if (Key(m)==key && (allowVoid || m!=Material.Void)) return m;
+        }
+        catch(JsonException) { }
         throw new InvalidDataException(path + "material");
     }
     public static Plate Read(string json) => Read(json, out _);
@@ -32,7 +36,7 @@ public static class CaseFile
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
         if (root["cells"] != null && root["lengths_m"] != null)
             throw new InvalidDataException("Legacy console case. Use examples/bar.json, plate.json or block.json as a template. Convert metres to mm, set end = dt × steps and map faces_c to left, right, top, bottom, front and back.");
-        var version = Num(Get(root, "version"), "version", 1, 6);
+        var version = Num(Get(root, "version"), "version", 1, 7);
         if (version == 5 && root["bar_area_mm2"] == null) throw new InvalidDataException("version 5 requires bar_area_mm2");
         if (version != Math.Truncate(version)) throw new InvalidDataException("version");
         var d = Get(root, "domain");
@@ -131,6 +135,7 @@ public static class CaseFile
         var plate = new Plate(w, h, cell, material, initial, shapes, edges, probes)
         {
             BarAreaMm2 = version >= 5 && root["bar_area_mm2"]!=null ? Num(root["bar_area_mm2"], "bar_area_mm2", .000001, 1e8) : null,
+            Embedded = version==7,
             Custom = custom,
             Options = options,
             ProbeNames = labels,
@@ -158,6 +163,19 @@ public static class CaseFile
                 Sources = drawing.Sources
             };
         }
+        if (version==7)
+        {
+            var specs=Get(root,"materials").Deserialize<Dictionary<string,MaterialSpec>>(Settings.Json);
+            if (specs==null || specs.Count>4100 || specs.Values.Any(x=>x==null)) throw new InvalidDataException("materials");
+            foreach(var value in specs.Values) value.Validate();
+            var extra=new List<MaterialSpec>();
+            while(specs.TryGetValue("slot"+(5+extra.Count),out var next)) extra.Add(next);
+            plate=plate with {Extra=extra.ToArray()};
+            var expected=Snapshot(plate);
+            if(extra.Count>4096 || specs.Count!=expected.Count || expected.Any(e=>specs.GetValueOrDefault(e.Key)!=e.Value))
+                throw new InvalidDataException("materials");
+        }
+        foreach(var m in plate.Used) _=plate.Spec(m);
         options.Validate(plate);
         if (!root.AsObject().ContainsKey("fixed_points")) return plate;
         if (root["fixed_points"] is not JsonArray points || points.Count > plate.Count)
@@ -214,9 +232,12 @@ public static class CaseFile
         Kind.Convection => new { type = "convection", h = e.H, ambient = e.Value, heat = e.Heat, total = e.Total },
         _ => new { type = "insulated", heat = e.Heat, total = e.Total }
     };
+    static Dictionary<string,MaterialSpec> Snapshot(Plate p) =>
+        p.Used.Concat(Enumerable.Range(5,p.Extra.Length).Select(i=>(Material)i)).Distinct().ToDictionary(m=>Key(m),p.Spec);
     public static string Write(Plate p) => JsonSerializer.Serialize(new
     {
-        version = p.Shapes.Append(p.Outline).Any(s=>s?.FromZ!=null || s?.ToZ!=null || s?.Path?.Any(e=>e.Group!=null)==true) ? 6 : p.BarAreaMm2.HasValue ? 5 : 4,
+        materials = p.Embedded || p.Extra.Length>0 ? JsonSerializer.SerializeToNode(Snapshot(p),Settings.Json) : null,
+        version = p.Embedded || p.Extra.Length>0 ? 7 : p.Shapes.Append(p.Outline).Any(s=>s?.FromZ!=null || s?.ToZ!=null || s?.Path?.Any(e=>e.Group!=null)==true) ? 6 : p.BarAreaMm2.HasValue ? 5 : 4,
         bar_area_mm2 = p.BarAreaMm2,
         drawing = JsonSerializer.SerializeToNode(new Drawing(p.Outline, p.Thickness, p.Refinement, p.Snap, p.PerMetre, p.Sources), Settings.Json),
         settings = CaseSettings.Write(p),

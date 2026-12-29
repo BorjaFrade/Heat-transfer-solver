@@ -51,7 +51,7 @@ public partial class EditorWindow
     static void WriteLocal(string path, Plate plate)
     {
         string temp = path + "." + Guid.NewGuid() + ".tmp";
-        File.WriteAllText(temp, CaseFile.Write(plate));
+        File.WriteAllText(temp, CaseFile.Write(plate with {Embedded=true}));
         File.Move(temp, path, true);
     }
     Task MigrationNotice() => Message(L("migrationTitle"), L("migrationInfo"));
@@ -134,7 +134,7 @@ public partial class EditorWindow
                     await using var stream = await file.OpenWriteAsync();
                     stream.SetLength(0);
                     await using var writer = new StreamWriter(stream);
-                    await writer.WriteAsync(CaseFile.Write(vm.Model));
+                    await writer.WriteAsync(CaseFile.Write(vm.Model with {Embedded=true}));
                 }
             }
         }

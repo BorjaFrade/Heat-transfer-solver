@@ -151,7 +151,7 @@ sealed partial class PlateView
         {
             var f = g.Triangles[i]; if (g.MaterialAt(f,vm.SliceIndex)<0) continue; var u = q[f[1]] - q[f[0]]; var v = q[f[2]] - q[f[0]];
             double a = values[offset + f[1]] - values[offset + f[0]], b = values[offset + f[2]] - values[offset + f[0]];
-            double factor = -1000 * Solver.K((Material)g.MaterialAt(f,vm.SliceIndex), p.Custom) / (u.X * v.Y - u.Y * v.X);
+            double factor = -1000 * p.Conductivity((Material)g.MaterialAt(f,vm.SliceIndex)) / (u.X * v.Y - u.Y * v.X);
             flux[i] = new((float)(factor * (a * v.Y - b * u.Y)), (float)(factor * (b * u.X - a * v.X)));
             peak = Math.Max(peak, flux[i].Length);
         }

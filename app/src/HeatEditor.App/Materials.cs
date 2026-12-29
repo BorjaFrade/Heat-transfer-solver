@@ -21,10 +21,9 @@ public partial class EditorViewModel
 
 public partial class EditorWindow
 {
-    internal static string MaterialName(Plate plate, Material m) => m == Material.Custom && plate.Custom != null
-        ? plate.Custom.Name : L(m.ToString().ToLowerInvariant());
+    internal static string MaterialName(Plate plate, Material m) => m==Material.Void?L("void"):plate.Spec(m).Name;
 
-    async void EditMaterial(bool assign)
+    async void EditLegacy(bool assign)
     {
         var dialog = new MaterialDialog(vm, assign) { FontFamily = FontFamily, RequestedThemeVariant = ActualThemeVariant };
         if (await dialog.ShowDialog<CustomMaterial?>(this) is { } result)

@@ -422,7 +422,7 @@ sealed class MeshPreview : Control
             return;
         }
         int nx = map.GetLength(0), ny = map.GetLength(1);
-        var brushes = Enum.GetValues<Material>().ToDictionary(m => m, m => m == Material.Void ? Field : new SolidColorBrush(Color.Parse(PlateView.Swatch(m))));
+        var brushes = p.Materials.Append(Material.Void).ToDictionary(m => m, m => m == Material.Void ? Field : new SolidColorBrush(Color.Parse(PlateView.Swatch(p,m))));
         for (int j = 0; j < ny; j++) for (int i = 0; i < nx;)
         {
             int end = i + 1;
