@@ -139,7 +139,7 @@ public class Physics(ITestOutputHelper log)
     }
     [Theory]
     [InlineData("steel", "wood", "domain.material")]
-    [InlineData("version\": 2", "version\": 3", "version")]
+    [InlineData("version\": 3", "version\": 4", "version")]
     [InlineData("radius\": 10", "radius\": -1", "shapes[0].radius")]
     public void Invalid(string find, string replace, string field)
     {

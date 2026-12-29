@@ -1,0 +1,40 @@
+using System.Text.Json.Nodes;
+using HeatEditor.Core;
+
+public class MigrationTests
+{
+    // Fixtures were written by the original v2 serializer at 9509211.
+    [Theory]
+    [InlineData("examples/bridge.json", LinearMethod.Automatic, Integrator.BDF2, 0, false)]
+    [InlineData("Fixtures/v2-LU.json", LinearMethod.LU, Integrator.Implicit, .1, false)]
+    [InlineData("Fixtures/v2-CG.json", LinearMethod.CG, Integrator.BDF2, 0, false)]
+    [InlineData("Fixtures/v2-QR.json", LinearMethod.QR, Integrator.BDF2, .1, true)]
+    [InlineData("Fixtures/v2-GaussSeidel.json", LinearMethod.Automatic, Integrator.Explicit, .1, false)]
+    public void OpenAndSimulate(string path, LinearMethod method, Integrator scheme, double dt, bool warn)
+    {
+        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, path));
+        var p = CaseFile.Read(json, out bool replaced);
+        Assert.Equal(warn, replaced);
+        Assert.Equal(scheme, p.Options.Scheme);
+        Assert.Equal(method, p.Options.Method);
+        Assert.Equal(dt, p.Options.Dt);
+        Assert.Equal(JsonNode.Parse(json)!["domain"]!["cell_mm"]!.GetValue<double>(), p.Cell);
+        using var s = new Solver(p);
+        s.Step(); Assert.True(s.Time > 0);
+        Assert.All(s.Snapshot().Temperature, t => Assert.True(double.IsFinite(t)));
+        var saved = CaseFile.Write(p);
+        Assert.Equal(3, JsonNode.Parse(saved)!["version"]!.GetValue<int>());
+        foreach (var key in new[] { "tolerance", "iterations", "cell_mm", "GaussSeidel", "CrankNicolson", "speed" }) Assert.DoesNotContain(key, saved);
+        Assert.Equal(saved, CaseFile.Write(CaseFile.Read(saved, out bool again)));
+        Assert.False(again);
+    }
+    [Fact]
+    public void V3PreservesClippedShapesAndPhysicalDepth()
+    {
+        var original = CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", "hole.json")));
+        var p = Mesh.Resize(original, new() { Geometry = GeometryKind.Block, Accuracy = Accuracy.High }, 30, 50, 5.3, 1.7, 30);
+        var q = CaseFile.Read(CaseFile.Write(p));
+        Assert.Single(q.Shapes); Assert.Equal(p.Shapes, q.Shapes);
+        Assert.Equal(5.3, q.Depth); Assert.Equal(p.Options, q.Options);
+    }
+}

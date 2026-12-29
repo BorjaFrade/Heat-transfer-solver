@@ -26,6 +26,7 @@ public record Settings
     public static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
@@ -38,7 +39,7 @@ public record Settings
         Check(SteadyTolerance is >= 0 and <= 100 && (FinalTime > 0 || SteadyTolerance > 0), "settings.steady_tolerance");
         Check(Layers is >= 1 and <= 1000, "settings.layers");
         Check(InnerRadius is >= 0 and <= 100000, "settings.inner_radius");
-        Check(p.Cell is >= .01 and <= 10000, "domain.cell_mm");
+        Check(p.Cell is >= .01 and <= 10000, "settings.mesh.spacing_mm");
         Check(DepthMm is >= 0 and <= 10000, "settings.depth");
         long count = (long)p.Nx * p.Ny * p.Nz;
         Check(count is >= 1 and <= 250000, "domain.size_mm");

@@ -26,16 +26,23 @@ public static class CaseFile
             if (Key(m) == key && (allowVoid || m != Material.Void)) return m;
         throw new InvalidDataException(path + "material");
     }
-    public static Plate Read(string json)
+    public static Plate Read(string json) => Read(json, out _);
+    public static Plate Read(string json, out bool replacedIntegrator)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
-        var version = Num(Get(root, "version"), "version", 1, 2);
-        if (version != 1 && version != 2) throw new InvalidDataException("version");
-        var options = version == 1 ? new Settings() :
-            Get(root, "settings").Deserialize<Settings>(Settings.Json) ?? throw new InvalidDataException("settings");
+        var version = Num(Get(root, "version"), "version", 1, 3);
+        if (version != Math.Truncate(version)) throw new InvalidDataException("version");
         var d = Get(root, "domain");
         var (w, h, _) = Pair(Get(d, "size_mm", "domain."), "domain.size_mm", 1, 10000, 10000);
-        double cell = Num(Get(d, "cell_mm", "domain."), "domain.cell_mm", 0.01, Math.Min(w, h));
+        replacedIntegrator = false;
+        Settings options;
+        double cell;
+        if (version == 3) (options, cell) = CaseSettings.Read(Get(root, "settings"));
+        else
+        {
+            options = version == 1 ? new Settings() : CaseSettings.Migrate(Get(root, "settings"), out replacedIntegrator);
+            cell = Num(Get(d, "cell_mm", "domain."), "domain.cell_mm", .01, Math.Min(w, h));
+        }
         var initial = Num(Get(root, "initial_temperature"), "initial_temperature", -200, 2000);
         if (Get(root, "shapes") is not JsonArray list || list.Count > 256) throw new InvalidDataException("shapes");
         var shapes = list.Select((s, i) =>
@@ -46,11 +53,13 @@ public static class CaseFile
             switch (Word(Get(s, "type", p), p + "type"))
             {
                 case "circle":
-                    var c = Pair(Get(s, "center", p), p + "center", 0, w, h);
-                    return new Shape(true, c.X, c.Y, Num(Get(s, "radius", p), p + "radius", 1, Math.Min(w, h)), 0, m);
+                    var c = Pair(Get(s, "center", p), p + "center", 0, 10000, 10000);
+                    var circle = new Shape(true, c.X, c.Y, Num(Get(s, "radius", p), p + "radius", 1, 10000), 0, m);
+                    if (!Mesh.Intersects(circle, w, h)) throw new InvalidDataException(p + "center");
+                    return circle;
                 case "rect":
                     var a = Pair(Get(s, "origin", p), p + "origin", 0, w, h);
-                    var b = Pair(Get(s, "size", p), p + "size", 1, w, h);
+                    var b = Pair(Get(s, "size", p), p + "size", 1, 10000, 10000);
                     if (a.X >= w || a.Y >= h) throw new InvalidDataException(p + "origin");
                     return new Shape(false, a.X, a.Y, b.X, b.Y, m);
                 default: throw new InvalidDataException(p + "type");
@@ -74,7 +83,7 @@ public static class CaseFile
         Position Location(JsonNode node, string path)
         {
             if (node is JsonArray a && a.Count == 3 && options.Geometry == GeometryKind.Block)
-                return new(Num(a[0], path, 0, w), Num(a[1], path, 0, h), Num(a[2], path, 0, cell * options.Layers));
+                return new(Num(a[0], path, 0, w), Num(a[1], path, 0, h), Num(a[2], path, 0, options.DepthMm > 0 ? options.DepthMm : cell * options.Layers));
             return Pair(node, path, 0, w, h);
         }
         var data = Get(root, "probes");
@@ -147,15 +156,15 @@ public static class CaseFile
     };
     public static string Write(Plate p) => JsonSerializer.Serialize(new
     {
-        version = 2,
-        settings = JsonSerializer.SerializeToNode(p.Options, Settings.Json),
+        version = 3,
+        settings = CaseSettings.Write(p),
         custom_material = p.Custom,
         fixed_points = p.Points.Length == 0 ? null : p.Points.Select(point => new
         {
             position = Coordinates(p, point.Position),
             temperature = point.Temperature
         }),
-        domain = new { size_mm = new[] { p.Width, p.Height }, cell_mm = p.Cell, material = Key(p.Base) },
+        domain = new { size_mm = new[] { p.Width, p.Height }, material = Key(p.Base) },
         initial_temperature = p.Initial,
         shapes = p.Shapes.Select(Encode),
         boundaries = Names.Select((name, i) => (name, edge: Encode(p.Edges.ElementAtOrDefault(i) ?? new Edge()))).ToDictionary(x => x.name, x => x.edge),

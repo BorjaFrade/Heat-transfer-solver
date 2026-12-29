@@ -1,4 +1,6 @@
 {
+  "migrationTitle":"Time integration updated",
+  "migrationInfo":"This case used the retired trapezoidal rule. HeatSim will use BDF2 instead. Results may differ. Saving writes version 3.",
   "fixedAccuracy": "The fixed step controls time resolution.",
   "settings": "Settings",
   "setup": "Simulation settings",
