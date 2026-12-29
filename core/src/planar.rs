@@ -139,7 +139,7 @@ impl Request {
                 let area = m
                     .triangles
                     .iter()
-                    .filter(|t| t.region == region)
+                    .filter(|t| region == 0 || t.region == region)
                     .map(|t| {
                         let [a, b, c] = t.nodes.map(|i| m.points[i]);
                         cross(a, b, c).abs() / 2.
@@ -148,11 +148,19 @@ impl Request {
                 if area == 0. {
                     return Err(format!("Source {} has no active area", j + 1));
                 }
-                *p.volume.entry(region).or_default() += if l.total {
+                let density = if l.total {
                     l.power / (area * p.thickness)
                 } else {
                     l.power
                 };
+                // Region zero denotes the complete solid, including material inserts.
+                if region == 0 {
+                    for i in 0..contours.len() {
+                        *p.volume.entry(i).or_default() += density;
+                    }
+                } else {
+                    *p.volume.entry(region).or_default() += density;
+                }
                 continue;
             }
             let [lo, hi] = l.z;

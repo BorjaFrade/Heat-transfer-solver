@@ -135,7 +135,8 @@ impl Input {
                 return None;
             }
             for &(region, power, total) in &loads.zones {
-                let active = |i: usize| loads.regions[i] == region && self.k[i] > 0.;
+                let active =
+                    |i: usize| (region == 0 || loads.regions[i] == region) && self.k[i] > 0.;
                 let volume: f64 = (0..n)
                     .filter(|&i| active(i))
                     .map(|i| self.metric(i).0)

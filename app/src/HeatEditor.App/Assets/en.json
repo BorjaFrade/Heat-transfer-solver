@@ -25,6 +25,7 @@
   "side": "Side",
   "lineSource": "+ Line",
   "spotSource": "+ Point",
+  "whole": "+ Whole part",
   "zone": "+ Zone",
   "power": "Power",
   "singular": "Point values depend on mesh size. Use a disk for a finite contact.",
