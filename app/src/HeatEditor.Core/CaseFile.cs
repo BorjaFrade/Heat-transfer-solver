@@ -32,7 +32,7 @@ public static class CaseFile
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
         if (root["cells"] != null && root["lengths_m"] != null)
             throw new InvalidDataException("Legacy console case. Use examples/bar.json, plate.json or block.json as a template. Convert metres to mm, set end = dt × steps and map faces_c to left, right, top, bottom, front and back.");
-        var version = Num(Get(root, "version"), "version", 1, 5);
+        var version = Num(Get(root, "version"), "version", 1, 6);
         if (version == 5 && root["bar_area_mm2"] == null) throw new InvalidDataException("version 5 requires bar_area_mm2");
         if (version != Math.Truncate(version)) throw new InvalidDataException("version");
         var d = Get(root, "domain");
@@ -130,7 +130,7 @@ public static class CaseFile
             throw new InvalidDataException("custom_material");
         var plate = new Plate(w, h, cell, material, initial, shapes, edges, probes)
         {
-            BarAreaMm2 = version == 5 ? Num(root["bar_area_mm2"], "bar_area_mm2", .000001, 1e8) : null,
+            BarAreaMm2 = version >= 5 && root["bar_area_mm2"]!=null ? Num(root["bar_area_mm2"], "bar_area_mm2", .000001, 1e8) : null,
             Custom = custom,
             Options = options,
             ProbeNames = labels,
@@ -203,7 +203,7 @@ public static class CaseFile
         var s = node.Deserialize<Shape>(Settings.Json) ?? throw new InvalidDataException(name);
         ValidateContour(s, name); return s;
     }
-    static object Encode(Shape s) => s.Path != null || s.Spacing != null || s.FixedTemperature != null
+    static object Encode(Shape s) => s.FromZ != null || s.ToZ != null || s.Path != null || s.Spacing != null || s.FixedTemperature != null
         ? new { type = s.Circle ? "circle" : "contour", material = Key(s.Material), contour = JsonSerializer.SerializeToNode(s, Settings.Json) }
         : s.Circle
         ? new { type = "circle", center = new[] { s.X, s.Y }, radius = s.W, material = Key(s.Material) }
@@ -216,7 +216,7 @@ public static class CaseFile
     };
     public static string Write(Plate p) => JsonSerializer.Serialize(new
     {
-        version = p.BarAreaMm2.HasValue ? 5 : 4,
+        version = p.Shapes.Append(p.Outline).Any(s=>s?.FromZ!=null || s?.ToZ!=null || s?.Path?.Any(e=>e.Group!=null)==true) ? 6 : p.BarAreaMm2.HasValue ? 5 : 4,
         bar_area_mm2 = p.BarAreaMm2,
         drawing = JsonSerializer.SerializeToNode(new Drawing(p.Outline, p.Thickness, p.Refinement, p.Snap, p.PerMetre, p.Sources), Settings.Json),
         settings = CaseSettings.Write(p),

@@ -146,3 +146,12 @@ The tests workflow builds the editor, native engine and console on
 macOS, Windows and Linux for every push and pull request. It also
 compares the three console output fields with the editor engine.
 Set HEATSIM_LARGE=1 to include the half-million-node plate locally.
+
+## CAD import
+
+Use Open in the desktop app. See [drawing preparation and limits](app/docs/import-dxf.md).
+[ACadSharp 3.8.67](https://www.nuget.org/packages/ACadSharp/3.8.67)
+([MIT source](https://github.com/DomCR/ACadSharp)) supplies DXF and experimental DWG
+readers, entity definitions and block references in one managed dependency.
+The December 2026 release includes a native net10.0 target. HeatSim converts
+the resulting document to editable contours and saves those in the case.

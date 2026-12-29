@@ -277,3 +277,10 @@ byte for byte on macOS. PyVista 0.49.3 read all three arrays in the
 plate and block PVD collections (40 times each). The block had 2970
 points and 4752 wedges, volume 0.000192 m³ and minimum scaled Jacobian
 0.64051. The steady block VTU also opened independently.
+
+For depth-limited regions, each layer classifies the shared triangles
+at its centre. Voids contribute no capacity or coupling. A vertical
+connection uses the two half-layer resistances in series over each
+shared third-triangle area. Horizontal steps against void are insulated.
+A variable-section VTU splits layers at their centres to keep vertical
+material transitions and blind holes at the correct depth.

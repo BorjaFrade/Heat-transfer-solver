@@ -1,4 +1,4 @@
-# HeatSim desktop and console JSON v4 and v5
+# HeatSim desktop and console JSON v4–v6
 
 Desktop cases store the problem definition in millimetres, seconds and °C.
 A reopened case starts at time zero. The [console](../../README.md#run-a-desktop-case-from-the-console) uses the same files.
@@ -176,3 +176,10 @@ density by specific heat to obtain volumetric heat capacity in J/(m³·K).
 | `layers` | 1–1,000 |
 | `inner_radius` | 0–100,000 mm |
 | `spacing_mm`, `depth_mm` | 0.01–10,000 mm (zero depth selects the legacy convention) |
+
+## Depth and grouped curves
+
+Version 6 adds optional contour fields `from_z` and `to_z` in mm and a
+side field `group` for segments selected together within a loop. Omitted
+limits give full depth. Older sides remain independent. Cases without
+these extensions can still use v4 or v5. See [CAD import](import-dxf.md).

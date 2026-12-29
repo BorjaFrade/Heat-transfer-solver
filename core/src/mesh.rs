@@ -381,7 +381,10 @@ pub fn generate(
             check(c.num_vertices())?
         }
         let [a, b, d] = f.positions().map(xy);
-        if cross(a, b, d).abs() <= EPS * EPS {
+        // Interpolated points on the same CAD chord may differ by a few
+        // ulps after translation. Such slivers have no resolvable height.
+        let longest = dist(a, b).max(dist(a, d)).max(dist(b, d));
+        if cross(a, b, d).abs() <= (EPS * EPS).max(1e-12 * longest * longest) {
             continue;
         }
         let Some(r) = region(&rings, xy(f.center())) else {

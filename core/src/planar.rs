@@ -9,6 +9,7 @@ use std::{
 };
 #[derive(Deserialize)]
 struct Ring {
+    range: Option<[f64; 2]>,
     radius: Option<f64>,
     material: Option<usize>,
     sides: Vec<WireSide>,
@@ -50,6 +51,7 @@ struct Request {
 struct Run {
     model: Model,
     meta: Vec<u8>,
+    slices: Vec<i32>,
     points: Vec<Point>,
     triangles: Vec<[i32; 4]>,
     balance: Vec<u8>,
@@ -62,6 +64,8 @@ fn node(mesh: &Mesh, p: Point) -> Result<usize, String> {
 }
 impl Request {
     fn build(self, cancel: &AtomicBool) -> Result<Run, String> {
+        let ranges: Vec<_> = self.rings.iter().map(|r| r.range).collect();
+        let variable = ranges.iter().any(Option::is_some);
         let mut id = 0;
         let contours: Vec<_> = self
             .rings
@@ -107,7 +111,13 @@ impl Request {
             limit: 1000000 / self.layers,
             ..Sizing::new(1., Level::Normal)
         };
-        let m = generate(&contours, &points, &lines, &sizing, cancel)?;
+        let mut scaffold = contours.clone();
+        if variable {
+            for c in &mut scaffold {
+                c.material.get_or_insert(0);
+            }
+        }
+        let m = generate(&scaffold, &points, &lines, &sizing, cancel)?;
         let mut p = Problem {
             thickness: self.thickness,
             layers: self.layers,
@@ -116,13 +126,79 @@ impl Request {
             faces: self.faces,
             ..Default::default()
         };
-        p.apply_sides(&m, &self.sides)?;
+        let mut lengths = m.lengths();
+        let mut slices = vec![];
+        if variable {
+            let rings = contours
+                .iter()
+                .map(|c| c.segments(self.segments))
+                .collect::<Result<Vec<_>, _>>()?;
+            lengths.clear();
+            for z in 0..self.layers {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err("Cancelled".into());
+                }
+                let depth = (z as f64 + 0.5) * self.thickness / self.layers as f64;
+                let active = |i: usize| ranges[i].is_none_or(|[lo, hi]| lo <= depth && depth < hi);
+                let mut cells = Vec::new();
+                let mut exposed = std::collections::BTreeSet::new();
+                for tri in &m.triangles {
+                    let [a, b, c] = tri.nodes.map(|i| m.points[i]);
+                    let center = std::array::from_fn(|i| (a[i] + b[i] + c[i]) / 3.);
+                    let r = (1..rings.len())
+                        .rev()
+                        .find(|&i| active(i) && contains(&rings[i], center))
+                        .unwrap_or(0);
+                    cells.push(contours[r].material.map(|mat| (r, mat)));
+                    slices.push(contours[r].material.map_or(-1, |v| v as i32));
+                    if contours[r].material.is_some() {
+                        for i in 0..3 {
+                            let mut edge = [tri.nodes[i], tri.nodes[(i + 1) % 3]];
+                            edge.sort();
+                            if !exposed.insert(edge) {
+                                exposed.remove(&edge);
+                            }
+                        }
+                    }
+                }
+                let mut boundary = vec![];
+                for edge in exposed {
+                    let [a, b] = edge.map(|i| m.points[i]);
+                    let segment = rings
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .filter(|(i, _)| active(*i))
+                        .flat_map(|(_, ring)| ring)
+                        .find(|s| {
+                            distance(a, s.a, s.b) < 2. * EPS && distance(b, s.a, s.b) < 2. * EPS
+                        })
+                        .ok_or("Unmatched layer edge")?;
+                    boundary.push((edge, segment.tag));
+                    *lengths.entry(segment.tag).or_default() += dist(a, b) / self.layers as f64;
+                }
+                p.slices.push(Slice { cells, boundary });
+            }
+            for (&tag, &length) in &lengths {
+                let (mut bc, total) = self.sides[tag as usize];
+                if total {
+                    bc.flux /= length * self.thickness;
+                }
+                p.sides.insert(tag, bc);
+            }
+        } else {
+            p.apply_sides(&m, &self.sides)?;
+        }
         let n = m.points.len();
         for (region, t) in self.disks {
-            for tri in m.triangles.iter().filter(|f| f.region == region) {
+            for (index, tri) in m.triangles.iter().enumerate() {
                 for &i in &tri.nodes {
                     for z in 0..p.layers {
-                        p.fixed.insert(i + z * n, t);
+                        if p.slices.get(z).map_or(tri.region == region, |l| {
+                            l.cells[index].is_some_and(|(r, _)| r == region)
+                        }) {
+                            p.fixed.insert(i + z * n, t);
+                        }
                     }
                 }
             }
@@ -142,10 +218,23 @@ impl Request {
                 let area = m
                     .triangles
                     .iter()
-                    .filter(|t| region == 0 || t.region == region)
-                    .map(|t| {
+                    .enumerate()
+                    .map(|(index, t)| {
+                        let weight = if variable {
+                            p.slices
+                                .iter()
+                                .filter(|s| {
+                                    s.cells[index].is_some_and(|(r, _)| region == 0 || r == region)
+                                })
+                                .count() as f64
+                                / p.layers as f64
+                        } else if region == 0 || t.region == region {
+                            1.
+                        } else {
+                            0.
+                        };
                         let [a, b, c] = t.nodes.map(|i| m.points[i]);
-                        cross(a, b, c).abs() / 2.
+                        weight * cross(a, b, c).abs() / 2.
                     })
                     .sum::<f64>();
                 if area == 0. {
@@ -215,10 +304,11 @@ impl Request {
                 ]
             })
             .collect();
-        let meta=serde_json::to_vec(&serde_json::json!({"vertices":m.points.len(),"elements":triangles.len(),"lengths":m.lengths(),"angle":m.min_angle,"min":m.min_size,"max":m.max_size,"merged":m.merged,"step":model.proposed_step(),"limit":model.explicit_limit,"unbounded":model.unbounded()})).map_err(|e|e.to_string())?;
+        let meta=serde_json::to_vec(&serde_json::json!({"vertices":m.points.len(),"elements":triangles.len(),"lengths":lengths,"angle":m.min_angle,"min":m.min_size,"max":m.max_size,"merged":m.merged,"step":model.proposed_step(),"limit":model.explicit_limit,"unbounded":model.unbounded()})).map_err(|e|e.to_string())?;
         Ok(Run {
             model,
             meta,
+            slices,
             points: m.points,
             triangles,
             balance: vec![],
@@ -371,5 +461,18 @@ unsafe extern "C" fn hs_grid(
     }
     r.points = Vec::new();
     r.triangles = Vec::new();
+    true
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_slices(run: *mut Run, out: *mut i32, n: usize) -> bool {
+    let r = unsafe { &mut *run };
+    if n != r.slices.len() {
+        return false;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(r.slices.as_ptr(), out, n);
+    }
+    r.slices.clear();
     true
 }

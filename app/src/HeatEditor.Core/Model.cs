@@ -38,14 +38,14 @@ public partial record Plate(double Width, double Height, double Cell, Material B
     public bool Solid(Position position)
     {
         var c = OneDimensional ? Center(Index(position)) : position;
-        return At(c.X, c.Y) != Material.Void;
+        return At(c.X, c.Y, (Slice(c.Z)+.5)*Dz) != Material.Void;
     }
     public int Nx => Math.Max(1, (int)Math.Round(Width / Cell));
     public int Ny => OneDimensional ? 1 : Math.Max(1, (int)Math.Round(Height / Cell));
     public int Index(Position p) => Math.Clamp((int)(p.X / Dx), 0, Nx - 1)
         + Nx * Math.Clamp((int)(p.Y / Dy), 0, Ny - 1) + Plane * Slice(p.Z);
-    public int Hit(double x, double y) => Array.FindLastIndex(Shapes, s => s.Contains(x, y));
-    public Material At(double x, double y) => Outline != null && !Outline.Contains(x, y) ? Material.Void : Hit(x, y) is int i && i >= 0 ? Shapes[i].Material : Base;
+    public int Hit(double x, double y, double z=0) => Array.FindLastIndex(Shapes, s => (Options.Geometry!=GeometryKind.Block || s.Active(z)) && s.Contains(x, y));
+    public Material At(double x, double y, double z=0) => Outline != null && !Outline.Contains(x, y) ? Material.Void : Hit(x, y, z) is int i && i >= 0 ? Shapes[i].Material : Base;
 }
 
 // Edits use copy-on-write arrays. A complete pointer gesture commits one revision.

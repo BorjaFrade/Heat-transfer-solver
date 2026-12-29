@@ -115,7 +115,7 @@ sealed partial class PlateView : Panel
             fill.BlendMode = m == Material.Void ? SKBlendMode.Clear : SKBlendMode.SrcOver;
         }
         MaterialFill(p.Base); c.DrawPaint(fill);
-        foreach (var s in shapes) { MaterialFill(s.Material); Draw(c, s, fill); }
+        foreach (var s in shapes) { if (p.Layered && !s.Active(vm.SliceZ)) continue; MaterialFill(s.Material); Draw(c, s, fill); }
         if (vm.Thermal && preview == null)
         {
             if (p.OneDimensional)
@@ -138,6 +138,7 @@ sealed partial class PlateView : Panel
         pen.Style = SKPaintStyle.Stroke;
         for (int i = 0; i < shapes.Length && !(p.OneDimensional && vm.Thermal); i++)
         {
+            if (p.Layered && !shapes[i].Active(vm.SliceZ)) continue;
             bool active = i == (preview == null ? vm.Selection : target);
             pen.Color = active ? C(Accent) : vm.Thermal ? SKColors.White.WithAlpha(115) : C(Soft);
             pen.StrokeWidth = (float)((active ? 2.5 : 1.2) / zoom);
@@ -228,7 +229,7 @@ sealed partial class PlateView : Panel
         }
         if (probe < 0)
         {
-            target = resize ? vm.Selection : area.Contains(pt) ? p.Hit(start.X, start.Y) : -1;
+            target = resize ? vm.Selection : area.Contains(pt) ? p.Hit(start.X, start.Y,vm.SliceZ) : -1;
             if (target < 0) { vm.Select(-1); return; }
         }
         e.Pointer.Capture(this); e.Handled = true;
@@ -242,7 +243,7 @@ sealed partial class PlateView : Panel
         string text = "";
         if (area.Contains(pt))
         {
-            text = $"{q.X:F1}, {q.Y:F1} mm   ·   " + EditorWindow.MaterialName(p, p.At(q.X, q.Y));
+            text = $"{q.X:F1}, {q.Y:F1} mm   ·   " + EditorWindow.MaterialName(p, p.At(q.X, q.Y,vm.SliceZ));
             Readout(q, ref text);
         }
         hot = p.OneDimensional ? null : SideAt(pt);

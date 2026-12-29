@@ -222,6 +222,32 @@ public partial class EditorWindow
                 Console.WriteLine($"Large plate {vm.Frame.Temperature.Length} nodes, {ticks} UI updates, centre {t:G8} °C.");
                 Capture("large-steady");
             }
+            vm.Mode(false);
+            var vertices=Enumerable.Range(0,5000).Select(i=>new Position(50+50*Math.Cos(Math.Tau*i/5000),50+50*Math.Sin(Math.Tau*i/5000))).ToArray();
+            var large=new Plate(100,100,5,Material.Steel,20,[],[new(),new(),new(),new(),new(),new()],[])
+                {Outline=Shape.Polygon(vertices,Material.Steel)};
+            vm.Load(large);
+            await Task.Delay(350);
+            watch.Restart();
+            for(int i=0;i<20;i++) { vm.PickSide(new(-1,i*200,0)); await Task.Delay(16); }
+            Console.WriteLine($"5000 sides, 20 selections including 16 ms delays in {watch.ElapsedMilliseconds} ms.");
+            Capture("cad-large");
+            var doc=new ACadSharp.CadDocument();
+            doc.Header.InsUnits=ACadSharp.Types.Units.UnitsType.Millimeters;
+            doc.Entities.Add(new ACadSharp.Entities.Circle(new CSMath.XYZ(0,0,0),20));
+            using var bytes=new MemoryStream();
+            ACadSharp.IO.DxfWriter.Write(bytes,doc,false);
+            var cad=new CadImport(large,()=>new MemoryStream(bytes.ToArray()),false);
+            var importResult=cad.ShowDialog<Plate?>(this);
+            await Task.Delay(800);
+            Capture("cad",cad);
+            var importButton=cad.GetVisualDescendants().OfType<Button>().Single(b=>b.Name=="importDrawing");
+            if (!importButton.IsEnabled) throw new InvalidOperationException("CAD preview failed.");
+            importButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            vm.Edit((await importResult)!);
+            if (vm.Model.Outline?.Circle!=true) throw new InvalidOperationException("Import failed.");
+            vm.Undo(false);
+            if (vm.Model.Outline?.Sides().Length!=5000) throw new InvalidOperationException("Import undo failed.");
             Console.WriteLine("Review complete");
         }
         catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }

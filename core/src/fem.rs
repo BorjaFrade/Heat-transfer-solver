@@ -61,7 +61,13 @@ pub enum Port {
     Point(usize),
 }
 #[derive(Clone, Debug)]
+pub struct Slice {
+    pub cells: Vec<Option<(usize, usize)>>, // region, material in mesh order
+    pub boundary: Vec<([usize; 2], Tag)>,
+}
+#[derive(Clone, Debug)]
 pub struct Problem {
+    pub slices: Vec<Slice>,
     /// Total thickness. The legacy unit-depth plate is one metre thick.
     pub thickness: f64,
     pub layers: usize,
@@ -80,6 +86,7 @@ pub struct Problem {
 impl Default for Problem {
     fn default() -> Self {
         Self {
+            slices: vec![],
             thickness: 1.,
             layers: 1,
             initial: 20.,
@@ -194,17 +201,44 @@ impl Problem {
         };
         for z in 0..self.layers {
             let off = n * z;
-            for (tri, &(share, g, k, cap)) in m.triangles.iter().zip(&elements) {
+            let slice = self.slices.get(z);
+            for (index, (tri, &(share, mut g, mut k, mut cap))) in
+                m.triangles.iter().zip(&elements).enumerate()
+            {
+                let mut region = tri.region;
+                let mut vertical = k;
+                if let Some(layer) = slice {
+                    let Some((r, material)) = layer.cells[index] else {
+                        continue;
+                    };
+                    region = r;
+                    let &(new_k, new_cap) = self
+                        .materials
+                        .get(material)
+                        .ok_or("Missing layer material")?;
+                    if !(new_k > 0. && new_cap > 0.) {
+                        return Err("Invalid layer material".into());
+                    }
+                    g = g.map(|v| v * new_k / k);
+                    k = new_k;
+                    cap = new_cap;
+                    if z > 0 {
+                        vertical = match self.slices[z - 1].cells[index] {
+                            None => 0.,
+                            Some((_, below)) => 2. / (1. / k + 1. / self.materials[below].0),
+                        }
+                    }
+                }
                 let nodes = tri.nodes.map(|i| i + off);
                 for a in 0..3 {
                     let i = nodes[a];
                     rows[i].mass += cap * share * dz;
                     connect(&mut rows, nodes[(a + 1) % 3], nodes[(a + 2) % 3], g[a]);
-                    if z > 0 {
-                        connect(&mut rows, i, i - n, k * share / dz)
+                    if z > 0 && vertical > 0. {
+                        connect(&mut rows, i, i - n, vertical * share / dz)
                     }
-                    if let Some(q) = self.volume.get(&tri.region) {
-                        loads.push((Port::Region(tri.region), i, q * share * dz, 0.))
+                    if let Some(q) = self.volume.get(&region) {
+                        loads.push((Port::Region(region), i, q * share * dz, 0.))
                     }
                     for (face, b) in self.faces.iter().enumerate() {
                         if (face == 0 && z == 0) || (face == 1 && z + 1 == self.layers) {
@@ -233,7 +267,7 @@ impl Problem {
                     return Err("Invalid edge".into());
                 }
             }
-            for &([a, b], tag) in &m.boundary {
+            for &([a, b], tag) in slice.map_or(&m.boundary, |s| &s.boundary) {
                 let bc = self.sides.get(&tag).copied().unwrap_or_default();
                 let area = dist(m.points[a], m.points[b]) * dz / 2.;
                 for i in [a + off, b + off] {
@@ -278,7 +312,18 @@ impl Problem {
         }
         // Eliminate Dirichlet columns as well as rows. faer's sparse symbolic
         // Cholesky applies fill-reducing AMD ordering to this reduced graph.
-        let free: Vec<_> = (0..count).filter(|i| !fixed.contains_key(i)).collect();
+        if !self.slices.is_empty()
+            && loads
+                .iter()
+                .any(|&(_, i, q, _)| q != 0. && rows[i].mass == 0.)
+        {
+            return Err(
+                "A source falls inside an inactive layer. Adjust the depth interval.".into(),
+            );
+        }
+        let free: Vec<_> = (0..count)
+            .filter(|i| !fixed.contains_key(i) && (self.slices.is_empty() || rows[*i].mass > 0.))
+            .collect();
         let mut map = vec![usize::MAX; count];
         for (j, &i) in free.iter().enumerate() {
             map[i] = j

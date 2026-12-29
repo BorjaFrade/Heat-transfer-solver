@@ -94,9 +94,24 @@ public partial class EditorWindow
         {
             if (key == "open")
             {
-                var files = await StorageProvider.OpenFilePickerAsync(new() { Title = L("open"), FileTypeFilter = [Json] });
+                var files = await StorageProvider.OpenFilePickerAsync(new() { Title = L("open"), FileTypeFilter = [Json, new(L("cadDxf")) { Patterns=["*.dxf","*.DXF"] }, new(L("cadDwg")) { Patterns=["*.dwg","*.DWG"] }] });
                 if (files.Count == 0) return;
                 using var file = files[0];
+                string ext=Path.GetExtension(file.Name).ToLowerInvariant();
+                if (ext is ".dxf" or ".dwg")
+                {
+                    await using var input=await file.OpenReadAsync();
+                    using var data=new MemoryStream();
+                    await input.CopyToAsync(data);
+                    var dialog=new CadImport(vm.Model,()=>new MemoryStream(data.GetBuffer(),0,(int)data.Length,false),ext==".dwg")
+                        { FontFamily=FontFamily, RequestedThemeVariant=ActualThemeVariant };
+                    if (await dialog.ShowDialog<Plate?>(this) is { } imported)
+                    {
+                        vm.Thermal=false; vm.Magnification=1; vm.Pan=default;
+                        vm.Edit(imported); restored=true;
+                    }
+                    return;
+                }
                 using var reader = new StreamReader(await file.OpenReadAsync());
                 var model = CaseFile.Read(await reader.ReadToEndAsync(), out var replaced);
                 vm.Edit(model);

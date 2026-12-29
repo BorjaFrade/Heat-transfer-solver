@@ -248,3 +248,6 @@ Triangles use the original mesh. Wedges connect layer centres and extend
 to the lower and upper faces using the boundary temperature or a half-layer
 film approximation. Heat flux is evaluated at the element centre. For a
 bar or radial model use field CSV instead.
+
+Use **Open** to [import DXF or experimental DWG](docs/import-dxf.md).
+In Block mode select an inner region to set its start and end depth.

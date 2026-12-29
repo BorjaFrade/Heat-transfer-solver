@@ -3,10 +3,19 @@ namespace HeatEditor.Core;
 // IDs are local to the contour. Coordinates are relative to its origin.
 // Splitting a boundary does not change the underlying arc or its ID.
 public record Portion(double Start, Edge Condition);
-public record Side(int Id, Position Start, double Sweep, Portion[] Parts, double? Spacing = null);
+public record Side(int Id, Position Start, double Sweep, Portion[] Parts, double? Spacing = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Group { get; init; }
+}
 public readonly record struct SideKey(int Shape, int Index, int Part);
 public partial record Shape
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? FromZ { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? ToZ { get; init; }
+    public bool Active(double z) => z >= (FromZ ?? 0) && z < (ToZ ?? double.PositiveInfinity);
     public double? FixedTemperature { get; init; }
     public Side[]? Path { get; init; }
     public double? Spacing { get; init; }
@@ -64,6 +73,7 @@ public partial record Shape
 
 public partial record Plate
 {
+    public bool Layered => Options.Geometry == GeometryKind.Block && Shapes.Any(s=>s.FromZ!=null || s.ToZ!=null);
     public Shape? Outline { get; init; }
     public double Thickness { get; init; } = 1000;
     public double ThicknessMm => Options.Geometry == GeometryKind.Block ? Depth : Thickness;
