@@ -32,7 +32,7 @@ public record GridData(double[][] Points, int[][] Triangles, Dictionary<int, dou
 
     // Build the point-location index once on the worker. Moving a probe
     // and exporting a map both use these same triangle candidates.
-    internal void Index(SideKey[] keys, Plate plate)
+    internal void Index(SideKey[] keys, Plate plate, CancellationToken token)
     {
         Keys = keys;
         for (int i = 0; i < keys.Length; i++) tags.Add(keys[i], i);
@@ -40,6 +40,7 @@ public record GridData(double[][] Points, int[][] Triangles, Dictionary<int, dou
         cells = Math.Clamp((int)Math.Sqrt(Triangles.Length / 8), 1, 128);
         foreach (var f in Triangles)
         {
+            token.ThrowIfCancellationRequested();
             var a = Points[f[0]]; var b = Points[f[1]]; var c = Points[f[2]];
             int left = Bin(Math.Min(a[0], Math.Min(b[0], c[0])), width);
             int right = Bin(Math.Max(a[0], Math.Max(b[0], c[0])), width);
@@ -82,9 +83,12 @@ internal sealed class PlanarHandle : SafeHandleZeroOrMinusOneIsInvalid
         protected override bool ReleaseHandle() { hs_drop_flag(handle); return true; }
     }
     [DllImport(Lib)] internal static extern Flag hs_flag();
+    [DllImport(Lib)][return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool hs_grid(PlanarHandle run, [Out] double[] xy, nuint n, [Out] int[] tri, nuint m);
     [DllImport(Lib)] internal static extern void hs_cancel(Flag flag);
     [DllImport(Lib)] static extern void hs_drop_flag(IntPtr flag);
     [DllImport(Lib)] internal static extern PlanarHandle hs_planar(byte[] input, nuint len, Flag flag, [Out] byte[] error, nuint cap);
+    [DllImport(Lib)] internal static extern void hs_planar_stats(PlanarHandle run, [Out] double[] stats);
     [DllImport(Lib)] static extern nuint hs_planar_info(PlanarHandle run, [MarshalAs(UnmanagedType.I1)] bool report, [Out] byte[]? buffer, nuint capacity);
     [DllImport(Lib)][return: MarshalAs(UnmanagedType.I1)] internal static extern bool hs_planar_step(PlanarHandle run, [Out] double[] state);
     [DllImport(Lib)][return: MarshalAs(UnmanagedType.I1)] internal static extern bool hs_planar_field(PlanarHandle run, [Out] double[] field, nuint count);
@@ -102,7 +106,12 @@ internal sealed class PlanarHandle : SafeHandleZeroOrMinusOneIsInvalid
 
 public sealed class PlanarSolver : IThermalSolver
 {
+    sealed record Metadata(int Vertices, int Elements, Dictionary<int,double> Lengths,
+        double Angle, double Min, double Max, int Merged, double Step, double? Limit, bool Unbounded);
+    readonly PlanarHandle.Flag cancellation;
+    readonly CancellationTokenRegistration registration;
     readonly PlanarHandle handle;
+    internal PlanarHandle Handle => handle;
     readonly Plate plate;
     public GridData Grid { get; }
     public double Time { get; private set; }
@@ -111,7 +120,7 @@ public sealed class PlanarSolver : IThermalSolver
     bool Steady => Rate < plate.Options.SteadyTolerance;
     bool End => plate.Options.FinalTime > 0 && Time >= plate.Options.FinalTime;
     public bool Finished => Steady || End;
-    public void Dispose() => handle.Dispose();
+    public void Dispose() { registration.Dispose(); cancellation.Dispose(); handle.Dispose(); }
     public PlanarSolver(Plate p, CancellationToken cancel = default)
     {
         plate = p;
@@ -166,13 +175,30 @@ public sealed class PlanarSolver : IThermalSolver
             faces = new[] { 4, 5 }.Select(i => Condition(p.Edges.ElementAtOrDefault(i) ?? new Edge())),
             settings = new { order = (int)opt.Scheme, dt = opt.Dt, end = opt.FinalTime, method = opt.Method.ToString(), accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 } }
         });
-        using var flag = PlanarHandle.hs_flag();
-        using var registration = cancel.Register(() => PlanarHandle.hs_cancel(flag));
+        var flag = PlanarHandle.hs_flag();
+        var watch = cancel.Register(() => PlanarHandle.hs_cancel(flag));
         var error = new byte[512];
         handle = PlanarHandle.hs_planar(input, (nuint)input.Length, flag, error, 512);
-        if (handle.IsInvalid) { cancel.ThrowIfCancellationRequested(); throw new InvalidDataException(Encoding.UTF8.GetString(error).TrimEnd('\0')); }
-        try { Grid = handle.Read<GridData>(false); Grid.Index(keys.ToArray(), p); StepSize = Grid.Step; }
-        catch { handle.Dispose(); throw; }
+        if (handle.IsInvalid) { watch.Dispose(); flag.Dispose(); cancel.ThrowIfCancellationRequested(); throw new InvalidDataException(Encoding.UTF8.GetString(error).TrimEnd('\0')); }
+        registration = watch;
+        cancellation = flag;
+        try
+        {
+            cancel.ThrowIfCancellationRequested();
+            var meta = handle.Read<Metadata>(false);
+            double[] xy = new double[meta.Vertices * 2];
+            int[] tri = new int[meta.Elements * 4];
+            if (!PlanarHandle.hs_grid(handle, xy, (nuint)xy.Length, tri, (nuint)tri.Length))
+                throw new InvalidDataException("Grid size mismatch.");
+            double[][] points = new double[meta.Vertices][];
+            int[][] triangles = new int[meta.Elements][];
+            for (int i=0; i<points.Length; i++) points[i] = [xy[2*i], xy[2*i+1]];
+            for (int i=0; i<triangles.Length; i++) triangles[i] = tri.AsSpan(4*i,4).ToArray();
+            Grid = new(points, triangles, meta.Lengths, meta.Angle, meta.Min, meta.Max, meta.Merged, meta.Step, meta.Limit, meta.Unbounded);
+            Grid.Index(keys.ToArray(), p, cancel);
+            StepSize = Grid.Step;
+        }
+        catch { Dispose(); throw; }
     }
     public void Step()
     {
@@ -185,7 +211,9 @@ public sealed class PlanarSolver : IThermalSolver
     {
         var values = new double[Grid.Points.Length * plate.Nz];
         if (!PlanarHandle.hs_planar_field(handle, values, (nuint)values.Length)) throw new InvalidDataException("Invalid field size.");
+        double[] stats = new double[4];
+        PlanarHandle.hs_planar_stats(handle, stats);
         var rates = Time == 0 ? new Dictionary<string, double>() : handle.Read<Dictionary<string, double>>(true);
-        return new(Time, Rate, values, new double[6], Steady, End, StepSize) { Grid = Grid, Balance = rates };
+        return new(Time, Rate, values, new double[6], Steady, End, StepSize) { Grid = Grid, Balance = rates, OutsideRange = plate.OutsideRange(stats), Factorizations = (int)stats[2], PeakLocalError = stats[3] };
     }
 }

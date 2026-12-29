@@ -4,7 +4,38 @@
 pub mod fem;
 #[path = "sparse.rs"]
 mod sparse;
+use rayon::prelude::*;
 use serde::Deserialize;
+use std::sync::Arc;
+const PARALLEL: usize = 32768;
+const BLOCK: usize = 2048;
+
+// Indexed collection fixes the addition order across all worker counts.
+fn block_sum(n: usize, term: impl Fn(usize) -> f64 + Sync) -> f64 {
+    let partial = |b: usize| (b * BLOCK..n.min((b + 1) * BLOCK)).map(&term).sum::<f64>();
+    let blocks = 0..n.div_ceil(BLOCK);
+    if n < PARALLEL {
+        blocks.map(partial).sum()
+    } else {
+        blocks
+            .into_par_iter()
+            .map(partial)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .sum()
+    }
+}
+fn update(dst: &mut [f64], op: impl Fn(usize, f64) -> f64 + Sync) {
+    let set = |(i, v): (usize, &mut f64)| *v = op(i, *v);
+    if dst.len() < PARALLEL {
+        dst.iter_mut().enumerate().for_each(set)
+    } else {
+        dst.par_iter_mut()
+            .with_min_len(BLOCK)
+            .enumerate()
+            .for_each(set)
+    }
+}
 use std::f64::consts::PI;
 
 #[derive(Deserialize)]
@@ -18,9 +49,13 @@ struct Input {
     radius: f64,
     // type (0 insulated, 1 prescribed, 2 convection), temperature, h
     edges: Vec<(usize, f64, f64)>,
+    #[serde(default)]
     k: Vec<f64>,
+    #[serde(default)]
     capacity: Vec<f64>,
+    #[serde(default)]
     initial: Vec<f64>,
+    #[serde(default)]
     fixed: Vec<bool>,
     dt: f64,
     end: f64,
@@ -31,6 +66,7 @@ struct Input {
 
 #[derive(Deserialize)]
 struct CellLoads {
+    #[serde(default)]
     regions: Vec<usize>,
     zones: Vec<(usize, f64, bool)>,
     ends: [(f64, bool); 2],
@@ -44,6 +80,7 @@ struct Cell {
     source: f64,
     neighbors: Vec<(usize, f64)>,
     pinned: bool,
+    reference: bool,
 }
 
 pub(super) struct Session {
@@ -75,6 +112,9 @@ pub(super) struct Session {
     method: String,
     tolerance: f64,
     iterations: usize,
+    cancel: Arc<AtomicBool>,
+    extrema: [f64; 2],
+    peak_error: f64,
     factor: sparse::Cache,
     cg: Vec<f64>,
 }
@@ -84,6 +124,9 @@ impl Input {
     // one metre of axial length, for a sphere use the full solid angle.
     fn metric(&self, x: usize) -> (f64, [f64; 6]) {
         if let Some([dx, dy, dz]) = self.spacing {
+            if self.geometry == "Bar" {
+                return (dx * dy * dz, [dy * dz, dy * dz, 0., 0., 0., 0.]);
+            }
             let z = if self.geometry == "Plate" {
                 0.
             } else {
@@ -125,7 +168,10 @@ impl Input {
             || self.end < 0.
             || self.order > 3
             || self.accuracy <= 0.
-            || !matches!(self.method.as_str(), "LU" | "QR" | "Cholesky" | "CG")
+            || !matches!(
+                self.method.as_str(),
+                "Automatic" | "LU" | "QR" | "Cholesky" | "CG"
+            )
         {
             return None;
         }
@@ -225,6 +271,7 @@ impl Input {
                         }
                     }
                     if g > 0. {
+                        row.reference = true;
                         faces.push((s, i, g, v));
                         row.sum += g;
                         row.source += g * v;
@@ -238,6 +285,7 @@ impl Input {
                     let g = 1. / (half(k, !low) + half(other, low));
                     row.sum += g;
                     if self.fixed[j] {
+                        row.reference = true;
                         row.source += g * self.initial[j];
                     } else {
                         row.neighbors.push((j, g));
@@ -278,7 +326,10 @@ impl fem::Integration {
             || self.end < 0.
             || !self.accuracy.is_finite()
             || self.accuracy <= 0.
-            || !matches!(self.method.as_str(), "LU" | "QR" | "Cholesky" | "CG")
+            || !matches!(
+                self.method.as_str(),
+                "Automatic" | "LU" | "QR" | "Cholesky" | "CG"
+            )
         {
             return None;
         }
@@ -296,8 +347,8 @@ impl fem::Integration {
         if !dt.is_finite() || dt <= 0. {
             return None;
         }
-        let method = self.method;
-        if self.order != 0 && sparse::estimate(dims, &method) > 1073741824. {
+        let method = sparse::select(dims, self.method, adaptive);
+        if self.order != 0 && !sparse::fits(dims, &method) {
             return None;
         }
         // Store explicit weights directly, avoiding a division on each step.
@@ -345,6 +396,9 @@ impl fem::Integration {
             method,
             tolerance: (self.accuracy * 1e-9).min(1e-11),
             iterations: 10000,
+            cancel: Default::default(),
+            extrema: [f64::INFINITY, f64::NEG_INFINITY],
+            peak_error: 0.,
             factor: Default::default(),
             cg: vec![0.; 3 * n],
         })
@@ -365,6 +419,7 @@ impl Cell {
 }
 
 impl Session {
+    #[cfg(test)]
     pub(super) fn from_case(case: &super::Case, spacing: [f64; 3], n: usize) -> Option<Self> {
         Input {
             loads: None,
@@ -424,10 +479,11 @@ impl Session {
         self.weights = (gamma, a, b);
         let alpha = dt / gamma;
         let x = &mut self.work;
-        for (i, r) in self.rows.iter().enumerate() {
-            self.rhs[i] = alpha * (r.source - r.sum * self.t[i] + r.off(&self.t))
-                + r.mass * (a * self.prev[i] + b * self.older[i]) / gamma;
-        }
+        update(&mut self.rhs, |i, _| {
+            let r = &self.rows[i];
+            alpha * (r.source - r.sum * self.t[i] + r.off(&self.t))
+                + r.mass * (a * self.prev[i] + b * self.older[i]) / gamma
+        });
         if self.method != "CG" {
             x.copy_from_slice(&self.rhs);
             return self
@@ -435,42 +491,57 @@ impl Session {
                 .solve(&self.rows, alpha, &self.method, x)
                 .is_some();
         }
+        self.conjugate_gradient(alpha, None)
+    }
+
+    fn conjugate_gradient(&mut self, alpha: f64, steady: Option<&Control>) -> bool {
+        let x = &mut self.work;
         x.fill(0.);
-        // Residual divided by cell mass bounds the temperature error.
-        let small =
-            |i: usize, v: f64| self.rows[i].pinned || v.abs() <= self.tolerance * self.rows[i].mass;
+        let scale = self.rhs.iter().fold(0.0_f64, |v, r| v.max(r.abs()));
+        let small = |i: usize, v: f64| {
+            self.rows[i].pinned
+                || v.abs()
+                    <= self.tolerance
+                        * if steady.is_some() {
+                            scale
+                        } else {
+                            self.rows[i].mass
+                        }
+        };
         let (res, rest) = self.cg.split_at_mut(x.len());
         let (dir, ad) = rest.split_at_mut(x.len());
         res.copy_from_slice(&self.rhs);
         let mut prev = 0.;
         for k in 0..=self.iterations {
+            if self.cancel.load(Ordering::Relaxed) {
+                return false;
+            }
+            if let Some(ctrl) = steady {
+                if ctrl.cancelled() {
+                    return false;
+                }
+                ctrl.report(2 + k);
+            }
             if res.iter().enumerate().all(|(i, &r)| small(i, r)) {
                 return true;
             }
             if k == self.iterations {
                 break;
             }
-            let norm: f64 = res
-                .iter()
-                .enumerate()
-                .map(|(i, r)| r * r / self.rows[i].diag(alpha))
-                .sum();
-            for (i, r) in self.rows.iter().enumerate() {
-                dir[i] = res[i] / r.diag(alpha) + if k == 0 { 0. } else { norm / prev * dir[i] };
-            }
-            let mut denom = 0.;
-            for (i, r) in self.rows.iter().enumerate() {
-                ad[i] = r.diag(alpha) * dir[i] - alpha * r.off(dir);
-                denom += dir[i] * ad[i];
-            }
+            let norm = block_sum(x.len(), |i| res[i] * res[i] / self.rows[i].diag(alpha));
+            update(dir, |i, v| {
+                res[i] / self.rows[i].diag(alpha) + if k == 0 { 0. } else { norm / prev * v }
+            });
+            update(ad, |i, _| {
+                self.rows[i].diag(alpha) * dir[i] - alpha * self.rows[i].off(dir)
+            });
+            let denom = block_sum(x.len(), |i| dir[i] * ad[i]);
             if denom <= 0. {
                 return false;
             }
             let step = norm / denom;
-            for i in 0..x.len() {
-                x[i] += step * dir[i];
-                res[i] -= step * ad[i];
-            }
+            update(x, |i, v| v + step * dir[i]);
+            update(res, |i, v| v - step * ad[i]);
             prev = norm;
         }
         false
@@ -497,6 +568,8 @@ impl Session {
             let original = self.t.clone();
             for (v, d) in self.t.iter_mut().zip(&half) {
                 *v += d;
+                self.extrema[0] = self.extrema[0].min(*v);
+                self.extrema[1] = self.extrema[1].max(*v);
             }
             let ok = self.implicit(h / 2., 1);
             self.t = original;
@@ -581,6 +654,9 @@ impl Session {
             if self.time + h <= self.time || !h.is_finite() {
                 return false;
             }
+            if self.cancel.load(Ordering::Relaxed) {
+                return false;
+            }
             if !self.trial(h) {
                 if self.method != "CG" || self.time + h / 2. <= self.time || !self.trial(h / 2.) {
                     return false;
@@ -602,6 +678,7 @@ impl Session {
                     h *= ratio;
                     continue;
                 }
+                self.peak_error = self.peak_error.max(error);
                 self.dt = if ratio >= cap {
                     (cap * h).min(self.max_dt)
                 } else {
@@ -622,6 +699,8 @@ impl Session {
                 return false;
             }
             *v += d;
+            self.extrema[0] = self.extrema[0].min(*v);
+            self.extrema[1] = self.extrema[1].max(*v);
             max = max.max(d.abs());
         }
         std::mem::swap(&mut self.older, &mut self.prev);
@@ -652,7 +731,7 @@ impl Session {
 #[unsafe(no_mangle)]
 extern "C" fn hs_memory(nx: u32, ny: u32, nz: u32, qr: bool) -> f64 {
     let dims = [nx as usize, ny as usize, nz as usize];
-    if dims.iter().any(|&v| v > 250000) {
+    if dims.iter().any(|&v| v > 1000000) {
         return f64::INFINITY;
     }
     sparse::estimate(dims, if qr { "QR" } else { "LU" })
@@ -660,22 +739,6 @@ extern "C" fn hs_memory(nx: u32, ny: u32, nz: u32, qr: bool) -> f64 {
 
 // The caller owns a single session handle. All buffers must remain valid for
 // the call. Never retain a pointer into managed memory.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn hs_new(bytes: *const u8, len: usize, step: *mut f64) -> *mut Session {
-    if bytes.is_null() || step.is_null() {
-        return std::ptr::null_mut();
-    }
-    std::panic::catch_unwind(|| {
-        let input: Input =
-            serde_json::from_slice(unsafe { std::slice::from_raw_parts(bytes, len) }).ok()?;
-        let s = input.build()?;
-        unsafe { *step = s.dt };
-        Some(Box::into_raw(Box::new(s)))
-    })
-    .ok()
-    .flatten()
-    .unwrap_or(std::ptr::null_mut())
-}
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_step(
     handle: *mut Session,
@@ -717,3 +780,141 @@ unsafe extern "C" fn hs_free(handle: *mut Session) {
 #[cfg(test)]
 #[path = "time_tests.rs"]
 mod time_tests;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+pub(crate) struct Control<'a> {
+    pub flag: &'a AtomicBool,
+    pub report_fn: extern "C" fn(usize),
+}
+impl Control<'_> {
+    fn cancelled(&self) -> bool {
+        self.flag.load(Ordering::Relaxed)
+    }
+    fn report(&self, n: usize) {
+        (self.report_fn)(n);
+    }
+}
+
+impl Session {
+    // §7. A dedicated session retains the stiffness matrix with no mass term.
+    fn equilibrium(&mut self, ctrl: &Control) -> Result<(), i32> {
+        ctrl.report(1);
+        let mut seen = vec![false; self.rows.len()];
+        for seed in 0..seen.len() {
+            if seen[seed] || self.rows[seed].pinned {
+                continue;
+            }
+            let mut queue = vec![seed];
+            let mut anchored = false;
+            while let Some(i) = queue.pop() {
+                if ctrl.cancelled() {
+                    return Err(-2);
+                }
+                if seen[i] {
+                    continue;
+                }
+                seen[i] = true;
+                let r = &self.rows[i];
+                anchored |= r.reference;
+                queue.extend(r.neighbors.iter().filter(|v| v.1 != 0.).map(|v| v.0));
+            }
+            if !anchored {
+                return Err(seed as i32 + 1);
+            }
+        }
+        ctrl.report(2);
+        for (i, r) in self.rows.iter_mut().enumerate() {
+            r.mass = 0.;
+            self.rhs[i] = if r.pinned { self.t[i] } else { r.source };
+        }
+        if self.method == "CG" {
+            if !self.conjugate_gradient(1., Some(ctrl)) {
+                return Err(-1);
+            }
+        } else {
+            self.work.copy_from_slice(&self.rhs);
+            self.factor
+                .solve(&self.rows, 1., &self.method, &mut self.work)
+                .ok_or(-1)?;
+        }
+        if ctrl.cancelled() {
+            return Err(-2);
+        }
+        if self.work.iter().any(|v| !v.is_finite()) {
+            return Err(-1);
+        }
+        self.t.copy_from_slice(&self.work);
+        Ok(())
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_steady(
+    s: *mut Session,
+    flag: *const AtomicBool,
+    report_fn: extern "C" fn(usize),
+) -> i32 {
+    std::panic::catch_unwind(|| unsafe {
+        (*s).equilibrium(&Control {
+            flag: &*flag,
+            report_fn,
+        })
+        .err()
+        .unwrap_or(0)
+    })
+    .unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_extrema(s: *const Session, out: *mut f64) {
+    unsafe { std::ptr::copy_nonoverlapping((*s).extrema.as_ptr(), out, 2) }
+}
+
+// The opaque flag originates in hs_flag. The session owns a separate Arc.
+pub(crate) unsafe fn share_flag(flag: *const AtomicBool) -> Arc<AtomicBool> {
+    unsafe {
+        Arc::increment_strong_count(flag);
+        Arc::from_raw(flag)
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_cells(
+    bytes: *const u8,
+    len: usize,
+    step: *mut f64,
+    n: usize,
+    k: *const f64,
+    c: *const f64,
+    t: *const f64,
+    fixed: *const u8,
+    region: *const i32,
+    flag: *const AtomicBool,
+) -> *mut Session {
+    std::panic::catch_unwind(|| unsafe {
+        if !(1..=1000000).contains(&n) {
+            return None;
+        }
+        let mut input: Input =
+            serde_json::from_slice(std::slice::from_raw_parts(bytes, len)).ok()?;
+        input.k = std::slice::from_raw_parts(k, n).to_vec();
+        input.capacity = std::slice::from_raw_parts(c, n).to_vec();
+        input.initial = std::slice::from_raw_parts(t, n).to_vec();
+        input.fixed = std::slice::from_raw_parts(fixed, n)
+            .iter()
+            .map(|&v| v != 0)
+            .collect();
+        if let Some(loads) = &mut input.loads {
+            loads.regions = std::slice::from_raw_parts(region, n)
+                .iter()
+                .map(|&v| v as usize)
+                .collect();
+        }
+        let mut s = input.build()?;
+        s.cancel = share_flag(flag);
+        *step = s.dt;
+        Some(Box::into_raw(Box::new(s)))
+    })
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
+}

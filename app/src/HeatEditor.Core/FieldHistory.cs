@@ -8,6 +8,10 @@ public sealed class FieldHistory
     readonly List<(double Time, double[] Values)> fields = [];
     int stride = 1, sequence;
     (double Time, double[] Values)? latest;
+    public Frame[] Frames(Frame current) => fields.Where(x => x.Time < current.Time)
+        .Select(x => current with { Time = x.Time, Temperature = x.Values })
+        .Append(current).ToArray();
+
     public void Clear() { fields.Clear(); latest = null; stride = 1; sequence = 0; }
     public void Add(double time, double[] values)
     {

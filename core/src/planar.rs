@@ -2,6 +2,7 @@
 //! flag has a separate lifetime so it can be set while meshing.
 use crate::{fem::*, geometry::*, mesh::*};
 use serde::Deserialize;
+use std::sync::Arc;
 use std::{
     collections::BTreeMap,
     sync::atomic::{AtomicBool, Ordering},
@@ -49,6 +50,8 @@ struct Request {
 struct Run {
     model: Model,
     meta: Vec<u8>,
+    points: Vec<Point>,
+    triangles: Vec<[i32; 4]>,
     balance: Vec<u8>,
 }
 fn node(mesh: &Mesh, p: Point) -> Result<usize, String> {
@@ -101,7 +104,7 @@ impl Request {
             growth: self.growth,
             segments: self.segments,
             across: self.across,
-            limit: 250000 / self.layers,
+            limit: 1000000 / self.layers,
             ..Sizing::new(1., Level::Normal)
         };
         let m = generate(&contours, &points, &lines, &sizing, cancel)?;
@@ -203,19 +206,28 @@ impl Request {
         let triangles: Vec<_> = m
             .triangles
             .iter()
-            .map(|t| (t.nodes[0], t.nodes[1], t.nodes[2], t.material))
+            .map(|t| {
+                [
+                    t.nodes[0] as i32,
+                    t.nodes[1] as i32,
+                    t.nodes[2] as i32,
+                    t.material as i32,
+                ]
+            })
             .collect();
-        let meta=serde_json::to_vec(&serde_json::json!({"points":m.points,"triangles":triangles,"lengths":m.lengths(),"angle":m.min_angle,"min":m.min_size,"max":m.max_size,"merged":m.merged,"step":model.proposed_step(),"limit":model.explicit_limit,"unbounded":model.unbounded()})).map_err(|e|e.to_string())?;
+        let meta=serde_json::to_vec(&serde_json::json!({"vertices":m.points.len(),"elements":triangles.len(),"lengths":m.lengths(),"angle":m.min_angle,"min":m.min_size,"max":m.max_size,"merged":m.merged,"step":model.proposed_step(),"limit":model.explicit_limit,"unbounded":model.unbounded()})).map_err(|e|e.to_string())?;
         Ok(Run {
             model,
             meta,
+            points: m.points,
+            triangles,
             balance: vec![],
         })
     }
 }
 #[unsafe(no_mangle)]
 extern "C" fn hs_flag() -> *mut AtomicBool {
-    Box::into_raw(Box::new(AtomicBool::new(false)))
+    Arc::into_raw(Arc::new(AtomicBool::new(false))).cast_mut()
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_cancel(flag: *const AtomicBool) {
@@ -223,7 +235,7 @@ unsafe extern "C" fn hs_cancel(flag: *const AtomicBool) {
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_drop_flag(flag: *mut AtomicBool) {
-    drop(unsafe { Box::from_raw(flag) })
+    drop(unsafe { Arc::from_raw(flag) })
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_planar(
@@ -233,10 +245,13 @@ unsafe extern "C" fn hs_planar(
     error: *mut u8,
     cap: usize,
 ) -> *mut Run {
-    let result = std::panic::catch_unwind(|| {
+    let result: Result<Run, String> = std::panic::catch_unwind(|| {
         let req: Request = serde_json::from_slice(unsafe { std::slice::from_raw_parts(data, len) })
             .map_err(|e| e.to_string())?;
-        req.build(unsafe { &*flag })
+        let mut r = req.build(unsafe { &*flag })?;
+        r.model
+            .set_cancel(unsafe { crate::engine::share_flag(flag) });
+        Ok(r)
     })
     .unwrap_or_else(|_| Err("Failed to generate mesh. Check for tiny features.".into()));
     match result {
@@ -268,16 +283,9 @@ unsafe extern "C" fn hs_planar_step(run: *mut Run, out: *mut f64) -> bool {
     std::panic::catch_unwind(|| {
         let r = unsafe { &mut *run };
         let Ok(b) = r.model.step() else { return false };
-        let rates: BTreeMap<_, _> = b
-            .inward
-            .iter()
-            .map(|(k, v)| (format!("{k:?}"), *v))
-            .chain([("Stored".into(), b.stored)])
-            .collect();
-        let Ok(bytes) = serde_json::to_vec(&rates) else {
+        if !r.record(b) {
             return false;
-        };
-        r.balance = bytes;
+        }
         unsafe {
             *out = r.model.time();
             *out.add(1) = r.model.rate()
@@ -298,4 +306,70 @@ unsafe extern "C" fn hs_planar_field(run: *const Run, out: *mut f64, n: usize) -
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_planar_free(run: *mut Run) {
     drop(unsafe { Box::from_raw(run) })
+}
+
+impl Run {
+    fn record(&mut self, b: Balance) -> bool {
+        let rates: BTreeMap<_, _> = b
+            .inward
+            .iter()
+            .map(|(k, v)| (format!("{k:?}"), *v))
+            .chain([("Stored".into(), b.stored)])
+            .collect();
+        let Ok(bytes) = serde_json::to_vec(&rates) else {
+            return false;
+        };
+        self.balance = bytes;
+        true
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_planar_steady(
+    run: *mut Run,
+    flag: *const AtomicBool,
+    report_fn: extern "C" fn(usize),
+) -> i32 {
+    std::panic::catch_unwind(|| {
+        let r = unsafe { &mut *run };
+        match r.model.equilibrium(&crate::engine::Control {
+            flag: unsafe { &*flag },
+            report_fn,
+        }) {
+            Ok(b) => {
+                if r.record(b) {
+                    0
+                } else {
+                    -1
+                }
+            }
+            Err(code) => code,
+        }
+    })
+    .unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_planar_stats(run: *const Run, out: *mut f64) {
+    unsafe { std::ptr::copy_nonoverlapping((*run).model.stats().as_ptr(), out, 4) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_grid(
+    run: *mut Run,
+    xy: *mut f64,
+    n: usize,
+    tri: *mut i32,
+    m: usize,
+) -> bool {
+    let r = unsafe { &mut *run };
+    if n != r.points.len() * 2 || m != r.triangles.len() * 4 {
+        return false;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(r.points.as_ptr().cast(), xy, n);
+        std::ptr::copy_nonoverlapping(r.triangles.as_ptr().cast(), tri, m);
+    }
+    r.points = Vec::new();
+    r.triangles = Vec::new();
+    true
 }

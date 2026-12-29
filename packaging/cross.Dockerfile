@@ -11,5 +11,4 @@ COPY core/ core/
 RUN for target in aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu x86_64-pc-windows-gnu; do \
     cargo build --manifest-path core/Cargo.toml --release --locked --lib --target "$target" || exit 1; done
 COPY packaging/ packaging/
-COPY app/src/HeatEditor.App/Assets/HeatSim.png app/src/HeatEditor.App/Assets/
 ENTRYPOINT ["bash", "packaging/cross.sh"]

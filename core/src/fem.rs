@@ -2,6 +2,7 @@
 //! are watts into the solid. Only free unknowns enter the shared session.
 use super::{Cell, Session};
 use crate::{geometry::*, mesh::Mesh};
+use rayon::prelude::*;
 use std::collections::BTreeMap;
 #[derive(Clone, Debug, serde::Deserialize)]
 pub struct Integration {
@@ -18,7 +19,7 @@ impl Default for Integration {
             dt: 0.,
             end: 0.,
             accuracy: 0.1,
-            method: "Cholesky".into(),
+            method: "Automatic".into(),
         }
     }
 }
@@ -134,7 +135,7 @@ impl Problem {
         let n = m.points.len();
         let count = n.checked_mul(self.layers).ok_or("Too many nodes")?;
         if count == 0
-            || count > 250000
+            || count > 1000000
             || !self.thickness.is_finite()
             || self.thickness <= 0.
             || !self.initial.is_finite()
@@ -164,23 +165,36 @@ impl Problem {
         for (&i, &t) in &self.fixed {
             fixed.entry(i).or_default().insert(Port::FixedPoint(i), t);
         }
+        // Compute independent element matrices concurrently. Scatter them
+        // in mesh order to preserve rounding at shared vertices.
+        let evaluate = |tri: &crate::mesh::Triangle| -> Result<_, String> {
+            let &(k, cap) = self.materials.get(tri.material).ok_or("Missing material")?;
+            if tri.nodes.iter().any(|&i| i >= n)
+                || !k.is_finite()
+                || !cap.is_finite()
+                || k <= 0.
+                || cap <= 0.
+            {
+                return Err("Invalid element or material".into());
+            }
+            let (area, g) = element(tri.nodes.map(|i| m.points[i]), k * dz);
+            if !area.is_finite() || area <= 0. {
+                return Err("Degenerate triangle".into());
+            }
+            let share = area / 3.;
+            Ok((share, g, k, cap))
+        };
+        let elements: Vec<_> = if m.triangles.len() >= super::PARALLEL {
+            m.triangles
+                .par_iter()
+                .map(evaluate)
+                .collect::<Result<_, _>>()?
+        } else {
+            m.triangles.iter().map(evaluate).collect::<Result<_, _>>()?
+        };
         for z in 0..self.layers {
             let off = n * z;
-            for tri in &m.triangles {
-                let &(k, cap) = self.materials.get(tri.material).ok_or("Missing material")?;
-                if tri.nodes.iter().any(|&i| i >= n)
-                    || !k.is_finite()
-                    || !cap.is_finite()
-                    || k <= 0.
-                    || cap <= 0.
-                {
-                    return Err("Invalid element or material".into());
-                }
-                let (area, g) = element(tri.nodes.map(|i| m.points[i]), k * dz);
-                if !area.is_finite() || area <= 0. {
-                    return Err("Degenerate triangle".into());
-                }
-                let share = area / 3.;
+            for (tri, &(share, g, k, cap)) in m.triangles.iter().zip(&elements) {
                 let nodes = tri.nodes.map(|i| i + off);
                 for a in 0..3 {
                     let i = nodes[a];
@@ -253,6 +267,7 @@ impl Problem {
                 return Err("Invalid thermal load".into());
             }
             rows[i].source += q;
+            rows[i].reference |= h > 0.;
             rows[i].sum += h;
         }
         for (&i, ports) in &fixed {
@@ -280,6 +295,7 @@ impl Problem {
             }
             r.neighbors.retain_mut(|(j, g)| {
                 if map[*j] == usize::MAX {
+                    r.reference |= *g != 0.;
                     r.source += *g * temp[*j];
                     false
                 } else {
@@ -294,6 +310,12 @@ impl Problem {
         if free.is_empty() {
             return Err("All mesh nodes have prescribed temperatures".into());
         }
+        if settings.order != 0 && !super::sparse::fits(dims, &settings.method) {
+            return Err(format!(
+                "{} needs too much memory for this mesh. Choose the Automatic or Conjugate gradient linear solver.",
+                settings.method
+            ));
+        }
         let session = settings
             .start(
                 reduced,
@@ -302,7 +324,7 @@ impl Problem {
                 limit,
                 dims,
             )
-            .ok_or("Invalid integration settings or excessive solver memory")?;
+            .ok_or("Invalid integration settings")?;
         Ok(Model {
             rows,
             fixed,
@@ -446,5 +468,39 @@ impl Model {
             }
         }
         false
+    }
+}
+
+impl Model {
+    pub(crate) fn equilibrium(&mut self, ctrl: &super::Control) -> Result<Balance, i32> {
+        self.session.equilibrium(ctrl).map_err(|code| {
+            if code > 0 {
+                self.free[code as usize - 1] as i32 + 1
+            } else {
+                code
+            }
+        })?;
+        for (&i, &t) in self.free.iter().zip(&self.session.t) {
+            self.temperature[i] = t;
+        }
+        Ok(self.balance(&self.temperature, 0.))
+    }
+}
+
+impl Model {
+    pub(crate) fn stats(&self) -> [f64; 4] {
+        let s = &self.session;
+        [
+            s.extrema[0],
+            s.extrema[1],
+            s.factor.builds as f64,
+            s.peak_error,
+        ]
+    }
+}
+
+impl Model {
+    pub(crate) fn set_cancel(&mut self, flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.session.cancel = flag;
     }
 }

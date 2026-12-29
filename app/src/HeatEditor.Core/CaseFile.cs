@@ -30,7 +30,10 @@ public static class CaseFile
     public static Plate Read(string json, out bool replacedIntegrator)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
-        var version = Num(Get(root, "version"), "version", 1, 4);
+        if (root["cells"] != null && root["lengths_m"] != null)
+            throw new InvalidDataException("Legacy console case. Use examples/bar.json, plate.json or block.json as a template. Convert metres to mm, set end = dt × steps and map faces_c to left, right, top, bottom, front and back.");
+        var version = Num(Get(root, "version"), "version", 1, 5);
+        if (version == 5 && root["bar_area_mm2"] == null) throw new InvalidDataException("version 5 requires bar_area_mm2");
         if (version != Math.Truncate(version)) throw new InvalidDataException("version");
         var d = Get(root, "domain");
         var (w, h, _) = Pair(Get(d, "size_mm", "domain."), "domain.size_mm", 1, 10000, 10000);
@@ -50,7 +53,7 @@ public static class CaseFile
             string p = $"shapes[{i}].";
             if (s == null) throw new InvalidDataException(p);
             var m = ReadMaterial(s, p, true);
-            if (version == 4 && s["contour"] != null)
+            if (version >= 4 && s["contour"] != null)
             {
                 var shape = DecodeContour(s["contour"]!, p);
                 return shape with { Material = m };
@@ -59,7 +62,7 @@ public static class CaseFile
             {
                 case "circle":
                     var c = Pair(Get(s, "center", p), p + "center", 0, 10000, 10000);
-                    var circle = new Shape(true, c.X, c.Y, Num(Get(s, "radius", p), p + "radius", version == 4 ? .0001 : 1, 10000), 0, m);
+                    var circle = new Shape(true, c.X, c.Y, Num(Get(s, "radius", p), p + "radius", version >= 4 ? .0001 : 1, 10000), 0, m);
                     if (!Mesh.Intersects(circle, w, h)) throw new InvalidDataException(p + "center");
                     return circle;
                 case "rect":
@@ -84,7 +87,7 @@ public static class CaseFile
                 "insulated" => new Edge(),
                 _ => throw new InvalidDataException(p + "type")
             };
-            return version == 4 && n["heat"] != null ? edge with { Heat = Num(n["heat"], p + "heat", -1e12, 1e12), Total = n["total"]?.GetValue<bool>() ?? false } : edge;
+            return version >= 4 && n["heat"] != null ? edge with { Heat = Num(n["heat"], p + "heat", -1e12, 1e12), Total = n["total"]?.GetValue<bool>() ?? false } : edge;
         }).ToArray();
         Position Location(JsonNode node, string path)
         {
@@ -127,12 +130,13 @@ public static class CaseFile
             throw new InvalidDataException("custom_material");
         var plate = new Plate(w, h, cell, material, initial, shapes, edges, probes)
         {
+            BarAreaMm2 = version == 5 ? Num(root["bar_area_mm2"], "bar_area_mm2", .000001, 1e8) : null,
             Custom = custom,
             Options = options,
             ProbeNames = labels,
             ProbeColors = colors
         };
-        if (version == 4)
+        if (version >= 4)
         {
             var drawing = Get(root, "drawing").Deserialize<Drawing>(Settings.Json) ?? throw new InvalidDataException("drawing");
             if (drawing.Outline != null) ValidateContour(drawing.Outline, "outline");
@@ -167,7 +171,7 @@ public static class CaseFile
             if (point == null) throw new InvalidDataException(path);
             var pos = Location(Get(point, "position", path), path + "position");
             if (!occupied.Add(plate.Index(pos))) throw new InvalidDataException(path + "position");
-            return new FixedPoint(version == 4 && !plate.OneDimensional ? pos : plate.Center(plate.Index(pos)),
+            return new FixedPoint(version >= 4 && !plate.OneDimensional ? pos : plate.Center(plate.Index(pos)),
                 Num(Get(point, "temperature", path), path + "temperature", -200, 2000));
         }).ToArray()
         };
@@ -212,7 +216,8 @@ public static class CaseFile
     };
     public static string Write(Plate p) => JsonSerializer.Serialize(new
     {
-        version = 4,
+        version = p.BarAreaMm2.HasValue ? 5 : 4,
+        bar_area_mm2 = p.BarAreaMm2,
         drawing = JsonSerializer.SerializeToNode(new Drawing(p.Outline, p.Thickness, p.Refinement, p.Snap, p.PerMetre, p.Sources), Settings.Json),
         settings = CaseSettings.Write(p),
         custom_material = p.Custom,

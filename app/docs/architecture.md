@@ -41,7 +41,12 @@ rows, time integration and factorisations. The planar calls are
 temperature array, `hs_planar_info` for mesh metadata and energy rates,
 and `hs_planar_free` for disposal. The 1D path uses `hs_step`, `hs_snapshot`
 and `hs_free` with the original x-fastest layout.
-The CSV entry point builds a session from the console case format.
+The console references HeatEditor.Core and uses the same managed adapters.
+hs_cells copies material, initial state and region arrays during creation.
+hs_grid transfers planar coordinates and connectivity into caller buffers.
+hs_steady and hs_planar_steady operate on dedicated sessions. A shared
+atomic flag supports cancellation during CG. The managed code retains
+only opaque handles. The UI stores probe samples separately from fields.
 
 ## Planar Rust library
 

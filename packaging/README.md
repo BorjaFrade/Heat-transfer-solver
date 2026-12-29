@@ -64,6 +64,8 @@ files. The end user does not need a Rust toolchain or .NET SDK.
 Use the [build prerequisites](../README.md) plus Git Bash and Windows
 bsdtar on Windows, or Xcode Command Line Tools on macOS. On Ubuntu
 install both packaging tools with `sudo apt-get install dpkg-dev rpm`.
+The Linux packages install the menu icon in the sizes from [icons](icons).
+Regenerate them if the application icon changes.
 Linux builds target glibc desktops with X11 or XWayland. DEB architectures
 are amd64 and arm64. RPM architectures are x86_64 and aarch64.
 

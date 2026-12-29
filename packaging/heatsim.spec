@@ -23,4 +23,4 @@ cp -a "$HEATSIM_ROOT/." "%{buildroot}/"
 /opt/heatsim
 /usr/bin/heatsim
 /usr/share/applications/heatsim.desktop
-/usr/share/icons/hicolor/1024x1024/apps/heatsim.png
+/usr/share/icons/hicolor/*/apps/heatsim.png

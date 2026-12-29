@@ -26,10 +26,6 @@ internal static class CaseSettings
 
     public static (Settings, double) Read(JsonNode node)
     {
-        // Early v3 files had no explicit choice. Resolve it once on import.
-        if (node["time"] is JsonObject timeNode &&
-            string.Equals(timeNode["linear_solver"]?.ToString(), "Automatic", StringComparison.OrdinalIgnoreCase))
-            timeNode["linear_solver"] = nameof(LinearMethod.Cholesky);
         var value = node.Deserialize<V3>(Settings.Json);
         if (value is not { Geometry: { } geometry, Mesh: { } mesh, Time: { } time, View: { } view })
             throw new InvalidDataException("settings");
@@ -80,7 +76,7 @@ internal static class CaseSettings
                 "CG" => LinearMethod.CG,
                 "QR" => LinearMethod.QR,
                 "LU" => LinearMethod.LU,
-                _ => LinearMethod.Cholesky
+                _ => LinearMethod.Automatic
             }
         };
     }

@@ -20,6 +20,28 @@ public partial class EditorWindow
 
 sealed class SettingsWindow : Window
 {
+    async void CheckMesh()
+    {
+        if (candidate is not { } p || !applyEnabled) { notice.Text = L("checkFirst"); return; }
+        using var cancel = new CancellationTokenSource();
+        var output = Label(L("wait"), 14);
+        var dialog = new Window {
+            Title = L("checkMesh"), Width = 620, Height = 410, Background = Bg,
+            Content = Card(new ScrollViewer { Content = output }, 16)
+        };
+        dialog.Closed += (_, _) => cancel.Cancel();
+        var closed = dialog.ShowDialog(this);
+        try
+        {
+            var rows = await Task.Run(() => MeshStudy.Check(p, cancel.Token));
+            output.Text = L("meshColumns") + "\n" + string.Join("\n", rows.Select(r =>
+                $"{r.Name}    {r.Coarse:G6}    {r.Normal:G6}    {r.Fine:G6}    ±{r.Estimate:G4}"));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { output.Text = L("failed") + " " + e.Message; }
+        await closed;
+    }
+
     readonly Plate original;
     readonly TextBox thickness, growth, segments, across, edgeSize, holeSize;
     CancellationTokenSource? activePreview;
@@ -94,6 +116,7 @@ sealed class SettingsWindow : Window
         across = Number(controls[0], "across", p.Effective.Across, "acrossHint");
         Closed += (_, _) => activePreview?.Cancel();
         mesh.Children.Add(warning);
+        mesh.Children.Add(Btn(L("checkMesh"), CheckMesh));
         var time = Section(left, "timeSection", ResetTime);
         stop = Pick(time, "stopAt", ["endOnly", "steadyOnly", "either"], opt.FinalTime == 0 ? 1 : opt.SteadyTolerance == 0 ? 0 : 2, "limitHint");
         var limits = Pair(time);
@@ -119,7 +142,7 @@ sealed class SettingsWindow : Window
         mode = Pick(steps[0], "stepMode", ["automatic", "fixedStep"], opt.Dt == 0 ? 0 : 1, "stepHint");
         step = Number(steps[1], "stepSec", opt.Dt > 0 ? opt.Dt : .1, "fixedHint");
         scheme = Pick(advanced, "integration", ["explicit", "implicit", "bdf2", "bdf3"], (int)opt.Scheme, "bdf2Hint");
-        method = Pick(advanced, "linear", ["cholesky", "cg", "lu", "qr"], (int)opt.Method, "methodHint");
+        method = Pick(advanced, "linear", ["automatic", "cholesky", "cg", "lu", "qr"], (int)opt.Method, "methodHint");
         rate = Number(advanced, "steadyRate", opt.SteadyTolerance > 0 ? opt.SteadyTolerance : .002, "rateHint");
         grid = new CheckBox { Content = L("grid"), IsChecked = opt.Grid, Foreground = Fg };
         advanced.Children.Add(grid); advanced.Children.Add(Wrap(L("gridHint")));
@@ -390,7 +413,12 @@ sealed class MeshPreview : Control
         {
             var coords = data.Points.Select(a => new Point(x + a[0] * 1000 * scale, y + a[1] * 1000 * scale)).ToArray();
             var meshPen = new Pen(Soft, .5);
-            foreach (var tri in data.Triangles) for (int j = 0; j < 3; j++) c.DrawLine(meshPen, coords[tri[j]], coords[tri[(j + 1) % 3]]);
+            int stride = Math.Max(1, data.Triangles.Length / 12000);
+            for (int i=0; i<data.Triangles.Length; i+=stride)
+            {
+                var tri = data.Triangles[i];
+                for (int j = 0; j < 3; j++) c.DrawLine(meshPen, coords[tri[j]], coords[tri[(j + 1) % 3]]);
+            }
             return;
         }
         int nx = map.GetLength(0), ny = map.GetLength(1);

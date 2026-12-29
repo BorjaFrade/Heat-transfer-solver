@@ -7,9 +7,10 @@ namespace HeatEditor.App;
 // complete field and its boundary fluxes. Discarding a session isolates old frames.
 public enum Playback { RealTime, Fast, Max }
 
-sealed class Session(Plate plate, Playback speed)
+sealed class Session(Plate plate, Playback speed, bool direct)
 {
     readonly CancellationTokenSource stop = new();
+    public volatile int Stage;
     public volatile Frame? Latest;
     // Keep early samples even when Max finishes before the first UI poll.
     public readonly System.Collections.Concurrent.ConcurrentQueue<Frame> Early = new();
@@ -19,10 +20,16 @@ sealed class Session(Plate plate, Playback speed)
     {
         try
         {
-            using IThermalSolver solver = plate.OneDimensional ? new Solver(plate) : new PlanarSolver(plate, stop.Token);
+            if (direct)
+            {
+                Latest = Equilibrium.Solve(plate, stop.Token, n => Stage = n);
+                return;
+            }
+            using IThermalSolver solver = plate.OneDimensional ? new Solver(plate, cancel: stop.Token) : new PlanarSolver(plate, stop.Token);
             var clock = Stopwatch.StartNew();
             var paint = Stopwatch.StartNew();
             int samples = 0;
+            int earlyLimit = Math.Min(12, 4_000_000 / Math.Max(1, (solver as PlanarSolver)?.Grid.Points.Length * plate.Nz ?? plate.Count));
             while (!stop.IsCancellationRequested)
             {
                 if (Paused)
@@ -39,11 +46,11 @@ sealed class Session(Plate plate, Playback speed)
                 }
                 if (stop.IsCancellationRequested) break;
                 bool emit = paint.Elapsed.TotalMilliseconds >= 1000.0 / 30 || solver.Finished;
-                if (emit || samples < 12)
+                if (emit || samples < earlyLimit)
                 {
                     var next = solver.Snapshot();
                     if (emit) { Latest = next; paint.Restart(); }
-                    else if (samples < 12) Early.Enqueue(next);
+                    else if (samples < earlyLimit) Early.Enqueue(next);
                     samples++;
                     if (next.Finished) break;
                 }
@@ -61,10 +68,18 @@ sealed class Session(Plate plate, Playback speed)
 public partial class EditorViewModel
 {
     Session? session;
+    public bool Direct { get; private set; }
+    public int Stage => session?.Stage ?? 0;
+    public void StartMode(bool direct)
+    {
+        Direct = direct;
+        Restart();
+    }
     public Playback Speed { get; set; } = Playback.Max;
     [ObservableProperty] private Frame? frame;
     public List<(double Time, double Value)>[] Traces { get; private set; } = [[], []];
     readonly FieldHistory history = new();
+    public Frame[] Retained(Frame current) => history.Frames(current);
     public int SliceIndex { get; private set; }
     public double SliceZ => Model.Nz == 1 ? 0 : (SliceIndex + .5) * Model.Dz;
     public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }
@@ -116,6 +131,7 @@ public partial class EditorViewModel
     public void Toggle()
     {
         CancelDrawing(); PlacingPoint = false;
+        if (Running && Direct) { Stop(); return; }
         if (Running) Pause();
         else
         {
@@ -123,7 +139,8 @@ public partial class EditorViewModel
             if (Frame?.Finished == true) Reset();
             if (session == null)
             {
-                session = new Session(Model, Speed);
+                building?.Cancel();
+                session = new Session(Model, Speed, Direct);
                 RebuildTraces();
                 session.Start();
             }
@@ -135,11 +152,28 @@ public partial class EditorViewModel
     {
         var next = session?.Latest;
         if (next == null || next == Frame) return false;
-        while (session!.Early.TryDequeue(out var sample)) history.Add(sample.Time, sample.Temperature);
+        while (session!.Early.TryDequeue(out var sample)) Record(sample);
+        bool firstGrid = Frame?.Grid == null && next.Grid != null;
         Frame = next;
-        history.Add(next.Time, next.Temperature);
-        RebuildTraces();
+        Record(next);
+        if (firstGrid) Changed?.Invoke();
         return true;
+    }
+    // FieldHistory may discard frames. Existing probes keep every sample
+    // consumed by the chart, including the early worker frames.
+    void Record(Frame sample)
+    {
+        if (Direct || sample.Error != null) return;
+        history.Add(sample.Time, sample.Temperature);
+        for (int i=0; i<Traces.Length; i++)
+        {
+            var point = Model.Probes[i];
+            if (!Model.Solid(point)) continue;
+            double? t = sample.Grid == null ? sample.Temperature[Model.Index(point)]
+                : sample.Grid.Probe(point, Model.Slice(point.Z))?.Invoke(sample.Temperature);
+            if (t.HasValue) Traces[i].Add((sample.Time,t.Value));
+            else Traces[i].Clear();
+        }
     }
     void RebuildTraces()
     {
@@ -149,7 +183,7 @@ public partial class EditorViewModel
         {
             var trace = Traces[i];
             trace.Clear();
-            if (!HasSession && Frame == null) continue;
+            if (Direct || !HasSession && Frame == null) continue;
             var point = Model.Probes[i];
             if (!Model.Solid(point)) continue;
             int cell = Model.Index(point);
@@ -166,8 +200,16 @@ public partial class EditorViewModel
 
     public void ChangeProbes(Position[] positions, string[] names, string[] colors)
     {
+        var old = Model.Probes;
+        var saved = Traces;
+        Traces = [];
         History.UpdateProbes(positions, names, colors);
         RebuildTraces();
+        for (int i=0; i<positions.Length; i++)
+        {
+            int index=Array.IndexOf(old,positions[i]);
+            if (index >= 0 && index < saved.Length) Traces[i] = saved[index];
+        }
         Changed?.Invoke();
     }
 

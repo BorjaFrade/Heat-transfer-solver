@@ -150,9 +150,10 @@ Choose Forward Euler, Backward Euler, BDF2 (default) or BDF3 with either
 Automatic or Fixed time steps. Automatic mode uses the mesh stability limit
 for Forward Euler and the accuracy target for implicit integrators.
 Forward Euler splits unsafe fixed steps and
-disables the linear solver selector. Choose Cholesky (default), conjugate
-gradient, LU or QR under Settings → Advanced → Linear solver. The choice
-stays fixed across mesh changes and works with automatic time stepping. See the [limits and measured errors](docs/numerics.md).
+disables the linear solver selector. Under Settings → Advanced → Linear
+solver, Automatic (default) picks Cholesky or conjugate gradient from the
+mesh and the time step. Choose Cholesky, conjugate gradient, LU or QR to
+keep one solver for every mesh. See the [limits and measured errors](docs/numerics.md).
 Set the steady rate in °C/s or toggle the canvas grid in this section.
 
 ### Simulation
@@ -187,8 +188,7 @@ Plates and blocks classify each triangle by its centroid. Bars and radial models
 the drawing along its centreline. Blocks use the same material drawing
 at every depth. The radial models assume no angular or axial variation.
 Materials have constant properties. STL import, radiation and phase
-change are outside the current model. The console in `cli/` uses its
-own JSON schema and the same Rust engine.
+change are outside the current model. The console in `cli/` uses the same JSON schema and Rust engine.
 
 ## Distribution
 
@@ -215,3 +215,36 @@ printf '%s\n' "$review_dir"
 
 The review includes the reopened L bracket, flux vectors and mesh preview.
 Keep the rendered files outside the source tree.
+
+### Checking mesh sensitivity
+
+In Settings → Mesh select **Check mesh** after the preview loads. Close
+the results window to cancel. Compare peak temperature, numbered probes
+and inward heat by boundary tag across three resolutions. The estimated
+fine error is indicative and can underestimate the actual error. Use a
+common final time for transient comparisons.
+
+Use the arrow by **Simulate** to start **Transient** or **Steady state**.
+Steady state shows current probe values without a time history. Stop
+discards the session. A direct factorization already in progress may
+finish before its worker exits.
+
+For transient cases without sources or applied heat, a warning records
+excursions beyond the initial and boundary range by over 0.1% of its
+width. It persists even if later steps return within bounds.
+
+### Exporting results
+
+**Export** retains the PNG options and adds field and probe CSV, VTK
+time series and a Markdown report. Choose a local folder. Each data
+export creates a timestamped subfolder. Probe CSV uses saved samples,
+including times no longer available as whole fields. A moved probe is
+resampled from retained fields. Missing readings are blank.
+
+Field coordinates are in mm. VTK uses metres, °C and W/m². Open
+series.pvd for the retained fields, or an individual VTU for one field.
+The material codes are 0 steel, 1 copper, 2 aluminum and 4 custom.
+Triangles use the original mesh. Wedges connect layer centres and extend
+to the lower and upper faces using the boundary temperature or a half-layer
+film approximation. Heat flux is evaluated at the element centre. For a
+bar or radial model use field CSV instead.

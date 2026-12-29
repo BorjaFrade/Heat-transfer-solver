@@ -33,7 +33,7 @@ layers into holes to smooth the image, without modifying solver values.
 
 ## Other geometries
 
-The same x-fastest layout supports bars (unit cross-section), plates
+The same x-fastest layout supports bars (unit cross-section unless specified), plates
 (unit depth) and blocks (rectangular cells). For each Cartesian half-cell, resistance
 is distance divided by conductivity and face area. A block extrudes
 the material map along Z and has independent lower and upper faces.
@@ -80,9 +80,27 @@ Sparse Cholesky, LU and QR reuse symbolic analysis across a session and
 reuse numerical factors for unchanged Δt/γ. The diagonally preconditioned
 CG solver tests the maximum absolute residual divided by cell heat capacity
 against 10⁻¹¹ K for the three accuracy presets. A failed CG solve retries
-once at half the step. The console uses backward Euler and Cholesky.
+once at half the step. Both clients use the case settings.
 
-The user selects the solver. Mesh size never changes it. The table shows one local
+Automatic (the default) picks a solver when a run starts. Bars and plates
+use Cholesky. Blocks with several layers use CG with automatic time steps,
+because each new step needs a new factor. With a fixed step they use
+Cholesky up to 50,000 free nodes and CG above. Automatic also uses CG when
+the estimated factor exceeds the memory limit. A solver chosen by name is
+never replaced. The table compares 20 s runs of the
+[block](../../examples/block.json) on a two-core Linux x64 machine, in
+seconds of total wall time including meshing.
+
+| Layers | Nodes | Automatic steps, Cholesky / CG | Fixed steps, Cholesky / CG |
+|---:|---:|---:|---:|
+| 1 | 33,473 | 2.28 / 3.76 | 0.78 / 4.39 |
+| 5 | 21,285 | 2.66 / 1.22 | 0.73 / 1.26 |
+| 12 | 26,700 | 4.92 / 1.31 | 0.80 / 1.29 |
+| 30 | 33,150 | 13.67 / 1.42 | 1.56 / 1.58 |
+| 30 | 66,750 | | 4.29 / 3.21 |
+
+With fixed steps and few layers Cholesky stays faster on larger meshes, so
+select it by name for long runs of thin blocks. The next table shows one local
 Apple Silicon Release run at Δt G/C = 10. Later solves average five steps.
 Run `cargo test --release --manifest-path core/Cargo.toml compare_cube_costs -- --nocapture`
 to measure on another host.
@@ -95,8 +113,8 @@ to measure on another host.
 
 Consider both first-step latency and repeated solve cost when choosing a solver.
 A conservative estimate in [sparse.rs](../../core/src/sparse.rs) rejects
-LU or QR above 1 GiB before factorisation. Actual fill depends on the mesh.
-The desktop grid limit is 250,000 cells.
+direct solvers above 1 GiB before factorisation (3 GiB for Cholesky in 2D). Actual fill depends on the mesh.
+The desktop grid limit is 1,000,000 cells.
 
 ## Time accuracy on a 40-cell wall
 
@@ -175,7 +193,7 @@ Coordinates within 1e-10 m are merged at insertion and counted.
 Validation approximates arcs with chords. Inspect very close tangencies
 and the returned minimum angle, especially around sharp corners and
 interfaces. The angle target is 20 degrees. The default limits are
-250,000 nodes and 10 seconds. These are cooperative limits.
+1,000,000 nodes and 10 seconds. These are cooperative limits.
 
 Linear shape gradients give the symmetric stiffness in Section 5.
 Each triangle contributes one third of its volume to each node.
@@ -220,3 +238,42 @@ relative energy imbalance in the mixed-load test was 2.93e-12 across
 four integrators, fixed and automatic steps, and four solver settings.
 These measurements do not guarantee a discrete maximum principle for
 arbitrary constrained triangles or discontinuous material coefficients.
+
+## Desktop validation through the planar ABI
+
+Run the Validation tests with detailed console logging. For an 80 mm
+square and cube with one hot side, relative centre errors on Coarse,
+Normal and Fine were 0.08459%, 0.02520%, 0.00658% and 1.336%, 0.379%,
+0.101% respectively. Effective orders over two nominal halvings were
+1.842 and 1.863 (7, 13 and 25 layers for the cube). The maximum difference
+from the 28 rounded ISO 10211 case 1 temperatures was 0.005953 °C on Fine.
+At 32 s, centre and off-axis errors against the product of sine series
+were 0.000084 and 0.001597 °C in 2D and 0.001503 and 0.000125 °C in 3D.
+Uniform generation across 9 and 19 layers gave spatial order 2.000.
+Uniform film cooling with 64 and 128 steps gave temporal orders 0.9953,
+2.0074 and 2.9836 for backward Euler, BDF2 and BDF3.
+
+Check mesh compares three presets, doubling layer count with refinement
+and halving 1D spacing. For successive differences a and b it estimates
+fine error as |b²/(a−b)| for monotone contraction, otherwise the larger
+absolute change. The estimate includes time and sampling effects.
+For eccentric circles with 10 s backward Euler steps and a 1e-10 K/s
+stop, inward power was 12494.64, 12330.38 and 12283.21 W. The estimate
+of 19.00 W underestimates the actual 38.24 W error against 12244.97 W.
+
+## Direct steady state
+
+The dedicated session removes mass terms and solves K T = f at time zero.
+Every connected component needs a prescribed node or surface, or a film.
+The error identifies a node in the offending region (one-based).
+For chip, bracket and heater the maximum differences from backward Euler
+at 1e-10 K/s were 1.0804e-8, 1.5324e-8 and 3.9543e-9 °C.
+Net inward power divided by the sum of absolute rates was below 9e-14.
+
+## Export verification
+
+The three converted example field CSV files matched the desktop adapter
+byte for byte on macOS. PyVista 0.49.3 read all three arrays in the
+plate and block PVD collections (40 times each). The block had 2970
+points and 4752 wedges, volume 0.000192 m³ and minimum scaled Jacobian
+0.64051. The steady block VTU also opened independently.

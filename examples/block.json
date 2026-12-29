@@ -1,26 +1,91 @@
 {
-  "cells": [
-    16,
-    12,
-    8
-  ],
-  "lengths_m": [
-    0.08,
-    0.06,
-    0.04
-  ],
-  "conductivity": 65,
-  "density": 7200,
-  "specific_heat": 485,
-  "initial_c": 20,
-  "faces_c": [
-    100,
-    20,
-    20,
-    null,
-    null,
-    80
-  ],
-  "dt": 0.5,
-  "steps": 40
+  "version": 4,
+  "drawing": {
+    "outline": null,
+    "thickness_mm": 40.0,
+    "snap_mm": 1,
+    "per_metre": false,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 3,
+      "edge": null,
+      "hole": null
+    },
+    "sources": []
+  },
+  "settings": {
+    "geometry": {
+      "type": "Block",
+      "inner_radius": 0,
+      "depth_mm": 40.0,
+      "layers": 8
+    },
+    "mesh": {
+      "level": "Custom",
+      "spacing_mm": 5.0
+    },
+    "time": {
+      "mode": "Fixed",
+      "accuracy": "Normal",
+      "dt": 0.5,
+      "integrator": "Implicit",
+      "linear_solver": "Automatic",
+      "end": 20.0,
+      "steady_rate": 0
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "custom_material": {
+    "name": "Reference solid",
+    "conductivity": 65,
+    "density": 7200,
+    "specific_heat": 485
+  },
+  "domain": {
+    "size_mm": [
+      80.0,
+      60.0
+    ],
+    "material": "custom"
+  },
+  "initial_temperature": 20,
+  "shapes": [],
+  "boundaries": {
+    "left": {
+      "type": "temperature",
+      "value": 100
+    },
+    "right": {
+      "type": "temperature",
+      "value": 20
+    },
+    "top": {
+      "type": "temperature",
+      "value": 20
+    },
+    "bottom": {
+      "type": "insulated"
+    },
+    "front": {
+      "type": "insulated"
+    },
+    "back": {
+      "type": "temperature",
+      "value": 80
+    }
+  },
+  "probes": [
+    {
+      "name": "A",
+      "color": "#B02A5F",
+      "position": [
+        40.0,
+        30.0,
+        20.0
+      ]
+    }
+  ]
 }

@@ -17,7 +17,7 @@ public partial class EditorWindow
     partial void Dashboard(Button run)
     {
         primary = run;
-        var grid = new Grid { ColumnDefinitions = new("190,*,86,230"), ColumnSpacing = 12 };
+        var grid = new Grid { ColumnDefinitions = new(vm.Direct ? "190,0,*,230" : "190,*,86,230"), ColumnSpacing = 12 };
         if (chart.Parent is Grid old)
         {
             old.Children.Remove(chart); ((ScrollViewer)values.Parent!).Content = null;
@@ -63,20 +63,29 @@ public partial class EditorWindow
     {
         var f = vm.Frame;
         double seconds = f?.Time ?? 0;
-        var flowKey = vm.Model.Options.Geometry switch { GeometryKind.Bar => "input1d", GeometryKind.Cylinder => "inputCylinder", GeometryKind.Sphere or GeometryKind.Block => "input3d", _ => vm.Model.Points.Length == 0 ? "flow" : "edgeFlow" };
-        time.Text = $"{seconds:F1} s";
+        var flowKey = vm.Model.Options.Geometry switch { GeometryKind.Bar => vm.Model.BarAreaMm2.HasValue ? "input3d" : "input1d", GeometryKind.Cylinder => "inputCylinder", GeometryKind.Sphere or GeometryKind.Block => "input3d", _ => vm.Model.Points.Length == 0 ? "flow" : "edgeFlow" };
+        chart.IsVisible = !vm.Direct;
+        time.Text = vm.Direct ? L("steady") : $"{seconds:F1} s";
         status.Text = f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :
             string.Format(L(flowKey), f.Flux.Sum(x => Math.Max(0, x)) / (vm.Model.Options.Geometry == GeometryKind.Plate ? 1000 : 1));
         var limits = vm.Range;
         minimum.Text = $"{limits.Min:G5} °C"; maximum.Text = $"{limits.Max:G5} °C";
+        if (vm.Direct && f?.Steady == true) status.Text = $"{f.Temperature.Length:N0} {L("nodes")}";
         if (f?.Grid is { } gridData && vm.Running) status.Text = gridData.Unbounded ? L("unbounded") : $"{f.Balance.GetValueOrDefault("Stored"):G5} W · {L("stored")}";
+        if (f?.OutsideRange == true) status.Text = L("rangeWarning");
         if (f?.Error != null) status.Text = f.Error;
         UpdateRates();
         restart.IsVisible = vm.HasSession && f?.Finished != true;
         stop.IsVisible = vm.HasSession;
         ToolTip.SetTip(status, f?.Error ?? (f == null ? "" : $"Δt = {f.Dt:G6} s · {f.Rate:G4} K/s"));
         string title = L(vm.Running ? "pause" : f?.Finished == true ? "restart" : vm.HasSession ? "resume" : "run");
-        primary.Content = (vm.Running ? "Ⅱ   " : "▶   ") + title; Named(primary, title);
+        if (vm.Direct)
+        {
+            title = L(vm.Running ? "stop" : "steady");
+            primary.Width = 142;
+            primary.Padding = new Thickness(5,9);
+        }
+        primary.Content = (vm.Running ? vm.Direct ? "■   " : "Ⅱ   " : "▶   ") + title; Named(primary, title);
         surface?.Repaint();
         var plot = chart.Plot;
         plot.Clear();

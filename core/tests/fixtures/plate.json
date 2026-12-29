@@ -1,0 +1,26 @@
+{
+  "cells": [
+    30,
+    20,
+    1
+  ],
+  "lengths_m": [
+    0.12,
+    0.08,
+    0.005
+  ],
+  "conductivity": 65,
+  "density": 7200,
+  "specific_heat": 485,
+  "initial_c": 20,
+  "faces_c": [
+    100,
+    20,
+    20,
+    null,
+    null,
+    null
+  ],
+  "dt": 0.5,
+  "steps": 40
+}

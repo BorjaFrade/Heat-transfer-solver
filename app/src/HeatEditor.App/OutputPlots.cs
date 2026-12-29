@@ -1,4 +1,5 @@
 using Avalonia.Platform.Storage;
+using DataExport = HeatEditor.Core.Export;
 using SP = ScottPlot;
 
 namespace HeatEditor.App;
@@ -16,10 +17,49 @@ public partial class EditorWindow
             item.Click += async (_, _) => await Export(key);
             menu.Items.Add(item);
         }
-        var button = Btn(L("export"), () => { }, "PNG ▾");
+        foreach (var key in new[] { "fieldCsv", "probeCsv", "vtkSeries", "mdReport" })
+        {
+            if (key == "vtkSeries" && vm.Model.OneDimensional) continue;
+            if (key == "probeCsv" && vm.Model.Probes.Length == 0) continue;
+            var item = new MenuItem { Header = L(key) };
+            item.Click += async (_, _) => await ExportData(key);
+            menu.Items.Add(item);
+        }
+        var button = Btn(L("export"), () => { }, L("export")+" ▾");
         button.Background = PanelColor;
         button.Flyout = menu;
         return button;
+    }
+
+    async Task ExportData(string key)
+    {
+        try
+        {
+            if (vm.Frame is not { Error:null } f) { await Message(L("export"),L("runFirst")); return; }
+            var p=vm.Model;
+            var frames=vm.Retained(f);
+            var traces=vm.Traces.Select(t=>t.ToArray()).ToArray();
+            var folders=await StorageProvider.OpenFolderPickerAsync(new() { Title=L("export") });
+            if (folders.FirstOrDefault()?.TryGetLocalPath() is not string folder) return;
+            var dir=Path.Combine(folder,"HeatSim-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
+            await Task.Run(() =>
+            {
+                Directory.CreateDirectory(dir);
+                string FileName(string name) => Path.Combine(dir,name);
+                if (key=="vtkSeries") DataExport.Series(FileName("series.pvd"),p,frames);
+                else if (key=="fieldCsv") DataExport.Field(FileName("field.csv"),p,f);
+                else if (key=="mdReport") DataExport.Report(FileName("report.md"),p,f);
+                else
+                {
+                    var columns=traces.Select(t=>t.ToDictionary(v=>v.Time,v=>v.Value)).ToArray();
+                    var rows=columns.SelectMany(c=>c.Keys).Append(f.Time).Distinct().Order().Select(t=>
+                        (t,p.Probes.Select((q,i)=>t==f.Time ? DataExport.Probe(p,f,q) : columns[i].GetValueOrDefault(t,double.NaN)).ToArray()));
+                    DataExport.Probes(FileName("probes.csv"),p,rows);
+                }
+            });
+            await Message(L("export"),dir);
+        }
+        catch (Exception e) { await Report(e); }
     }
 
     async Task Export(string key)

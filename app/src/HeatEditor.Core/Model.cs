@@ -15,6 +15,7 @@ public record Edge(Kind Type = Kind.Insulated, double Value = 20, double H = 50,
 public partial record Plate(double Width, double Height, double Cell, Material Base, double Initial,
     Shape[] Shapes, Edge[] Edges, Position[] Probes)
 {
+    public double? BarAreaMm2 { get; init; }
     public CustomMaterial? Custom { get; init; }
     public FixedPoint[] Points { get; init; } = [];
     public Settings Options { get; init; } = new();
