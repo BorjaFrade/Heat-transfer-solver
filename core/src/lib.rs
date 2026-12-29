@@ -39,7 +39,7 @@ pub struct Case {
     faces_c: [Option<f64>; 6],
     /// Duration of each physical time step in seconds.
     dt: f64,
-    /// Number of time steps, independent of the Gauss–Seidel iteration count.
+    /// Number of time steps.
     steps: usize,
 }
 

@@ -89,12 +89,12 @@ clamped at the final face.
 Version 1 files such as [hole.json](../../examples/hole.json) restore the
 plate, four boundaries and probes A and B. The two missing faces are
 insulated. Version 2 [fixtures](../tests/HeatEditor.Core.Tests/Fixtures)
-were saved with the original serializer at commit `9509211`.
+use the layout from `9509211` and include unknown names to test migration.
 
 Both versions preserve `cell_mm` as Custom spacing. A zero or absent
 step uses automatic BDF2. Positive steps keep the previous explicit or
-implicit scheme. The retired trapezoidal scheme converts to BDF2 with a
-warning. LU, QR and CG are preserved. Gauss–Seidel becomes Automatic.
+implicit scheme. Unknown schemes fall back to BDF2 with a warning.
+LU, QR and CG are preserved. Other solver names select Automatic.
 The old linear tolerance and iteration count are discarded. Saving writes
 version 3.
 

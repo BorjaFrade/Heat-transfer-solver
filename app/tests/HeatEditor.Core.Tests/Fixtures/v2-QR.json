@@ -2,7 +2,7 @@
   "version": 2,
   "settings": {
     "geometry": "Plate",
-    "scheme": "CrankNicolson",
+    "scheme": "UnknownScheme",
     "method": "QR",
     "dt": 0.1,
     "final_time": 1,

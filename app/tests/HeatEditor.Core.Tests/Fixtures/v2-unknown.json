@@ -3,7 +3,7 @@
   "settings": {
     "geometry": "Plate",
     "scheme": "Explicit",
-    "method": "GaussSeidel",
+    "method": "UnknownSolver",
     "dt": 0.1,
     "final_time": 1,
     "steady_tolerance": 0,

@@ -3,13 +3,13 @@ using HeatEditor.Core;
 
 public class MigrationTests
 {
-    // Fixtures were written by the original v2 serializer at 9509211.
+    // Based on v2 files from 9509211, with unknown names to exercise fallback paths.
     [Theory]
     [InlineData("examples/bridge.json", LinearMethod.Automatic, Integrator.BDF2, 0, false)]
     [InlineData("Fixtures/v2-LU.json", LinearMethod.LU, Integrator.Implicit, .1, false)]
     [InlineData("Fixtures/v2-CG.json", LinearMethod.CG, Integrator.BDF2, 0, false)]
     [InlineData("Fixtures/v2-QR.json", LinearMethod.QR, Integrator.BDF2, .1, true)]
-    [InlineData("Fixtures/v2-GaussSeidel.json", LinearMethod.Automatic, Integrator.Explicit, .1, false)]
+    [InlineData("Fixtures/v2-unknown.json", LinearMethod.Automatic, Integrator.Explicit, .1, false)]
     public void OpenAndSimulate(string path, LinearMethod method, Integrator scheme, double dt, bool warn)
     {
         var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, path));
@@ -24,7 +24,7 @@ public class MigrationTests
         Assert.All(s.Snapshot().Temperature, t => Assert.True(double.IsFinite(t)));
         var saved = CaseFile.Write(p);
         Assert.Equal(3, JsonNode.Parse(saved)!["version"]!.GetValue<int>());
-        foreach (var key in new[] { "tolerance", "iterations", "cell_mm", "GaussSeidel", "CrankNicolson", "speed" }) Assert.DoesNotContain(key, saved);
+        foreach (var key in new[] { "tolerance", "iterations", "cell_mm", "UnknownSolver", "UnknownScheme", "speed" }) Assert.DoesNotContain(key, saved);
         Assert.Equal(saved, CaseFile.Write(CaseFile.Read(saved, out bool again)));
         Assert.False(again);
     }

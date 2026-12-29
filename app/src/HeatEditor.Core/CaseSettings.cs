@@ -48,16 +48,18 @@ internal static class CaseSettings
         }, mesh.SpacingMm);
     }
 
-    enum OldScheme { Explicit, Implicit, CrankNicolson }
-    enum OldMethod { CG, GaussSeidel, LU, QR }
-    record V2(GeometryKind Geometry, OldScheme Scheme, OldMethod Method,
+    record V2(GeometryKind Geometry, string Scheme, string Method,
         double Dt = 0, double FinalTime = 0, double SteadyTolerance = .002,
         double Tolerance = 1e-9, int Iterations = 1000, int Layers = 5, double InnerRadius = 0, bool Grid = false);
 
     public static Settings Migrate(JsonNode node, out bool replacedIntegrator)
     {
         var old = node.Deserialize<V2>(Settings.Json) ?? throw new InvalidDataException("settings");
-        replacedIntegrator = old.Scheme == OldScheme.CrankNicolson;
+        if (string.IsNullOrWhiteSpace(old.Scheme) || string.IsNullOrWhiteSpace(old.Method))
+            throw new InvalidDataException("settings");
+        // Only v2 accepts unknown names. Version 3 validates both enums strictly.
+        var scheme = old.Scheme.Trim().ToUpperInvariant();
+        replacedIntegrator = scheme is not ("EXPLICIT" or "IMPLICIT");
         return new Settings
         {
             Geometry = old.Geometry,
@@ -68,12 +70,12 @@ internal static class CaseSettings
             FinalTime = old.FinalTime,
             SteadyTolerance = old.SteadyTolerance,
             Scheme = old.Dt == 0 || replacedIntegrator ? Integrator.BDF2 :
-                old.Scheme == OldScheme.Explicit ? Integrator.Explicit : Integrator.Implicit,
-            Method = old.Method switch
+                scheme == "EXPLICIT" ? Integrator.Explicit : Integrator.Implicit,
+            Method = old.Method.Trim().ToUpperInvariant() switch
             {
-                OldMethod.CG => LinearMethod.CG,
-                OldMethod.QR => LinearMethod.QR,
-                OldMethod.LU => LinearMethod.LU,
+                "CG" => LinearMethod.CG,
+                "QR" => LinearMethod.QR,
+                "LU" => LinearMethod.LU,
                 _ => LinearMethod.Automatic
             }
         };
