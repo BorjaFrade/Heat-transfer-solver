@@ -232,3 +232,19 @@ finish before its worker exits.
 For transient cases without sources or applied heat, a warning records
 excursions beyond the initial and boundary range by over 0.1% of its
 width. It persists even if later steps return within bounds.
+
+### Exporting results
+
+**Export** retains the PNG options and adds field and probe CSV, VTK
+time series and a Markdown report. Choose a local folder. Each data
+export creates a timestamped subfolder. Probe CSV uses saved samples,
+including times no longer available as whole fields. A moved probe is
+resampled from retained fields. Missing readings are blank.
+
+Field coordinates are in mm. VTK uses metres, °C and W/m². Open
+series.pvd for the retained fields, or an individual VTU for one field.
+The material codes are 0 steel, 1 copper, 2 aluminum and 4 custom.
+Triangles use the original mesh. Wedges connect layer centres and extend
+to the lower and upper faces using the boundary temperature or a half-layer
+film approximation. Heat flux is evaluated at the element centre. For a
+bar or radial model use field CSV instead.

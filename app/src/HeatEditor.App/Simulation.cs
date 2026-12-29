@@ -79,6 +79,7 @@ public partial class EditorViewModel
     [ObservableProperty] private Frame? frame;
     public List<(double Time, double Value)>[] Traces { get; private set; } = [[], []];
     readonly FieldHistory history = new();
+    public Frame[] Retained(Frame current) => history.Frames(current);
     public int SliceIndex { get; private set; }
     public double SliceZ => Model.Nz == 1 ? 0 : (SliceIndex + .5) * Model.Dz;
     public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }

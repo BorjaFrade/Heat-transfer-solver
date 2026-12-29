@@ -1,0 +1,174 @@
+using System.Globalization;
+using System.Xml;
+using static System.FormattableString;
+
+namespace HeatEditor.Core;
+
+public static class Export
+{
+    static string Number(double x) => x.ToString("R",CultureInfo.InvariantCulture);
+    public static double Probe(Plate p, Frame f, Position q) => f.Grid is { } g
+        ? g.Probe(q,p.Slice(q.Z))?.Invoke(f.Temperature) ?? double.NaN
+        : p.Solid(q) ? f.Temperature[p.Index(q)] : double.NaN;
+
+    public static void Probes(string path, Plate p, IEnumerable<(double Time,double[] Values)> rows)
+    {
+        using var w = new StreamWriter(path);
+        w.Write("Time [s]");
+        foreach (var name in p.ProbeNames.Take(p.Probes.Length))
+            w.Write(",\"" + name.Replace("\"","\"\"") + " [°C]\"");
+        w.WriteLine();
+        foreach (var (time,values) in rows)
+        {
+            w.Write(Number(time));
+            foreach (var t in values) w.Write("," + (double.IsFinite(t) ? Number(t) : ""));
+            w.WriteLine();
+        }
+    }
+
+    public static void Field(string path, Plate p, Frame f)
+    {
+        using var w = new StreamWriter(path);
+        if (f.Grid is not { } g)
+        {
+            w.WriteLine((p.Radial ? "Radius" : "X") + " [mm],Temperature [°C]");
+            for (int i=0; i<f.Temperature.Length; i++)
+            {
+                var q = p.Center(i);
+                if (p.Solid(q)) w.WriteLine(Invariant($"{q.X+(p.Radial?p.Options.InnerRadius:0)},{f.Temperature[i]}"));
+            }
+            return;
+        }
+        w.WriteLine("X [mm],Y [mm],Z [mm],Temperature [°C]");
+        for (int i=0; i<f.Temperature.Length; i++)
+        {
+            var a = g.Points[i%g.Points.Length];
+            double z = p.Options.Geometry == GeometryKind.Block ? (i/g.Points.Length+.5)*p.Dz : 0;
+            w.WriteLine(Invariant($"{a[0]*1000},{a[1]*1000},{z},{f.Temperature[i]}"));
+        }
+    }
+
+    public static void Report(string path, Plate p, Frame f)
+    {
+        using var w = new StreamWriter(path);
+        bool direct = f.Steady && f.Time == 0;
+        string method = direct ? $"Steady state / {(p.Nz>1?"CG":"Cholesky")}" :
+            p.Options.Scheme == Integrator.Explicit ? "Forward Euler" : $"{p.Options.Scheme} / {p.Options.Method}";
+        w.WriteLine($"# HeatSim · {p.Options.Geometry}\n\n{p.SpacingText} · {p.Base} · {method}");
+        w.WriteLine(Invariant($"\n{f.Temperature.Length} nodes or cells, {p.Nz} layers, t = {f.Time} s, initial temperature {p.Initial} °C."));
+        w.WriteLine("\n## Energy balance (W, positive inward)\n");
+        if (f.Grid is null)
+        {
+            for (int i=0;i<2;i++) w.WriteLine(Invariant($"- End {i+1} {f.Flux[i]} W"));
+            w.WriteLine(Invariant($"- Net end input {f.Flux.Sum()} W (excludes internal loads and fixed cells)"));
+        }
+        else
+        {
+            foreach (var (port,rate) in f.Balance) w.WriteLine(Invariant($"- {port} {rate} W"));
+            w.WriteLine(Invariant($"- Residual {f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored")} W"));
+        }
+        w.WriteLine("\n## Probes\n");
+        for (int i=0;i<p.Probes.Length;i++)
+            w.WriteLine(Invariant($"- {p.ProbeNames[i]} {Probe(p,f,p.Probes[i])} °C"));
+        w.WriteLine("\n## Warnings\n");
+        if (f.OutsideRange) w.WriteLine("- Temperature exceeded the physical range.");
+        if (f.Grid?.Unbounded == true) w.WriteLine("- Isolated region with net power.");
+        if (!f.OutsideRange && f.Grid?.Unbounded != true) w.WriteLine("None.");
+        w.WriteLine("\n## Case definition\n\n```json");
+        w.WriteLine(CaseFile.Write(p));
+        w.WriteLine("```");
+    }
+
+    public static void Series(string path, Plate p, IEnumerable<Frame> frames)
+    {
+        using var xml = XmlWriter.Create(path,new XmlWriterSettings { Indent=true });
+        xml.WriteStartElement("VTKFile");
+        xml.WriteAttributeString("type","Collection");
+        xml.WriteAttributeString("version","0.1");
+        xml.WriteAttributeString("byte_order","LittleEndian");
+        xml.WriteStartElement("Collection");
+        int index=0;
+        foreach (var f in frames)
+        {
+            string file = $"{Path.GetFileNameWithoutExtension(path)}_{index++:D5}.vtu";
+            Vtu(Path.Combine(Path.GetDirectoryName(path)!,file),p,f);
+            xml.WriteStartElement("DataSet");
+            xml.WriteAttributeString("timestep",Number(f.Time));
+            xml.WriteAttributeString("part","0");
+            xml.WriteAttributeString("file",file);
+            xml.WriteEndElement();
+        }
+        xml.WriteEndElement();
+        xml.WriteEndElement();
+    }
+
+    public static void Vtu(string path, Plate p, Frame frame)
+    {
+        var g = frame.Grid ?? throw new InvalidDataException("A triangular mesh is required.");
+        int n=g.Points.Length;
+        bool block = p.Options.Geometry == GeometryKind.Block;
+        int planes=block?p.Nz+2:1, slabs=block?planes-1:1, size=block?6:3;
+        double Z(int z) => block ? Math.Clamp(z-.5,0,p.Nz)*p.Dz/1000 : 0;
+        // Preserve the actual unknowns. Extend each end to the physical face
+        // using the prescribed value or the half-layer film resistance.
+        double T(int z,int i)
+        {
+            double t = frame.Temperature[Math.Clamp(z-1,0,p.Nz-1)*n+i];
+            if (!block || z>0 && z<=p.Nz) return t;
+            var edge=p.Edges[z==0?4:5];
+            if (edge.Type==Kind.Temperature) return edge.Value;
+            double h=edge.Type==Kind.Convection?edge.H:0;
+            var q=g.Points[i];
+            var mat=p.At(q[0]*1000,q[1]*1000);
+            if (mat==Material.Void) return t;
+            return t+(edge.Heat+h*(edge.Value-t))/(2000*Solver.K(mat,p.Custom)/p.Dz+h);
+        }
+        using var w=new StreamWriter(path);
+        w.WriteLine("<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\"><UnstructuredGrid>");
+        w.WriteLine($"<Piece NumberOfPoints=\"{n*planes}\" NumberOfCells=\"{g.Triangles.Length*slabs}\">");
+        void Start(string name,string type="Float64",int components=1) =>
+            w.WriteLine($"<DataArray Name=\"{name}\" type=\"{type}\" NumberOfComponents=\"{components}\" format=\"ascii\">");
+        void End() => w.WriteLine("</DataArray>");
+        w.WriteLine("<Points>");
+        Start("Coordinates","Float64",3);
+        for (int z=0;z<planes;z++)
+            foreach (var a in g.Points) w.WriteLine(Invariant($"{a[0]} {a[1]} {Z(z)}"));
+        End();
+        w.WriteLine("</Points><PointData Scalars=\"Temperature_C\">");
+        Start("Temperature_C");
+        for (int z=0;z<planes;z++) for (int i=0;i<n;i++) w.WriteLine(Number(T(z,i)));
+        End();
+        w.WriteLine("</PointData><Cells>");
+        Start("connectivity","Int32");
+        for (int z=0;z<slabs;z++) foreach (var tri in g.Triangles)
+        {
+            int a=tri[0]+z*n,b=tri[1]+z*n,c=tri[2]+z*n;
+            w.WriteLine(block?$"{a} {b} {c} {a+n} {b+n} {c+n}":$"{a} {b} {c}");
+        }
+        End();
+        Start("offsets","Int32");
+        for (int i=1;i<=g.Triangles.Length*slabs;i++) w.WriteLine(i*size);
+        End();
+        Start("types","UInt8");
+        for (int i=0;i<g.Triangles.Length*slabs;i++) w.WriteLine(block?13:5);
+        End();
+        w.WriteLine("</Cells><CellData Scalars=\"Material\" Vectors=\"HeatFlux_W_m2\">");
+        Start("Material","Int32");
+        for (int z=0;z<slabs;z++) foreach (var tri in g.Triangles) w.WriteLine(tri[3]);
+        End();
+        Start("HeatFlux_W_m2","Float64",3);
+        for (int z=0;z<slabs;z++) foreach (var tri in g.Triangles)
+        {
+            var a=g.Points[tri[0]]; var b=g.Points[tri[1]]; var c=g.Points[tri[2]];
+            double u=b[0]-a[0],v=b[1]-a[1],r=c[0]-a[0],s=c[1]-a[1],det=u*s-v*r;
+            double Mid(int i)=>block ? .5*(T(z,i)+T(z+1,i)):T(z,i);
+            double ta=Mid(tri[0]),tb=Mid(tri[1])-ta,tc=Mid(tri[2])-ta;
+            double dz=0;
+            if (block) for (int j=0;j<3;j++) dz+=(T(z+1,tri[j])-T(z,tri[j]))/(3*(Z(z+1)-Z(z)));
+            double k=-Solver.K((Material)tri[3],p.Custom);
+            w.WriteLine(Invariant($"{k*(tb*s-tc*v)/det} {k*(u*tc-r*tb)/det} {k*dz}"));
+        }
+        End();
+        w.WriteLine("</CellData></Piece></UnstructuredGrid></VTKFile>");
+    }
+}
