@@ -389,7 +389,7 @@ impl Session {
         self.rows[i].neighbors.len()
     }
 
-    // §5 written for increments x = T^(n+1) - T^n. This lets all methods
+    // §6 written for increments x = T^(n+1) - T^n. This lets all methods
     // share the same face conductances and preserves the old field on failure.
     fn implicit(&mut self, dt: f64) -> bool {
         let alpha = dt * self.theta;
@@ -413,7 +413,7 @@ impl Session {
         let small =
             |i: usize, v: f64| self.rows[i].pinned || v.abs() <= self.tolerance * self.rows[i].mass;
         if self.method == "GaussSeidel" {
-            // In-place sweeps use each new neighbour immediately. In §6 the
+            // In-place sweeps use each new neighbour immediately. In §8 the
             // first row gives 200/4 = 50 °C initially and converges to 55 °C.
             for _ in 0..self.iterations {
                 for (i, r) in self.rows.iter().enumerate() {

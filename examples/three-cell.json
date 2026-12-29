@@ -1,0 +1,11 @@
+{
+  "cells": [3, 1, 1],
+  "lengths_m": [0.03, 0.01, 0.01],
+  "conductivity": 100,
+  "density": 1000,
+  "specific_heat": 1000,
+  "initial_c": 0,
+  "faces_c": [100, 0, null, null, null, null],
+  "dt": 1,
+  "steps": 2
+}

@@ -4,7 +4,14 @@ HeatSim models transient conduction in bars, plates, blocks and radial
 cylindrical or spherical shells. The Avalonia desktop app and C# console
 share a Rust finite-volume engine via P/Invoke. ScottPlot renders results.
 The console uses backward Euler with Gauss–Seidel iteration.
-See [the numerical design](heat-conduction.tex) for the equations.
+
+| Task | Guide |
+|---|---|
+| Set up a simulation and inspect probes | [Desktop guide](app/README.md) |
+| Write or migrate a desktop case | [JSON v2](app/docs/file-format.md) |
+| Check equations and numerical limits | [Theory](heat-conduction.tex) · [Implemented methods](app/docs/numerics.md) |
+| Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
+| Generate the six release files | [Packaging](packaging/README.md) |
 
 ## Build and launch HeatSim
 
@@ -41,7 +48,7 @@ to skip both tests and launch. Open **Settings** to choose geometry, mesh and in
 
 ## Run the Rust solver through the C# console
 
-After either build command, run the following from the repository root.
+After a successful build, run the following from the repository root.
 The local library copy avoids changes to system library search paths.
 
 ```bash
@@ -54,6 +61,25 @@ done
 Edit a copy of an example JSON to configure a case. The app reports progress
 and saves a PNG next to each new CSV. Choose fresh CSV names on subsequent
 runs. A failed simulation can leave a partial CSV.
+
+### Reproduce the three-cell example
+
+Section 8 of the [LaTeX guide](heat-conduction.tex) uses a 30 mm bar
+with three cells, initially at 0 °C. Its ends are held at 100 and 0 °C.
+
+```bash
+mkdir -p results
+dotnet run -c Release --no-build --project app/cli -- examples/three-cell.json results/three-cell.csv
+```
+
+| Time | 5 mm | 15 mm | 25 mm |
+|---|---:|---:|---:|
+| 1 s | 55 °C | 20 °C | 5 °C |
+| 2 s | 72.25 °C | 34 °C | 9.75 °C |
+
+Run `tectonic heat-conduction.tex` to build the PDF. The guide distinguishes
+implemented algorithms from proposed extensions such as triangular grids
+and BDF2.
 
 ## Plot existing results
 
@@ -75,7 +101,11 @@ cargo test --release --manifest-path core/Cargo.toml
 dotnet test app/HeatEditor.sln -c Release
 ```
 
-## Rust case format and limits
+## Console case format and limits
+
+The console reads [bar.json](examples/bar.json), [plate.json](examples/plate.json)
+and [block.json](examples/block.json). The desktop uses a separate
+[versioned format](app/docs/file-format.md) with distances in millimetres.
 
 - cells and lengths_m follow x, y, z order. Use one cell and insulated
   faces along inactive axes. The grid supports up to one million cells.
@@ -84,8 +114,9 @@ dotnet test app/HeatEditor.sln -c Release
 - conductivity (W/m/K), density (kg/m³), specific_heat (J/kg/K) and
   initial_c (°C) are uniform. Duration equals dt (seconds) times steps.
 - The solver stops when the maximum absolute row residual after scaling
-  by dt / cell heat capacity falls below 1e-9 K, or fails after 10,000 sweeps.
-- Radial grids, convection, heat generation and animations remain future work.
+  by the inverse cell heat capacity is at most 1e-9 K, or fails after 10,000 sweeps.
+- Radial grids, convection and fixed cells are available in the desktop app.
+  Neither interface currently supports volumetric heat generation.
 
 ## Bar check
 
@@ -98,14 +129,21 @@ estimate 20 + 80 erfc(x / (2 sqrt(alpha t))) gives a useful check
 (43.995 °C), with alpha = k / (density × specific heat).
 Tests also cover the three-cell example and insulated energy conservation.
 
+## Release packages
+
+On Apple Silicon, start Docker Desktop and run the following commands
+from the repository root to build all six packages in one invocation.
+
+```bash
+bash package.sh --check
+bash package.sh --all 1.2.3
+```
+
+Omit the version to use `core/Cargo.toml`. Use `bash package.sh` to package
+only the current host. The [packaging guide](packaging/README.md) describes
+prerequisites, checksums, signing and the alternative GitHub Actions workflow.
+For a clean build and tests without launching, run `bash run.sh --test-only`.
+
 ## License
 
 [MIT](LICENSE)
-
-## Release packages
-
-Run `bash package.sh` to build self-contained packages for the current host
-in `dist/`. Use `bash package.sh 1.2.3` to specify a version.
-The [packaging guide](packaging/README.md) covers Windows x64, Linux x64
-and ARM64 (DEB and RPM), macOS Apple Silicon and the GitHub Actions matrix.
-Use `bash run.sh --test-only` for a clean build and tests without launching.

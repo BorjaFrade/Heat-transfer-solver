@@ -4,21 +4,38 @@
 \usepackage{amsmath,amssymb,booktabs,xcolor}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
+\usepackage{array,tikz}
+\usetikzlibrary{calc,arrows.meta}
 \definecolor{blueink}{HTML}{174965}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\definecolor{hot}{HTML}{C0392B}
+\tikzset{flow/.style={-{Stealth[length=2.2mm]},draw=hot,line width=1.1pt}}
 \newcommand{\topic}[1]{\section{\textcolor{blueink}{#1}}}
 \newcommand{\dt}{\Delta t}
 \newcommand{\dr}{\Delta r}
 \newcommand{\src}{\dot q_v}
 \newcommand{\lap}{\nabla^2}
 \begin{document}
-{\LARGE\bfseries Numerical heat conduction in solids}\par
-{\large A common solver for Cartesian, cylindrical and spherical grids}
+{\LARGE\bfseries HeatSim: numerical heat conduction in solids}\par
+{\large One energy balance for square, triangular, cylindrical and spherical meshes}
 \topic{Physical model and input data}
 The objective is to compute the temperature in every grid cell at successive
 times. A bar, a plate and a hollow sphere can all use the same linear
 solver. The geometry determines the cell volumes, face areas, distances
-and neighbours. This document proposes a numerical design for
-\texttt{heat-solver-rs}.
+and neighbours. HeatSim uses cell-centred finite volumes on Cartesian grids and in
+radially symmetric cylinders and spheres. The desktop editor supports
+insulation, imposed temperatures, convection and fixed cells. It assumes
+constant properties within each material, constant boundary data and
+zero internal generation. The console uses a homogeneous Cartesian grid
+with prescribed temperatures or insulation.
+
+The derivations also cover proposed extensions. These include angular
+grids, unstructured meshes, BDF2, BDF3, Cholesky, nonzero prescribed
+fluxes and nonlinear physics. Extensions marked as planned are design
+decisions: they will replace parts of the current program.
+
+See \texttt{app/docs/numerics.md} for
+implementation limits and Section~8 for a reproducible example.
 
 For a stationary solid with isotropic conductivity, Fourier's law gives
 the heat flux $\mathbf q=-k\nabla T$. Conservation of energy gives
@@ -59,6 +76,65 @@ and $z$, even if the heating is uniform around its circumference.
 A local hot spot may require all three coordinates.
 \newpage
 \topic{From the heat equation to one equation per cell}
+\subsection*{The balance in words}
+Take any small piece of the solid. In each second,
+\[
+ \underbrace{C_P\frac{dT_P}{dt}}_{\text{energy stored}}
+ =\underbrace{\sum_N G_{PN}(T_N-T_P)}_{\text{exchanged with its neighbours}}
+ +\underbrace{\sum_b G_b(T_b-T_P)}_{\text{exchanged through the surface}}
+ +\underbrace{\dot Q_P}_{\text{injected}} .
+\]
+A term is positive when it heats the cell. If a neighbour is hotter, heat comes
+in; if it is colder, heat goes out. What leaves one cell enters the next, so
+nothing is lost. $\dot Q_P=\src V_P$ in watts is any heat source inside the cell,
+and $T_b$ is a surface or fluid temperature.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\small,line join=round]
+% 1D
+\begin{scope}[yshift=1.5cm]
+ \foreach \x in {0,1.3,2.6} \draw[draw=blueink,fill=blueink!6] (\x,0) rectangle ++(1.3,0.9);
+ \draw[draw=blueink,fill=blueink!22,line width=0.9pt] (1.3,0) rectangle ++(1.3,0.9);
+ \node at (0.45,0.62) {$W$}; \node at (1.95,0.65) {$P$}; \node at (3.45,0.62) {$E$};
+ \draw[flow] (0.75,0.28)--(1.6,0.28); \draw[flow] (3.15,0.28)--(2.3,0.28);
+\end{scope}
+\node at (1.95,-1.35) {1D: 2 neighbours};
+% 2D
+\begin{scope}[xshift=5.0cm,yshift=-0.4cm]
+ \foreach \x/\y in {0/1.3,2.6/1.3,1.3/0,1.3/2.6} \draw[draw=blueink,fill=blueink!6] (\x,\y) rectangle ++(1.3,1.3);
+ \draw[draw=blueink,fill=blueink!22,line width=0.9pt] (1.3,1.3) rectangle ++(1.3,1.3);
+ \node at (1.95,1.95) {$P$};
+ \node at (0.4,1.95) {$W$}; \node at (3.5,1.95) {$E$}; \node at (1.95,3.5) {$N$}; \node at (1.95,0.4) {$S$};
+ \draw[flow] (0.75,1.95)--(1.6,1.95); \draw[flow] (3.15,1.95)--(2.3,1.95);
+ \draw[flow] (1.95,3.15)--(1.95,2.3); \draw[flow] (1.95,0.75)--(1.95,1.6);
+\end{scope}
+\node at (6.95,-1.35) {2D: 4 neighbours};
+% 3D
+\begin{scope}[xshift=12.2cm,yshift=1.3cm,x={(1cm,0cm)},y={(0cm,1cm)},z={(-0.5cm,-0.42cm)}]
+ \newcommand{\cube}[5]{%
+  \draw[draw=blueink,fill=blueink!#5] (#1-#4,#2-#4,#3+#4)--++(2*#4,0,0)--++(0,2*#4,0)--++(-2*#4,0,0)--cycle;
+  \draw[draw=blueink,fill=blueink!#5!white!92!black] (#1+#4,#2-#4,#3+#4)--++(0,0,-2*#4)--++(0,2*#4,0)--++(0,0,2*#4)--cycle;
+  \draw[draw=blueink,fill=blueink!#5!white] (#1-#4,#2+#4,#3+#4)--++(2*#4,0,0)--++(0,0,-2*#4)--++(-2*#4,0,0)--cycle;}
+ \cube{0}{0}{-3.1}{0.36}{6}
+ \cube{-1.9}{0}{0}{0.36}{6} \cube{0}{-1.75}{0}{0.36}{6}
+ \draw[flow] (0,0,-2.55)--(0,0,-0.95);
+ \cube{0}{0}{0}{0.55}{22}
+ \cube{1.9}{0}{0}{0.36}{6} \cube{0}{1.75}{0}{0.36}{6} \cube{0}{0}{3.3}{0.36}{6}
+ \draw[flow] (-1.45,0,0)--(-0.75,0,0); \draw[flow] (1.35,0,0)--(0.75,0,0);
+ \draw[flow] (0,1.3,0)--(0,0.6,0); \draw[flow] (0,-1.3,0)--(0,-0.75,0);
+ \draw[flow] (0,0,2.75)--(0,0,1.45);
+ \node at (0,0,0.55) {$P$};
+\end{scope}
+\node at (12.2,-1.35) {3D: 6 neighbours};
+\end{tikzpicture}
+\caption{Cell $P$ and the neighbours that share a face with it: left and right
+in 1D; also above and below in 2D; also in front and behind in 3D, where the
+neighbours are drawn apart. Red arrows show the positive direction of each
+exchange.}
+\end{figure}
+
+\subsection*{From the differential equation}
 Place each unknown $T_P$ at the centre of a cell $P$. Integrate the
 heat equation over its volume $V_P$ and apply the divergence theorem.
 With $C_P=\rho_P c_{p,P}V_P$ in $\mathrm{J/K}$, the balance is
@@ -104,7 +180,10 @@ Convection ($h>0$) & $A_f/(d_P/k_P+1/h)$ & $H_f T_\infty$\\
 For a uniform mesh the distance to a boundary is half a cell width.
 A fixed surface temperature therefore gives twice the conductance of an
 internal face of equal area in the same material. At a corner, add each
-boundary face separately.
+boundary face separately. A fixed cell instead has a prescribed centre
+temperature. Remove its unknown, keep its conductance in the neighbouring
+diagonal and add $G_f T_{\rm fixed}$ to the neighbouring source. A probe
+only samples a field and contributes no heat.
 
 With $D_P=\sum_N G_{PN}+\sum_b H_b$ and
 $S_P=\src{}_P V_P+\sum_b B_b$, the complete equation is
@@ -220,47 +299,841 @@ For radial symmetry use $u=0$, $v=\pi$, $\Delta\varphi=2\pi$ and radial
 faces only. For a full azimuthal mesh connect the last sector to the first.
 Skip zero-area faces at the origin, axis and poles. Cell centres stay away
 from coordinate singularities. Angular gradients use midpoint metric factors.
-\newpage
-\topic{Solving the coupled equations}
-Approximate $dT_P/dt$ by $(T_P^{n+1}-T_P^n)/\dt$ and evaluate heat
-rates at $t_{n+1}$. Backward Euler gives one sparse linear system per step,
+
+\subsection*{Radial resistance used in HeatSim}
+In radial mode the editor uses the drawing width as shell thickness,
+with $r=r_{\rm inner}+x$. For each half-cell between positive radii
+$r_1<r_2$, integrate $R=\int_{r_1}^{r_2}dr/(kA(r))$:
 \[
- \boxed{a_P T_P^{n+1}-\sum_N G_{PN} T_N^{n+1}=b_P},
- \qquad
- a_P=C_P/\dt+D_P,\quad b_P=C_P T_P^n/\dt+S_P^{n+1}.
+ R_{\rm cyl}=\frac{\ln(r_2/r_1)}{2\pi k L},\qquad
+ R_{\rm sph}=\frac{1/r_1-1/r_2}{4\pi k}.
 \]
-Each row couples the cell to its neighbours only. For example, an interior
-radial shell has two conductances $G_-,G_+$ computed from its two
-different face areas. Its row has coefficients $(-G_-,a_P,-G_+)$.
-The innermost cell of a solid has $G_-=0$.
+Use $L=1\,\mathrm m$ for a cylinder. Each interface has
+$G_f=1/(R_P+R_N)$. At a boundary use $R_P$ alone for a fixed temperature
+or add $1/(hA_f)$ for convection. At $r=0$ set the flux to zero before
+evaluating a resistance. A solid cylinder or sphere therefore needs
+only the outer condition.
+\topic{Mesh extensions beyond the Cartesian grid}
+The balance never asked for square cells. It needs the volume of each control
+volume, its neighbours, and one conductance $G$ for each connection. Only the
+way of computing those numbers changes with the mesh.
 
-\subsection*{A solver that works in every dimension}
-Gauss--Seidel iteration updates each cell using the most recent neighbour
-values. Start with $U=T^n$ and keep the old field fixed in $b$.
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[scale=0.88,cell/.style={draw=blueink!70,fill=blueink!6,line width=0.35pt}]
+\begin{scope}
+  \draw[cell] (-4,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,0) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,1) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-4,2) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,0) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,1) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3.5,2) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,0) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,1) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-3,2) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,0) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,1) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2.5,2) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,0) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,1) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-2,2) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,0) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,1) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1.5,2) rectangle ++(0.5,0.5);
+  \draw[cell] (-1,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (-1,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (-1,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1,1) rectangle ++(0.5,0.5);
+  \draw[cell] (-1,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-1,2) rectangle ++(0.5,0.5);
+  \draw[cell] (-0.5,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-0.5,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (-0.5,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-0.5,1) rectangle ++(0.5,0.5);
+  \draw[cell] (-0.5,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (-0.5,2) rectangle ++(0.5,0.5);
+  \draw[cell] (0,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (0,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (0,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (0,1) rectangle ++(0.5,0.5);
+  \draw[cell] (0,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (0,2) rectangle ++(0.5,0.5);
+  \draw[cell] (0.5,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (0.5,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (0.5,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (0.5,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (0.5,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (0.5,1) rectangle ++(0.5,0.5);
+  \draw[cell] (0.5,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (0.5,2) rectangle ++(0.5,0.5);
+  \draw[cell] (1,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (1,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (1,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1,0) rectangle ++(0.5,0.5);
+  \draw[cell] (1,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1,1) rectangle ++(0.5,0.5);
+  \draw[cell] (1,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1,2) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,0) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,1) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (1.5,2) rectangle ++(0.5,0.5);
+  \draw[cell] (2,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (2,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (2,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2,0) rectangle ++(0.5,0.5);
+  \draw[cell] (2,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2,1) rectangle ++(0.5,0.5);
+  \draw[cell] (2,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2,2) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,0) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,1) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (2.5,2) rectangle ++(0.5,0.5);
+  \draw[cell] (3,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (3,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (3,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3,0) rectangle ++(0.5,0.5);
+  \draw[cell] (3,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3,1) rectangle ++(0.5,0.5);
+  \draw[cell] (3,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3,2) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,-2.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,-2) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,-1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,-1) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,-0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,0) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,0.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,1) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,1.5) rectangle ++(0.5,0.5);
+  \draw[cell] (3.5,2) rectangle ++(0.5,0.5);
+  \draw[hot,line width=1pt] (0,0) circle (1);
+  \node[below] at (0,-2.6) {Equal squares: 148 cells, stepped edge};
+\end{scope}
+\begin{scope}[xshift=9.1cm]
+  \draw[cell] (0.18,-1.86)--(-0.70,-1.80)--(0.00,-2.50)--cycle;
+  \draw[cell] (1.49,1.56)--(2.79,1.49)--(2.00,2.50)--cycle;
+  \draw[cell] (1.00,-2.50)--(2.00,-2.50)--(1.50,-1.66)--cycle;
+  \draw[cell] (1.00,-2.50)--(0.18,-1.86)--(0.00,-2.50)--cycle;
+  \draw[cell] (3.22,-0.71)--(4.00,-0.83)--(4.00,0.00)--cycle;
+  \draw[cell] (-3.12,-1.57)--(-4.00,-1.67)--(-4.00,-2.50)--cycle;
+  \draw[cell] (-3.00,-2.50)--(-3.12,-1.57)--(-4.00,-2.50)--cycle;
+  \draw[cell] (-0.70,-1.80)--(-1.00,-2.50)--(0.00,-2.50)--cycle;
+  \draw[cell] (-0.22,-1.39)--(-0.70,-1.80)--(0.18,-1.86)--cycle;
+  \draw[cell] (4.00,1.67)--(2.79,1.49)--(4.00,0.83)--cycle;
+  \draw[cell] (2.79,1.49)--(3.00,2.50)--(2.00,2.50)--cycle;
+  \draw[cell] (3.00,2.50)--(4.00,1.67)--(4.00,2.50)--cycle;
+  \draw[cell] (4.00,1.67)--(3.00,2.50)--(2.79,1.49)--cycle;
+  \draw[cell] (4.00,0.83)--(2.94,0.34)--(4.00,0.00)--cycle;
+  \draw[cell] (2.79,1.49)--(2.94,0.34)--(4.00,0.83)--cycle;
+  \draw[cell] (2.94,0.34)--(3.22,-0.71)--(4.00,0.00)--cycle;
+  \draw[cell] (3.22,-0.71)--(2.94,0.34)--(2.30,-0.48)--cycle;
+  \draw[cell] (-3.00,2.50)--(-2.81,1.45)--(-2.00,2.50)--cycle;
+  \draw[cell] (1.00,2.50)--(1.49,1.56)--(2.00,2.50)--cycle;
+  \draw[cell] (-1.11,1.75)--(-1.00,2.50)--(-2.00,2.50)--cycle;
+  \draw[cell] (-1.00,2.50)--(-0.33,1.85)--(0.00,2.50)--cycle;
+  \draw[cell] (-0.33,1.85)--(-1.00,2.50)--(-1.11,1.75)--cycle;
+  \draw[cell] (-2.81,1.45)--(-1.75,1.37)--(-2.00,2.50)--cycle;
+  \draw[cell] (-1.75,1.37)--(-1.11,1.75)--(-2.00,2.50)--cycle;
+  \draw[cell] (-1.75,1.37)--(-1.03,1.08)--(-1.11,1.75)--cycle;
+  \draw[cell] (4.00,-1.67)--(3.00,-2.50)--(4.00,-2.50)--cycle;
+  \draw[cell] (3.22,-0.71)--(4.00,-1.67)--(4.00,-0.83)--cycle;
+  \draw[cell] (-2.08,0.66)--(-1.75,1.37)--(-2.81,1.45)--cycle;
+  \draw[cell] (-4.00,-0.83)--(-3.11,-0.51)--(-4.00,0.00)--cycle;
+  \draw[cell] (-4.00,-0.83)--(-4.00,-1.67)--(-3.12,-1.57)--cycle;
+  \draw[cell] (-3.11,-0.51)--(-4.00,-0.83)--(-3.12,-1.57)--cycle;
+  \draw[cell] (1.22,-0.62)--(0.95,-0.31)--(0.81,-0.59)--cycle;
+  \draw[cell] (1.07,-1.04)--(1.22,-0.62)--(0.81,-0.59)--cycle;
+  \draw[cell] (1.73,-0.95)--(1.07,-1.04)--(1.50,-1.66)--cycle;
+  \draw[cell] (1.07,-1.04)--(1.73,-0.95)--(1.22,-0.62)--cycle;
+  \draw[cell] (-0.64,-1.22)--(-0.22,-1.39)--(-0.31,-0.95)--cycle;
+  \draw[cell] (-0.22,-1.39)--(-0.64,-1.22)--(-0.70,-1.80)--cycle;
+  \draw[cell] (-0.22,-1.39)--(-0.00,-1.00)--(-0.31,-0.95)--cycle;
+  \draw[cell] (-1.00,-2.50)--(-1.83,-1.74)--(-2.00,-2.50)--cycle;
+  \draw[cell] (-1.83,-1.74)--(-1.00,-2.50)--(-0.70,-1.80)--cycle;
+  \draw[cell] (-1.83,-1.74)--(-3.00,-2.50)--(-2.00,-2.50)--cycle;
+  \draw[cell] (-3.00,-2.50)--(-1.83,-1.74)--(-3.12,-1.57)--cycle;
+  \draw[cell] (-1.50,0.18)--(-2.08,0.66)--(-2.19,-0.16)--cycle;
+  \draw[cell] (-4.00,1.67)--(-4.00,0.83)--(-2.81,1.45)--cycle;
+  \draw[cell] (-4.00,1.67)--(-3.00,2.50)--(-4.00,2.50)--cycle;
+  \draw[cell] (-3.00,2.50)--(-4.00,1.67)--(-2.81,1.45)--cycle;
+  \draw[cell] (-3.00,0.42)--(-4.00,0.83)--(-4.00,0.00)--cycle;
+  \draw[cell] (-3.11,-0.51)--(-3.00,0.42)--(-4.00,0.00)--cycle;
+  \draw[cell] (-4.00,0.83)--(-3.00,0.42)--(-2.81,1.45)--cycle;
+  \draw[cell] (-3.00,0.42)--(-2.08,0.66)--(-2.81,1.45)--cycle;
+  \draw[cell] (-3.00,0.42)--(-3.11,-0.51)--(-2.19,-0.16)--cycle;
+  \draw[cell] (-2.08,0.66)--(-3.00,0.42)--(-2.19,-0.16)--cycle;
+  \draw[cell] (-0.33,1.85)--(0.53,1.76)--(0.00,2.50)--cycle;
+  \draw[cell] (0.53,1.76)--(1.00,2.50)--(0.00,2.50)--cycle;
+  \draw[cell] (1.00,2.50)--(0.53,1.76)--(1.49,1.56)--cycle;
+  \draw[cell] (0.53,1.76)--(0.88,1.15)--(1.49,1.56)--cycle;
+  \draw[cell] (4.00,-1.67)--(2.58,-1.51)--(3.00,-2.50)--cycle;
+  \draw[cell] (2.58,-1.51)--(4.00,-1.67)--(3.22,-0.71)--cycle;
+  \draw[cell] (2.58,-1.51)--(1.73,-0.95)--(1.50,-1.66)--cycle;
+  \draw[cell] (2.58,-1.51)--(3.22,-0.71)--(2.30,-0.48)--cycle;
+  \draw[cell] (1.73,-0.95)--(2.58,-1.51)--(2.30,-0.48)--cycle;
+  \draw[cell] (3.00,-2.50)--(2.58,-1.51)--(2.00,-2.50)--cycle;
+  \draw[cell] (2.00,-2.50)--(2.58,-1.51)--(1.50,-1.66)--cycle;
+  \draw[cell] (-1.75,1.37)--(-1.35,0.69)--(-1.03,1.08)--cycle;
+  \draw[cell] (-2.08,0.66)--(-1.35,0.69)--(-1.75,1.37)--cycle;
+  \draw[cell] (-1.50,0.18)--(-1.35,0.69)--(-2.08,0.66)--cycle;
+  \draw[cell] (-1.35,0.69)--(-1.50,0.18)--(-0.95,0.31)--cycle;
+  \draw[cell] (2.94,0.34)--(1.99,0.21)--(2.30,-0.48)--cycle;
+  \draw[cell] (1.00,0.00)--(1.37,0.28)--(0.95,0.31)--cycle;
+  \draw[cell] (1.37,0.28)--(1.18,0.79)--(0.95,0.31)--cycle;
+  \draw[cell] (0.88,1.15)--(1.18,0.79)--(1.49,1.56)--cycle;
+  \draw[cell] (0.59,-0.81)--(1.07,-1.04)--(0.81,-0.59)--cycle;
+  \draw[cell] (1.07,-1.04)--(0.73,-1.48)--(1.50,-1.66)--cycle;
+  \draw[cell] (0.73,-1.48)--(0.59,-0.81)--(0.31,-0.95)--cycle;
+  \draw[cell] (0.59,-0.81)--(0.73,-1.48)--(1.07,-1.04)--cycle;
+  \draw[cell] (0.73,-1.48)--(1.00,-2.50)--(1.50,-1.66)--cycle;
+  \draw[cell] (1.00,-2.50)--(0.73,-1.48)--(0.18,-1.86)--cycle;
+  \draw[cell] (-0.00,-1.00)--(0.22,-1.34)--(0.31,-0.95)--cycle;
+  \draw[cell] (0.22,-1.34)--(-0.00,-1.00)--(-0.22,-1.39)--cycle;
+  \draw[cell] (0.22,-1.34)--(-0.22,-1.39)--(0.18,-1.86)--cycle;
+  \draw[cell] (0.73,-1.48)--(0.22,-1.34)--(0.18,-1.86)--cycle;
+  \draw[cell] (0.22,-1.34)--(0.73,-1.48)--(0.31,-0.95)--cycle;
+  \draw[cell] (-1.83,-1.74)--(-2.38,-0.98)--(-3.12,-1.57)--cycle;
+  \draw[cell] (-2.38,-0.98)--(-1.83,-1.74)--(-1.73,-0.89)--cycle;
+  \draw[cell] (-2.38,-0.98)--(-3.11,-0.51)--(-3.12,-1.57)--cycle;
+  \draw[cell] (-3.11,-0.51)--(-2.38,-0.98)--(-2.19,-0.16)--cycle;
+  \draw[cell] (-2.38,-0.98)--(-1.73,-0.89)--(-2.19,-0.16)--cycle;
+  \draw[cell] (-0.64,-1.22)--(-1.20,-1.26)--(-0.70,-1.80)--cycle;
+  \draw[cell] (-1.20,-1.26)--(-1.83,-1.74)--(-0.70,-1.80)--cycle;
+  \draw[cell] (-1.83,-1.74)--(-1.20,-1.26)--(-1.73,-0.89)--cycle;
+  \draw[cell] (0.46,1.23)--(0.59,0.81)--(0.88,1.15)--cycle;
+  \draw[cell] (0.53,1.76)--(0.46,1.23)--(0.88,1.15)--cycle;
+  \draw[cell] (-0.81,0.59)--(-0.59,0.81)--(-1.03,1.08)--cycle;
+  \draw[cell] (-0.81,0.59)--(-1.35,0.69)--(-0.95,0.31)--cycle;
+  \draw[cell] (-1.35,0.69)--(-0.81,0.59)--(-1.03,1.08)--cycle;
+  \draw[cell] (-0.59,0.81)--(-0.56,1.31)--(-1.03,1.08)--cycle;
+  \draw[cell] (-0.56,1.31)--(-0.33,1.85)--(-1.11,1.75)--cycle;
+  \draw[cell] (-1.03,1.08)--(-0.56,1.31)--(-1.11,1.75)--cycle;
+  \draw[cell] (1.52,-0.25)--(1.00,0.00)--(0.95,-0.31)--cycle;
+  \draw[cell] (1.52,-0.25)--(0.95,-0.31)--(1.22,-0.62)--cycle;
+  \draw[cell] (1.00,0.00)--(1.52,-0.25)--(1.37,0.28)--cycle;
+  \draw[cell] (1.52,-0.25)--(1.99,0.21)--(1.37,0.28)--cycle;
+  \draw[cell] (1.99,0.21)--(1.52,-0.25)--(2.30,-0.48)--cycle;
+  \draw[cell] (1.52,-0.25)--(1.73,-0.95)--(2.30,-0.48)--cycle;
+  \draw[cell] (1.73,-0.95)--(1.52,-0.25)--(1.22,-0.62)--cycle;
+  \draw[cell] (1.18,0.79)--(0.81,0.59)--(0.95,0.31)--cycle;
+  \draw[cell] (0.59,0.81)--(0.81,0.59)--(0.88,1.15)--cycle;
+  \draw[cell] (0.81,0.59)--(1.18,0.79)--(0.88,1.15)--cycle;
+  \draw[cell] (1.99,0.21)--(1.63,0.76)--(1.37,0.28)--cycle;
+  \draw[cell] (1.63,0.76)--(1.18,0.79)--(1.37,0.28)--cycle;
+  \draw[cell] (1.18,0.79)--(1.63,0.76)--(1.49,1.56)--cycle;
+  \draw[cell] (-1.50,0.18)--(-1.00,0.00)--(-0.95,0.31)--cycle;
+  \draw[cell] (-1.73,-0.89)--(-1.60,-0.34)--(-2.19,-0.16)--cycle;
+  \draw[cell] (-1.60,-0.34)--(-1.50,0.18)--(-2.19,-0.16)--cycle;
+  \draw[cell] (0.46,1.23)--(0.31,0.95)--(0.59,0.81)--cycle;
+  \draw[cell] (-0.31,0.95)--(-0.56,1.31)--(-0.59,0.81)--cycle;
+  \draw[cell] (-0.56,1.31)--(-0.00,1.34)--(-0.33,1.85)--cycle;
+  \draw[cell] (-0.00,1.34)--(-0.31,0.95)--(0.00,1.00)--cycle;
+  \draw[cell] (-0.31,0.95)--(-0.00,1.34)--(-0.56,1.31)--cycle;
+  \draw[cell] (0.31,0.95)--(-0.00,1.34)--(0.00,1.00)--cycle;
+  \draw[cell] (-0.00,1.34)--(0.31,0.95)--(0.46,1.23)--cycle;
+  \draw[cell] (-0.00,1.34)--(0.53,1.76)--(-0.33,1.85)--cycle;
+  \draw[cell] (-0.00,1.34)--(0.46,1.23)--(0.53,1.76)--cycle;
+  \draw[cell] (2.18,0.91)--(1.63,0.76)--(1.99,0.21)--cycle;
+  \draw[cell] (2.18,0.91)--(2.94,0.34)--(2.79,1.49)--cycle;
+  \draw[cell] (2.18,0.91)--(1.99,0.21)--(2.94,0.34)--cycle;
+  \draw[cell] (1.49,1.56)--(2.18,0.91)--(2.79,1.49)--cycle;
+  \draw[cell] (1.63,0.76)--(2.18,0.91)--(1.49,1.56)--cycle;
+  \draw[cell] (-0.59,-0.81)--(-0.64,-1.22)--(-0.31,-0.95)--cycle;
+  \draw[cell] (-1.21,-0.66)--(-0.81,-0.59)--(-0.95,-0.31)--cycle;
+  \draw[cell] (-1.21,-0.66)--(-1.60,-0.34)--(-1.73,-0.89)--cycle;
+  \draw[cell] (-1.20,-1.26)--(-1.21,-0.66)--(-1.73,-0.89)--cycle;
+  \draw[cell] (-1.00,0.00)--(-1.25,-0.22)--(-0.95,-0.31)--cycle;
+  \draw[cell] (-1.25,-0.22)--(-1.21,-0.66)--(-0.95,-0.31)--cycle;
+  \draw[cell] (-1.21,-0.66)--(-1.25,-0.22)--(-1.60,-0.34)--cycle;
+  \draw[cell] (-1.25,-0.22)--(-1.00,0.00)--(-1.50,0.18)--cycle;
+  \draw[cell] (-1.60,-0.34)--(-1.25,-0.22)--(-1.50,0.18)--cycle;
+  \draw[cell] (-0.90,-0.91)--(-1.20,-1.26)--(-0.64,-1.22)--cycle;
+  \draw[cell] (-0.59,-0.81)--(-0.90,-0.91)--(-0.64,-1.22)--cycle;
+  \draw[cell] (-0.90,-0.91)--(-0.59,-0.81)--(-0.81,-0.59)--cycle;
+  \draw[cell] (-0.90,-0.91)--(-1.21,-0.66)--(-1.20,-1.26)--cycle;
+  \draw[cell] (-1.21,-0.66)--(-0.90,-0.91)--(-0.81,-0.59)--cycle;
+  \draw[hot,line width=1pt] (0,0) circle (1);
+  \node[below] at (0,-2.6) {Graded triangles: 142 triangles, 95 nodes};
+\end{scope}
+\end{tikzpicture}
+\caption{The same plate and hole. Squares approximate the circle (red) by a
+staircase, whose perimeter does not approach that of the circle however small
+the squares are. Triangles follow the edge and can be small only where the
+temperature changes quickly.}
+\end{figure}
+
+A staircase matters most when heat crosses the curved edge: convection is
+proportional to its length, and the staircase of a circle of diameter $d$ has
+length $4d$ instead of $\pi d$, which is $27\,\%$ too long.
+
+\subsection*{General cell with the unknown at its centre}
+For a cell of any shape with faces $f$, the balance is again
+\[
+ C_P\frac{dT_P}{dt}=\sum_f G_f(T_N-T_P)+\sum_b G_b(T_b-T_P)+\src V_P,
+ \qquad G_f=\frac{A_f}{d_P/k_P+d_N/k_N}.
+\]
+In 2D, $A_f=e\,\ell_f$ is the thickness times the edge length and
+$V_P=e\,A_P$. A triangle has three neighbours, a quadrilateral four and a
+hexagon six.
+
+This two-point formula requires the line $PN$ to be \textbf{perpendicular} to
+the face, which holds for rectangles but not for arbitrary triangles
+(figure~\ref{fig:tri}, left). Let $\mathbf e$ be the unit vector from $P$ to
+$N$, $\mathbf n$ the face normal pointing the same way and $d_{PN}$ the distance
+between centres. For one material, the corrected heat rate entering $P$ is
+\[
+ Q_{N\to P}=k\left[\frac{A_f}{\mathbf n\cdot\mathbf e}\,
+ \frac{T_N-T_P}{d_{PN}}+(\nabla T)_f\cdot\boldsymbol\tau\right],\qquad
+ \boldsymbol\tau=A_f\left(\mathbf n-\frac{\mathbf e}{\mathbf n\cdot\mathbf e}\right).
+\]
+The second term needs a gradient reconstructed from several cells, which
+complicates the matrix. Leaving it out is a real error, not a small detail. For
+the exact field $T=100x+40y$ on a unit square of irregular triangles, the
+two-point formula was wrong by up to $2.4$, $1.8$ and $1.0\,^\circ\mathrm C$
+with 10, 20 and 40 divisions per side.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[scale=1.0,line join=round]
+\begin{scope}
+  \coordinate (A) at (0,0); \coordinate (B) at (2.9,0.25); \coordinate (C) at (0.9,2.4);
+  \coordinate (D) at (4.3,1.5); \coordinate (E) at (-1.5,1.6); \coordinate (F) at (1.5,-1.7);
+  \draw[draw=black!45] (B)--(D)--(C) (C)--(E)--(A) (A)--(F)--(B);
+  \draw[draw=blueink,fill=blueink!12,line width=0.9pt] (A)--(B)--(C)--cycle;
+  \coordinate (P) at (1.267,0.883); \coordinate (N) at (2.7,1.383);
+  \coordinate (M) at (1.9,1.325);
+  \coordinate (N2) at (-0.2,1.333); \coordinate (N3) at (1.467,-0.483);
+  \draw[flow] (N)--(P); \draw[flow] (N2)--(P); \draw[flow] (N3)--(P);
+  \draw[-{Stealth},line width=0.8pt] (M)--++(0.98,0.91) node[above] {$\mathbf n$};
+  \fill (P) circle (1.7pt) node[below left] {$P$};
+  \fill (N) circle (1.7pt) node[right] {$N_1$};
+  \fill (N2) circle (1.7pt) node[left] {$N_2$};
+  \fill (N3) circle (1.7pt) node[below] {$N_3$};
+  \node at (1.1,-2.3) {Centre unknowns: 3 neighbours};
+\end{scope}
+\begin{scope}[xshift=8.2cm,yshift=0.6cm]
+  \coordinate (I) at (0,0);
+  \coordinate (a) at (2.2,0.3); \coordinate (b) at (1.0,1.9); \coordinate (c) at (-1.0,1.8);
+  \coordinate (d) at (-2.2,-0.1); \coordinate (g) at (-0.9,-1.8); \coordinate (h) at (1.3,-1.6);
+  \fill[blueink!14] ($(I)!0.5!(a)$)
+   \foreach \u/\v in {a/b,b/c,c/d,d/g,g/h,h/a}{ -- (barycentric cs:I=1,\u=1,\v=1) -- ($(I)!0.5!(\v)$)} -- cycle;
+  \draw[draw=black!45] (a)--(b)--(c)--(d)--(g)--(h)--cycle;
+  \foreach \v in {b,c,d,g,h} \draw[draw=black!45] (I)--(\v);
+  \draw[blueink,line width=0.9pt] ($(I)!0.5!(a)$)
+   \foreach \u/\v in {a/b,b/c,c/d,d/g,g/h,h/a}{ -- (barycentric cs:I=1,\u=1,\v=1) -- ($(I)!0.5!(\v)$)} -- cycle;
+  \draw[flow] (a)--(I);
+  \draw[hot,line width=0.8pt] (b) ++(-117.76:0.55) arc (-117.76:-53.13:0.55);
+  \node[text=hot] at (1.06,1.10) {$\alpha$};
+  \draw[hot,line width=0.8pt] (h) ++(64.65:0.55) arc (64.65:129.09:0.55);
+  \node[text=hot] at (1.27,-0.78) {$\beta$};
+  \foreach \v in {a,b,c,d,g,h} \fill (\v) circle (1.7pt);
+  \fill (I) circle (2pt) node[above left=1pt] {$i$};
+  \node[right] at (a) {$j$};
+  \node at (0,-2.9) {Node unknowns: one neighbour per edge};
+\end{scope}
+\end{tikzpicture}
+\caption{Two ways to use triangles. Left: the line $PN_1$ is not parallel to
+the face normal $\mathbf n$. Right: the control volume of node $i$ (shaded)
+joins edge midpoints and triangle centroids. The angles $\alpha$ and $\beta$
+opposite the edge $ij$ give its conductance.}
+\label{fig:tri}
+\end{figure}
+
+\subsection*{Triangles with the unknown at the node (planned method)}
+Put the temperatures at the vertices and let $T$ vary linearly inside each
+triangle. The control volume of node $i$ takes one third of the area $A_t$ of
+every triangle that touches it. Adding the heat that crosses its border
+gives the same form as before,
+\[
+ \boxed{C_i\frac{dT_i}{dt}=\sum_j G_{ij}(T_j-T_i)
+ +\sum_{s}\frac{e\,\ell_s}{2}\left[h_s(T_{\infty,s}-T_i)+q_s\right]+Q_i},
+\]
+\[
+ C_i=\sum_{t\ni i}\frac{(\rho c_p)_t\,e A_t}{3},\qquad
+ \boxed{G_{ij}=\frac e2\left(k_1\cot\alpha+k_2\cot\beta\right)},\qquad
+ Q_i=\sum_{t\ni i}\frac{\dot q_{v,t}\,eA_t}{3}.
+\]
+Here $j$ runs over the nodes joined to $i$ by an edge; $\alpha$ and $\beta$ are
+the angles opposite that edge in its two triangles, of conductivities $k_1$ and
+$k_2$. An edge on the boundary has a single triangle and a single term. The
+sides $s$ are the boundary edges that end at $i$, of length $\ell_s$, with
+applied heat $q_s$ in $\mathrm{W/m^2}$, positive into the solid. A node on a
+fixed-temperature side is not an unknown: set $T_i=T_b$.
+
+Three properties make this the method of choice.
+\begin{itemize}
+ \item It equals linear finite elements with lumped capacity: $K_{ij}=-G_{ij}$
+ and $M_{ii}=C_i$. In the test above it is exact to rounding ($10^{-13}$).
+ \item It contains the square grid. Cut each square along a diagonal: sides
+ have $\alpha=\beta=45^\circ$, so $G=ke$, and diagonals have
+ $\alpha=\beta=90^\circ$, so $G=0$. The five-point formula reappears.
+ \item With one material, $G_{ij}\ge0$ when $\alpha+\beta\le180^\circ$. Interior
+ edges of a Delaunay mesh satisfy this; an edge on the boundary needs
+ $\alpha\le90^\circ$. Heat then always flows from hot to cold.
+\end{itemize}
+On an equilateral mesh of side $a$, each interior node has six neighbours,
+$G=ke/\sqrt3$ and $C=\rho c_p e\sqrt3a^2/2$. The interior equation is
+\[
+ \frac{dT_i}{dt}=\frac{2\alpha}{3a^2}\sum_{j=1}^{6}(T_j-T_i)+s_i ,
+ \qquad \alpha=\frac{k}{\rho c_p}\ \text{(the diffusivity here)}.
+\]
+
+\subsection*{Other shapes and 3D}
+\begin{center}
+\small
+\begin{tabular}{L{30mm}L{49mm}L{65mm}}
+\toprule
+Mesh & Conductance & Use\\\midrule
+Squares, cubes & $kA_f/d_{PN}$, exact normal & Rectangular parts; imported 3D
+parts, with a corrected area on curved surfaces\\
+Triangles, node unknowns & $\frac{e}{2}(k_1\cot\alpha+k_2\cot\beta)$ & Any 2D shape;
+\textbf{planned for plates}\\
+Prisms & In plane, as triangles with $e=\Delta z$; vertically
+$kA_i/\Delta z$ & Extruded blocks; $A_i$ is the area of the node\\
+Voronoi polygons & $kA_f/d_{PN}$, exact normal & Same $G_{ij}$ as Delaunay
+triangles for one material; no gain here\\
+Tetrahedra & $-k\,V_t\,\nabla\varphi_i\cdot\nabla\varphi_j$, summed over
+elements & General 3D shapes; meshing is much harder and Delaunay no longer
+guarantees $G_{ij}\ge0$\\
+General polygons & Two-point plus correction & Fluid codes; not needed for
+conduction\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Where to put the small triangles}
+Ask for an edge size $\eta$ at each point and let it grow with the distance
+$\delta$ to the nearest detail,
+\[
+ \eta(\mathbf x)=\min\left(\eta_0,\ \eta_s+g\,\delta(\mathbf x)\right).
+\]
+$\eta_0$ is the general size, $\eta_s$ the size on the detail and $g$ the
+growth. A circle of diameter $d$ divided into $n$ segments has
+$\eta_s\approx\pi d/n$; the proposed values are $n=32$ and $g=0.20$. Also keep at least
+three elements across narrow walls.
+
+A $100\times50\,\mathrm{mm}$ plate with an insulated $4\,\mathrm{mm}$ hole shows
+the gain. The exact peak flux beside the hole is twice the distant flux.
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Mesh & Nodes & Error in peak flux\\\midrule
+Uniform, $2\,\mathrm{mm}$ & 1\,566 & $-11.6\,\%$\\
+Uniform, $0.5\,\mathrm{mm}$ & 23\,490 & $-1.4\,\%$\\
+Graded, 32 segments, $g=0.20$, $\eta_0=4\,\mathrm{mm}$ & 822 & $-1.5\,\%$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Total heat through a part depends less on grading. The benefit is local.
+\newpage
+\topic{Integrating in time}
+Collect the balances of all control volumes in one system of first-order
+ordinary differential equations,
+\[
+ \boxed{\mathbf M\,\dot{\mathbf T}+\mathbf K\,\mathbf T=\mathbf f(t)},\qquad
+ M_{PP}=C_P,\quad K_{PP}=D_P,\quad K_{PN}=-G_{PN},\quad f_P=S_P .
+\]
+$\mathbf M$ is diagonal. $\mathbf K$ is sparse and symmetric. Everything below
+holds for any mesh and any dimension. Superscripts are time levels and $\dt$ is
+the step.
+
+\subsection*{The implemented update}
+For constant loads, set $\mathbf x=\mathbf T^{n+1}-\mathbf T^n$. The Rust
+engine in \texttt{core/src/engine.rs} advances the free cells using
+\[
+ \boxed{(\mathbf M+\theta\dt\mathbf K)\mathbf x
+ =\dt(\mathbf f-\mathbf K\mathbf T^n)},\qquad
+ \mathbf T^{n+1}=\mathbf T^n+\mathbf x.
+\]
+The desktop default is forward Euler ($\theta=0$). Backward Euler
+($\theta=1$) and Crank--Nicolson ($\theta=1/2$) use the linear solvers
+in Section~7. The console always uses backward Euler.
+
+\subsection*{Forward (explicit) Euler: no system to solve}
+Evaluate the heat rates at the known time $t_n$:
+\[
+ \boxed{T_P^{n+1}=T_P^n+\frac{\dt}{C_P}\Big[\sum_N G_{PN}(T_N^n-T_P^n)
+ +\sum_b(B_b-H_bT_P^n)+\src V_P\Big]}.
+\]
+Everything on the right is known. On a uniform square grid with constant
+properties, an interior cell gives
+\[
+ T_{i,j}^{n+1}=T_{i,j}^n+F\left(T_{i+1,j}^n+T_{i-1,j}^n+T_{i,j+1}^n+T_{i,j-1}^n
+ -4T_{i,j}^n\right)+\dt\,s_{i,j},\qquad F=\frac{\alpha\dt}{\Delta x^2}.
+\]
+The price is stability. The step is safe if
+\[
+ \dt\le\min_P\frac{C_P}{D_P},
+\]
+that is $F\le\frac12,\frac14,\frac16$ for interior cells in 1D, 2D and 3D. The
+smallest cell sets the step of the whole part: triangles five times smaller
+beside a hole need about 25 times more steps everywhere.
+
+With \texttt{dt} set to zero, HeatSim chooses $0.9\min_{D_P>0} C_P/D_P$
+over free cells, or $0.01\,\mathrm s$ if there is no such cell.
+A positive forward Euler step is capped at this safety limit when finite.
+Implicit methods accept the requested positive step. The final step is
+shortened to reach the specified end time.
+
+\subsection*{Backward Euler and planned multistep methods}
+Evaluate the heat rates at the unknown time $t_{n+1}$ and approximate the time
+derivative with $q$ previous levels. These are the backward differentiation
+formulas, BDF$q$. \textbf{BDF1 is backward Euler}, so it is listed once.
+\begin{align*}
+\text{Backward Euler (BDF1)}\quad &
+ (\mathbf M+\dt\,\mathbf K)\,\mathbf T^{n+1}
+ =\mathbf M\,\mathbf T^n+\dt\,\mathbf f^{n+1}\\[2pt]
+\text{BDF2}\quad &
+ (\tfrac32\mathbf M+\dt\,\mathbf K)\,\mathbf T^{n+1}
+ =\mathbf M\left(2\mathbf T^n-\tfrac12\mathbf T^{n-1}\right)+\dt\,\mathbf f^{n+1}\\[2pt]
+\text{BDF3}\quad &
+ (\tfrac{11}6\mathbf M+\dt\,\mathbf K)\,\mathbf T^{n+1}
+ =\mathbf M\left(3\mathbf T^n-\tfrac32\mathbf T^{n-1}
+ +\tfrac13\mathbf T^{n-2}\right)+\dt\,\mathbf f^{n+1}
+\end{align*}
+Written for one cell, all three have the same row. Only $\gamma$ and the
+history $T_P^*$ change:
+\[
+ \boxed{\Big(\gamma\frac{C_P}{\dt}+D_P\Big)T_P^{n+1}-\sum_N G_{PN}T_N^{n+1}
+ =\frac{C_P}{\dt}T_P^*+S_P^{n+1}}
+\]
+\begin{center}
+\begin{tabular}{lcll}
+\toprule
+Method & $\gamma$ & $T^*$ & Order\\\midrule
+Backward Euler & $1$ & $T^n$ & 1\\
+BDF2 & $3/2$ & $2T^n-\frac12T^{n-1}$ & 2\\
+BDF3 & $11/6$ & $3T^n-\frac32T^{n-1}+\frac13T^{n-2}$ & 3\\
+\bottomrule
+\end{tabular}
+\end{center}
+For constant steps these formulas are stable on the negative real axis
+of linear diffusion. Backward Euler preserves bounds for nonnegative
+conductances and source-free problems. BDF2 and BDF3 can overshoot after
+a sudden change.
+
+\textbf{Starting.} BDF2 needs one previous level and BDF3 two. For BDF2, one
+backward Euler step $\mathrm{BE}(\cdot,\dt)$ is enough. That start would reduce
+BDF3 to second order, so its first two steps use the extrapolation
+$2\,\mathrm{BE}(\mathrm{BE}(T,\dt/2),\dt/2)-\mathrm{BE}(T,\dt)$. Restart in the
+same way after a jump in a boundary value or source.
+
+\textbf{Variable step (BDF2).} With $\omega=\dt_n/\dt_{n-1}$, where $\dt_n$ is
+the new step, use
+\[
+ \gamma=\frac{1+2\omega}{1+\omega},\qquad
+ T^*=(1+\omega)T^n-\frac{\omega^2}{1+\omega}T^{n-1},\qquad \omega\le2 .
+\]
+For $\omega=1$ this is the formula above. Estimate the local error from the
+divided difference of the last four levels,
+\[
+ \mathcal E=\frac{\dt_n^2\,(\dt_n+\dt_{n-1})}{\gamma}\,
+ \big|T[t_{n+1},t_n,t_{n-1},t_{n-2}]\big|,\qquad
+ \dt_{\rm new}=\dt_n\,\operatorname{clamp}\!\left(0.9\,(\mathrm{tol}/\mathcal E)^{1/3},\,0.2,\,2\right).
+\]
+Repeat the step if $\mathcal E>\mathrm{tol}$. Grow only when the step can
+double, because every change of $\dt$ requires a new factorisation.
+
+\subsection*{Comparison}
+A $10\,\mathrm{mm}$ steel wall ($k=45$, $\rho c_p=3.75\times10^6$, SI units)
+starts at $20\,^\circ\mathrm C$ with its faces at $100$ and $20\,^\circ\mathrm C$.
+It has 40 cells. The error is the largest difference at $t=2\,\mathrm s$ from the
+exact solution in time of the same 40 equations.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+% Coordinates use log10(steps/10) and log10(error in millikelvin).
+\begin{scope}[x=4.5cm,y=0.93cm,font=\small]
+\foreach \n in {10,20,40,80,160,1000}{
+  \draw[black!14] ({log10(\n/10)},-2) -- ({log10(\n/10)},3.5);
+  \node[below] at ({log10(\n/10)},-2) {\n};
+}
+\foreach \j in {-5,-4,...,0}{
+  \draw[black!14] (0,\j+3) -- (2.2,\j+3);
+  \node[left] at (0,\j+3) {$10^{\j}$};
+}
+\draw (0,3.5) -- (0,-2) -- (2.2,-2);
+\node[below] at (1.1,-2.5) {Number of steps};
+\node[rotate=90] at (-0.31,0.75) {Largest error ($^\circ$C)};
+\foreach \style/\series in {
+  black!65/{10/1312.17,20/662.78,40/332.94,80/166.84,160/83.51},
+  blueink/{10/15.12,20/3.8,40/0.9,80/0.21,160/0.05},
+  hot/{10/56.69,20/7.68,40/0.98,80/0.12,160/0.02},
+  black/{1250/10.7}}{
+  \foreach \n/\err [count=\idx] in \series {
+    \coordinate (currentpoint) at ({log10(\n/10)},{log10(\err)});
+    \ifnum\idx>1 \draw[\style,thick] (previouspoint) -- (currentpoint); \fi
+    \fill[\style] (currentpoint) circle (1.8pt);
+    \coordinate (previouspoint) at (currentpoint);
+  }
+}
+\foreach \style/\y/\method in {black!65/3/Backward Euler,blueink/2.5/BDF2,hot/2/BDF3,black/1.5/Forward Euler}{
+  \fill[\style] (2.28,\y) circle (1.8pt) node[right=3pt] {\method};
+}
+\end{scope}
+\end{tikzpicture}
+\caption{Error against number of steps. Forward Euler needs at least 768 steps
+to be stable here, whatever accuracy is wanted. BDF3 beats BDF2 only when very
+small errors are required.}
+\end{figure}
+
+\subsection*{Semi-implicit and symplectic Euler}
+\textbf{Symplectic Euler} belongs to mechanics. It applies to pairs of position
+and velocity and updates one with the new value of the other,
+\[
+ v^{n+1}=v^n+\dt\,a(x^n),\qquad x^{n+1}=x^n+\dt\,v^{n+1},
+\]
+so that the energy of an oscillator does not drift. Conduction has a single
+first-order unknown and no oscillating energy to preserve: temperature
+differences decay. There is nothing for the method to conserve.
+
+The scheme can still be copied literally. Colour the cells of a square grid like
+a chessboard, update the white ones, then the black ones with the new white
+values:
+\begin{align*}
+ T_P^{n+1}&=T_P^n+\frac{\dt}{C_P}\Big[\sum_N G_{PN}(T_N^n-T_P^n)+S'_P\Big]
+ &&\text{($P$ white, $N$ black)},\\
+ T_P^{n+1}&=T_P^n+\frac{\dt}{C_P}\Big[\sum_N G_{PN}(T_N^{n+1}-T_P^n)+S'_P\Big]
+ &&\text{($P$ black, $N$ white)},
+\end{align*}
+with $S'_P=\src V_P+\sum_b(B_b-H_bT_P^n)$. No system is solved, but slow
+temperature waves in 1D then spread with the wrong diffusivity,
+\[
+ \alpha_{\rm eff}=\frac{\alpha}{1-F}.
+\]
+Measured ratios are $1.05$, $1.33$ and $1.66$ for $F=0.05$, $0.25$ and $0.40$.
+In the wall above, with a stable step, the error is $4.1\,^\circ\mathrm C$
+against $0.02\,^\circ\mathrm C$ for forward Euler with the same step.
+\textbf{It is not offered.}
+
+\textbf{Semi-implicit Euler} is the useful relative. Conduction is implicit;
+coefficients that depend on temperature are taken from the known level:
+\[
+ \boxed{\left(\frac{\mathbf M(\mathbf T^n)}{\dt}+\mathbf K(\mathbf T^n)\right)\mathbf T^{n+1}
+ =\frac{\mathbf M(\mathbf T^n)}{\dt}\mathbf T^n+\mathbf f(\mathbf T^n)}.
+\]
+For radiation, add $A\,h_r$ to $K$ and $A\,h_rT_{\rm env}$ to $f$ with
+$h_r=\varepsilon\sigma(T_s^2+T_{\rm env}^2)(T_s+T_{\rm env})$ at $T_s^n$ in
+kelvin. Each step solves one linear system and needs no iteration. In a linear
+problem it is identical to backward Euler, so it becomes a separate option only
+with radiation or variable properties.
+
+\subsection*{Crank--Nicolson (trapezoidal rule)}
+It averages the heat rates at both ends of the step,
+\[
+ \left(\mathbf M+\tfrac{\dt}2\mathbf K\right)\mathbf T^{n+1}
+ =\left(\mathbf M-\tfrac{\dt}2\mathbf K\right)\mathbf T^n
+ +\tfrac{\dt}2\left(\mathbf f^n+\mathbf f^{n+1}\right).
+\]
+It is second order and stable, but it hardly damps fast modes. In the wall
+example with 20 steps it reaches $154.5\,^\circ\mathrm C$ between faces at
+$100$ and $20\,^\circ\mathrm C$. With the current program,
+use smaller steps near abrupt changes or choose backward Euler. BDF2 has the same
+order, the same cost per step and no such oscillation, so
+\textbf{it will replace Crank--Nicolson}.
+
+\subsection*{Summary}
+\begin{center}
+\small
+\begin{tabular}{L{31mm}cL{38mm}L{58mm}}
+\toprule
+Integrator & Order & Work per step & When\\\midrule
+Forward Euler & 1 & None: direct update & Learning, coarse meshes, very short times\\
+Backward Euler & 1 & One linear system & Robust; never overshoots\\
+\textbf{BDF2} (planned default) & 2 & One linear system & Almost always\\
+BDF3 (planned) & 3 & One linear system & High accuracy, smooth changes, fixed step\\
+Semi-implicit Euler (planned) & 1 & One linear system & Radiation or variable
+properties, without iterating\\
+Crank--Nicolson (to be removed) & 2 & One linear system & Smooth transients with resolved time scales\\
+\bottomrule
+\end{tabular}
+\end{center}
+\topic{Solving the linear system}
+Each implicit BDF step solves $\mathbf A\mathbf x=\mathbf b$ with
+$\mathbf A=\gamma\mathbf M+\dt\,\mathbf K$. Remove cells and nodes of fixed
+temperature first: move their known contributions to $\mathbf b$. The matrix is
+then sparse, \textbf{symmetric and positive definite}. All methods give the same
+temperatures up to rounding or tolerance; only time and memory differ.
+\begin{center}
+\small
+\begin{tabular}{L{26mm}L{42mm}L{76mm}}
+\toprule
+Method & Idea & Comment\\\midrule
+Cholesky (planned) & $\mathbf A=\mathbf L\mathbf L^{\mathsf T}$, then
+$\mathbf L\mathbf y=\mathbf b$, $\mathbf L^{\mathsf T}\mathbf x=\mathbf y$ &
+Exploits symmetry and positive definiteness. Best for 1D and 2D\\
+Conjugate gradient & Iterate until
+$\|\mathbf b-\mathbf A\mathbf x\|$ is small & Stores only $\mathbf A$. Best for
+large 3D meshes\\
+LU & $\mathbf A=\mathbf L\mathbf U$ & Banded storage today; sparse version planned. Also valid if
+$\mathbf A$ is not symmetric (full Newton with $k(T)$)\\
+QR & $\mathbf A=\mathbf Q\mathbf R$ & Dense today, for small grids; sparse version planned. The most
+costly: an independent check of the others\\
+Gauss--Seidel (to be removed) & Sweep rows in place & Console default and desktop option\\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Current limits.} HeatSim keeps the grid ordering. For $N$ cells and half-bandwidth $b$,
+LU requires $N(2b+1)\le6\times10^6$ and $Nb^2\le2\times10^8$.
+QR accepts at most 400 cells. Direct solvers reuse factors until the
+step changes. For an iterative solve, let $\mathbf r$ be the residual
+of the increment equation in Section~6. Stop when
+$\max_P |r_P|/C_P\le\varepsilon$ over free cells. The desktop starts
+with conjugate gradient, $10^{-9}\,\mathrm K$ and 1,000 iterations.
+The console uses Gauss--Seidel with the same tolerance and 10,000 sweeps.
+
+\subsection*{Benchmark for the planned sparse solvers}
+
+Times below were measured on one core with the Rust library \texttt{faer}
+0.24.4 (MIT) and a simple diagonally preconditioned conjugate gradient, on
+square and cubic grids with $\dt\,G/C=10$ and a relative residual of $10^{-10}$.
+They indicate proportions, not the speed of the program.
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+ & Cholesky & LU & QR & Conj. gradient\\\midrule
+\multicolumn{5}{l}{\emph{2D, 90\,000 unknowns}}\\
+Factorise once [s] & 0.14 & 0.32 & 0.69 & --\\
+Each step [s] & 0.013 & 0.018 & 0.038 & 0.066\\
+Peak memory [MB] & 86 & 246 & 409 & 33\\[3pt]
+\multicolumn{5}{l}{\emph{3D, $46^3=97\,336$ unknowns}}\\
+Factorise once [s] & 2.7 & 20 & 37 & --\\
+Each step [s] & 0.074 & 0.19 & 0.31 & 0.089\\
+Peak memory [MB] & 523 & 3\,650 & 8\,360 & 46\\
+\bottomrule
+\end{tabular}
+\end{center}
+These sparse benchmarks use a separate implementation. HeatSim currently
+selects the method specified in Settings and does not link to \texttt{faer}.
+
+\textbf{Planned choice.} The program will choose by default: Cholesky in 1D and
+2D, conjugate gradient in large 3D meshes. The four methods will remain
+selectable. LU and QR will estimate their memory before starting. Reorder the
+unknowns before factorising to limit fill-in. While $\dt$, $\gamma$ and the
+properties do not change, factorise once and repeat only the triangular solves.
+
+\subsection*{Current desktop algorithm}
 \begin{verbatim}
-Build cells and shared internal faces
-while time < end_time:
-    dt = min(requested_step, end_time - time)
-    assemble a, b and neighbour lists at time + dt
-    U = copy(T)
-    for sweep = 1 to max_sweeps:
-        for each cell P:
-            U[P] = (b[P] + sum(G[P,N]*U[N] for N adjacent)) / a[P]
-        R = max over P of abs(b[P] - a[P]*U[P] + sum(G[P,N]*U[N]))
-        if R <= abs_tol + rel_tol * max(abs(b)): break
-    if tolerance was not met: report failure and stop
-    T = U
-    time = time + dt
-    save(time, T)
+assemble conductances, capacities and known loads
+choose dt and initialise temperatures, including fixed cells
+repeat:
+    shorten dt if necessary to reach the enabled final time
+    compute the increment from the old temperatures
+    stop with an error if the linear solver fails
+    update temperatures and time
+    rate = max(abs(increment)) / dt
+    stop if the final time is reached or rate is below its threshold
 \end{verbatim}
-Evaluate the residual after a complete sweep. The absolute tolerance is
-in watts and the relative tolerance is dimensionless. Positive heat
-capacities make the transient matrix strictly diagonally dominant.
-Backward Euler is stable for linear diffusion, but large steps can obscure
-rapid changes. Halve $\dt$ to check temporal accuracy.
+A zero time limit or rate threshold disables that criterion. At least
+one must be active. The default steady threshold is $0.002\,\mathrm{K/s}$.
+This check concerns the physical transient, independently of the residual
+used to solve each step.
 
-\subsection*{Direct steady-state calculation}
-Remove both $C_P/\dt$ terms and solve the resulting system once.
+\subsection*{Planned algorithm with BDF}
+\begin{verbatim}
+choose integrator, dt and linear method
+start: one backward Euler step (BDF2) or two extrapolated steps (BDF3)
+while time < end_time:
+    choose dt and hit end_time and boundary jumps exactly
+    gamma, T_star = formula(integrator, dt, previous levels)
+    if gamma/dt or the properties changed: assemble and factorise A
+    b = M*T_star + dt*f(time + dt)
+    solve A*T_new = b
+    if automatic step and error > tol: reduce dt and repeat
+    shift the levels, time = time + dt
+\end{verbatim}
+In automatic mode, start BDF2 with two small backward Euler steps. Forward Euler
+replaces the body of the loop by its direct update.
+
+\subsection*{Planned nonlinear extensions}
+With radiation or properties that depend on $T$, a fully implicit step must make
+the residual vanish,
+\[
+ \mathbf R(\mathbf T)=\mathbf M\left(\gamma\mathbf T-\mathbf T^*\right)
+ +\dt\left[\mathbf K(\mathbf T)\,\mathbf T-\mathbf f(\mathbf T)\right]=\mathbf 0 .
+\]
+Newton's method repeats
+$\mathbf J\,\delta\mathbf T=-\mathbf R$,
+$\mathbf T\leftarrow\mathbf T+\delta\mathbf T$, with
+$\mathbf J=\partial\mathbf R/\partial\mathbf T$, until $\delta\mathbf T$ is small.
+Radiation keeps $\mathbf J$ symmetric. The derivative of $k(T)$ does not: use LU,
+or freeze $\mathbf K$ in each iteration (Picard) and keep Cholesky. If $c_p$
+depends on $T$, replace $\mathbf M\mathbf T$ by the stored enthalpy so that energy
+is conserved.
+
+A body with $20\,\mathrm{kJ/(m^2K)}$ of heat capacity per surface area and
+$\varepsilon=0.9$ cools by radiation from $1000\,\mathrm K$ to surroundings at
+$300\,\mathrm K$. After $600\,\mathrm s$ in 20 steps, the errors are
+$-9.0\,\mathrm K$ (forward Euler), $-1.6\,\mathrm K$ (semi-implicit) and
+$+8.3\,\mathrm K$ (backward Euler with Newton).
+
+\subsection*{Alternative direct steady-state calculation}
+Remove the $C_P/\dt$ terms and solve $\mathbf K\mathbf T=\mathbf f$ once.
 Each connected region needs a temperature reference, such as a fixed
 temperature or convection with $h>0$. With only prescribed fluxes, steady
 state requires $\sum_P S_P=0$ in each region. In that case fix a reference
@@ -276,37 +1149,109 @@ and $\dt=1\,\mathrm s$.
 
 \subsection*{1. Assemble the coefficients}
 Three equal cells give $\Delta x=0.01\,\mathrm m$ and $V=10^{-6}\,\mathrm{m^3}$.
-For each cell $C/\dt=1\,\mathrm{W/K}$. Internal faces have
+For each cell $C=1\,\mathrm{J/K}$ and $C/\dt=1\,\mathrm{W/K}$. Internal faces have
 $G=kA/\Delta x=1\,\mathrm{W/K}$ and each end has
 $H=kA/(\Delta x/2)=2\,\mathrm{W/K}$. The left boundary contributes
-$2\times100=200\,\mathrm W$ to the first row.
+$2\times100=200\,\mathrm W$ to the first row. Backward Euler gives
 \[
  \begin{bmatrix}4&-1&0\\-1&3&-1\\0&-1&4\end{bmatrix}
  \begin{bmatrix}T_1^1\\T_2^1\\T_3^1\end{bmatrix}
  =\begin{bmatrix}200\\0\\0\end{bmatrix}.
 \]
-\subsection*{2. Iterate and advance}
-Starting from zero, the first sweep gives $U_1=200/4=50$,
-$U_2=(50+0)/3$ and $U_3=U_2/4$. Repeat until the residual is small.
+\subsection*{2. Solve and advance}
+\textbf{Cholesky (reference calculation).} The factor of this matrix is
+\[
+ \mathbf L=\begin{bmatrix}2&0&0\\-0.5&1.6583&0\\0&-0.6030&1.9069\end{bmatrix}.
+\]
+Solving $\mathbf L\mathbf y=\mathbf b$ and
+$\mathbf L^{\mathsf T}\mathbf T^1=\mathbf y$ gives
+$\mathbf T^1=(55,20,5)^{\mathsf T}\,^\circ\mathrm C$.
+
+\textbf{Conjugate gradient.} With the diagonal as preconditioner and starting
+from zero, three unknowns need at most three iterations.
 \begin{center}
 \begin{tabular}{lrrr}
 \toprule
-Sweep at $t=1\,\mathrm s$ & $U_1$ & $U_2$ & $U_3$\\\midrule
-1 & 50.000 & 16.667 & 4.167\\
-2 & 54.167 & 19.444 & 4.861\\
-Converged ($^\circ\mathrm C$) & 55.000 & 20.000 & 5.000\\
+Iteration at $t=1\,\mathrm s$ & $T_1$ & $T_2$ & $T_3$\\\midrule
+1 & 50.000 & 0.000 & 0.000\\
+2 & 54.545 & 18.182 & 0.000\\
+3 ($^\circ\mathrm C$) & 55.000 & 20.000 & 5.000\\
 \bottomrule
 \end{tabular}
 \end{center}
-At the next step the same matrix multiplies the new temperatures.
-The right-hand side becomes $(255,20,5)^\mathsf T$, giving
+At the next step the same matrix multiplies the new
+temperatures. The right-hand side becomes $(255,20,5)^\mathsf T$, giving
 $(72.25,34,9.75)^\mathsf T\,^\circ\mathrm C$ at $t=2\,\mathrm s$.
 
-\subsection*{3. Check conservation}
-During the first step, stored energy increases by
+\subsection*{3. The same bar with the other integrators}
+\textbf{Forward Euler.} The row sums $D_P=(3,2,3)\,\mathrm{W/K}$ and
+$C_P=1\,\mathrm{J/K}$ give the safe step $\dt\le1/3\,\mathrm s$. With
+$\dt=0.25\,\mathrm s$ the first two updates are
+\[
+ T_1=0+0.25\,[2(100-0)+1(0-0)]=50,\qquad\text{then}\qquad
+ (62.5,\ 12.5,\ 0).
+\]
+Without the stability cap, $\dt=1\,\mathrm s$ gives the values $200$, $-200$, $800$:
+the solution is unstable.
+
+\textbf{Crank--Nicolson.} With $\dt=1\,\mathrm s$, solve
+$(2\mathbf M+\dt\mathbf K)\mathbf T^1=2\dt\mathbf f$ for the zero
+initial field. This gives $(84.444,22.222,4.444)\,{}^\circ\mathrm C$.
+
+\textbf{BDF2 (planned).} The first step is backward Euler, $\mathbf T^1=(55,20,5)$. The
+second uses $\gamma=\frac32$ and $T^*=2T^1-\frac12T^0$:
+\[
+ \begin{bmatrix}4.5&-1&0\\-1&3.5&-1\\0&-1&4.5\end{bmatrix}\mathbf T^2
+ =\begin{bmatrix}110+200\\40\\10\end{bmatrix}
+ \quad\Rightarrow\quad \mathbf T^2=(76.970,\ 36.364,\ 10.303).
+\]
+\textbf{BDF3 (planned).} The extrapolated start gives the first two levels,
+\[
+ \mathbf T^1=(67.667,\ 24.444,\ 5.667),\qquad
+ \mathbf T^2=(78.121,\ 39.926,\ 11.781).
+\]
+The third step uses $\gamma=\frac{11}6$ and $T^*=3T^2-\frac32T^1+\frac13T^0$:
+\[
+ \begin{bmatrix}4.8333&-1&0\\-1&3.8333&-1\\0&-1&4.8333\end{bmatrix}\mathbf T^3
+ =\begin{bmatrix}332.862\\83.111\\26.842\end{bmatrix}
+ \quad\Rightarrow\quad \mathbf T^3=(78.399,\ 46.068,\ 15.085).
+\]
+\begin{center}
+\begin{tabular}{lrrr@{\hspace{8mm}}rrr}
+\toprule
+ & \multicolumn{3}{c}{$t=2\,\mathrm s$} & \multicolumn{3}{c}{$t=3\,\mathrm s$}\\
+ & $T_1$ & $T_2$ & $T_3$ & $T_1$ & $T_2$ & $T_3$\\\midrule
+Forward Euler, $\dt=0.25\,\mathrm s$ & 79.996 & 43.326 & 13.330 & 82.277 & 47.888 & 15.611\\
+Backward Euler, $\dt=1\,\mathrm s$ & 72.250 & 34.000 & 9.750 & 78.513 & 41.800 & 12.888\\
+BDF2, $\dt=1\,\mathrm s$ & 76.970 & 36.364 & 10.303 & 82.672 & 45.587 & 14.154\\
+BDF3, $\dt=1\,\mathrm s$ & 78.121 & 39.926 & 11.781 & 78.399 & 46.068 & 15.085\\
+Exact in time & 78.734 & 40.983 & 12.233 & 81.670 & 46.681 & 15.011\\
+\bottomrule
+\end{tabular}
+\end{center}
+These steps are deliberately large. The table checks an implementation; the
+earlier figure shows the accuracy.
+
+\subsection*{4. Check conservation}
+During the first backward Euler step, stored energy increases by
 $1(55+20+5)=80\,\mathrm J$. The implicit boundary rates give
 $[2(100-55)-2(5-0)]\times1=80\,\mathrm J$.
 Agreement checks the boundary signs and half-cell distances.
-For any mesh, compare $\sum_P C_P(T_P^{n+1}-T_P^n)$ with the step
-duration times net boundary input plus internal generation.
+
+For BDF$q$ the identity that closes exactly uses the same formula as the step,
+\[
+ \sum_P\frac{C_P}{\dt}\left(\gamma T_P^{n+1}-T_P^*\right)
+ =\text{net boundary input}+\text{internal generation at }t_{n+1}.
+\]
+In the second BDF2 step both sides equal $25.455\,\mathrm W$. Comparing
+$\sum_P C_P(T_P^{n+1}-T_P^n)$ with $\dt$ times that rate leaves a difference of
+the order of the time error; it is not a bug.
+\subsection*{5. Reproduce the backward Euler result}
+From the repository root run the following command.
+\begin{verbatim}
+cargo test --release --manifest-path core/Cargo.toml three_cell_example
+\end{verbatim}
+The regression test assembles the three rows and checks both time
+levels. To obtain the CSV and a ScottPlot graph, follow the console
+instructions in \texttt{README.md} with \texttt{examples/three-cell.json}.
 \end{document}
