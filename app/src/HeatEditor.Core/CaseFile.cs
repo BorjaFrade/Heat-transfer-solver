@@ -30,14 +30,14 @@ public static class CaseFile
     public static Plate Read(string json, out bool replacedIntegrator)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
-        var version = Num(Get(root, "version"), "version", 1, 3);
+        var version = Num(Get(root, "version"), "version", 1, 4);
         if (version != Math.Truncate(version)) throw new InvalidDataException("version");
         var d = Get(root, "domain");
         var (w, h, _) = Pair(Get(d, "size_mm", "domain."), "domain.size_mm", 1, 10000, 10000);
         replacedIntegrator = false;
         Settings options;
         double cell;
-        if (version == 3) (options, cell) = CaseSettings.Read(Get(root, "settings"));
+        if (version >= 3) (options, cell) = CaseSettings.Read(Get(root, "settings"));
         else
         {
             options = version == 1 ? new Settings() : CaseSettings.Migrate(Get(root, "settings"), out replacedIntegrator);
@@ -50,11 +50,16 @@ public static class CaseFile
             string p = $"shapes[{i}].";
             if (s == null) throw new InvalidDataException(p);
             var m = ReadMaterial(s, p, true);
+            if (version == 4 && s["contour"] != null)
+            {
+                var shape = DecodeContour(s["contour"]!, p);
+                return shape with { Material = m };
+            }
             switch (Word(Get(s, "type", p), p + "type"))
             {
                 case "circle":
                     var c = Pair(Get(s, "center", p), p + "center", 0, 10000, 10000);
-                    var circle = new Shape(true, c.X, c.Y, Num(Get(s, "radius", p), p + "radius", 1, 10000), 0, m);
+                    var circle = new Shape(true, c.X, c.Y, Num(Get(s, "radius", p), p + "radius", version == 4 ? .0001 : 1, 10000), 0, m);
                     if (!Mesh.Intersects(circle, w, h)) throw new InvalidDataException(p + "center");
                     return circle;
                 case "rect":
@@ -72,13 +77,14 @@ public static class CaseFile
             var n = Get(bc, name, "boundaries.");
             string p = "boundaries." + name + ".";
             double T(string key) => Num(Get(n, key, p), p + key, -200, 2000);
-            return Word(Get(n, "type", p), p + "type") switch
+            var edge = Word(Get(n, "type", p), p + "type") switch
             {
                 "temperature" => new Edge(Kind.Temperature, T("value")),
                 "convection" => new Edge(Kind.Convection, T("ambient"), Num(Get(n, "h", p), p + "h", 1, 100000)),
                 "insulated" => new Edge(),
                 _ => throw new InvalidDataException(p + "type")
             };
+            return version == 4 && n["heat"] != null ? edge with { Heat = Num(n["heat"], p + "heat", -1e12, 1e12), Total = n["total"]?.GetValue<bool>() ?? false } : edge;
         }).ToArray();
         Position Location(JsonNode node, string path)
         {
@@ -126,6 +132,28 @@ public static class CaseFile
             ProbeNames = labels,
             ProbeColors = colors
         };
+        if (version == 4)
+        {
+            var drawing = Get(root, "drawing").Deserialize<Drawing>(Settings.Json) ?? throw new InvalidDataException("drawing");
+            if (drawing.Outline != null) ValidateContour(drawing.Outline, "outline");
+            if (drawing.Sources == null || drawing.Sources.Length > 4096 || drawing.ThicknessMm is < .001 or > 10000 || drawing.SnapMm is < 0 or > 10000 ||
+                drawing.Refinement is not { Growth: > 0 and <= 2, Segments: >= 8 and <= 4096, Across: >= 1 and <= 100 }) throw new InvalidDataException("drawing");
+            foreach (var l in drawing.Sources)
+            {
+                if (l == null || Math.Abs(l.Power) > 1e12 || l.Region is int r && (r < -1 || r >= shapes.Length || l.A != null || l.B != null) ||
+                    l.Region == null && (l.A == null || l.A == l.B || l.B == null && !l.Total) || l.From < 0 || l.To <= l.From)
+                    throw new InvalidDataException("sources");
+            }
+            plate = plate with
+            {
+                Outline = drawing.Outline,
+                Thickness = drawing.ThicknessMm,
+                Refinement = drawing.Refinement,
+                Snap = drawing.SnapMm,
+                PerMetre = drawing.PerMetre,
+                Sources = drawing.Sources
+            };
+        }
         options.Validate(plate);
         if (!root.AsObject().ContainsKey("fixed_points")) return plate;
         if (root["fixed_points"] is not JsonArray points || points.Count > plate.Count)
@@ -139,24 +167,53 @@ public static class CaseFile
             if (point == null) throw new InvalidDataException(path);
             var pos = Location(Get(point, "position", path), path + "position");
             if (!occupied.Add(plate.Index(pos))) throw new InvalidDataException(path + "position");
-            return new FixedPoint(plate.Center(plate.Index(pos)),
+            return new FixedPoint(version == 4 && !plate.OneDimensional ? pos : plate.Center(plate.Index(pos)),
                 Num(Get(point, "temperature", path), path + "temperature", -200, 2000));
         }).ToArray()
         };
     }
 
-    static object Encode(Shape s) => s.Circle
+    record Drawing(Shape? Outline, double ThicknessMm, Refinement Refinement, double SnapMm, bool PerMetre, Source[] Sources);
+    static void ValidateContour(Shape shape, string name)
+    {
+        if (shape.W <= 0 || shape.W > 10000 || !shape.Circle && shape.H <= 0 || shape.Spacing <= 0 ||
+            shape.Path is { Length: 0 or > 10000 }) throw new InvalidDataException(name);
+        if (shape.Path is not { } path) return;
+        if (shape.Circle && path.Length != 1 || !shape.Circle && path.Length < 2 || path.Any(s => s == null) ||
+            path.Select(s => s.Id).Distinct().Count() != path.Length) throw new InvalidDataException(name + ".sides");
+        foreach (var side in path)
+        {
+            if (side.Parts is not { Length: > 0 and <= 4096 } || side.Parts.Any(part => part?.Condition == null) ||
+                side.Parts[0].Start != 0 || side.Spacing <= 0 || Math.Abs(side.Sweep) > 360)
+                throw new InvalidDataException(name + ".parts");
+            double previous = -1;
+            foreach (var part in side.Parts)
+            {
+                if (part.Start <= previous || part.Start >= 1 || part.Condition.H < 0) throw new InvalidDataException(name + ".portion");
+                previous = part.Start;
+            }
+        }
+    }
+    static Shape DecodeContour(JsonNode node, string name)
+    {
+        var s = node.Deserialize<Shape>(Settings.Json) ?? throw new InvalidDataException(name);
+        ValidateContour(s, name); return s;
+    }
+    static object Encode(Shape s) => s.Path != null || s.Spacing != null || s.FixedTemperature != null
+        ? new { type = s.Circle ? "circle" : "contour", material = Key(s.Material), contour = JsonSerializer.SerializeToNode(s, Settings.Json) }
+        : s.Circle
         ? new { type = "circle", center = new[] { s.X, s.Y }, radius = s.W, material = Key(s.Material) }
         : new { type = "rect", origin = new[] { s.X, s.Y }, size = new[] { s.W, s.H }, material = Key(s.Material) };
     static object Encode(Edge e) => e.Type switch
     {
         Kind.Temperature => new { type = "temperature", value = e.Value },
-        Kind.Convection => new { type = "convection", h = e.H, ambient = e.Value },
-        _ => new { type = "insulated" }
+        Kind.Convection => new { type = "convection", h = e.H, ambient = e.Value, heat = e.Heat, total = e.Total },
+        _ => new { type = "insulated", heat = e.Heat, total = e.Total }
     };
     public static string Write(Plate p) => JsonSerializer.Serialize(new
     {
-        version = 3,
+        version = 4,
+        drawing = JsonSerializer.SerializeToNode(new Drawing(p.Outline, p.Thickness, p.Refinement, p.Snap, p.PerMetre, p.Sources), Settings.Json),
         settings = CaseSettings.Write(p),
         custom_material = p.Custom,
         fixed_points = p.Points.Length == 0 ? null : p.Points.Select(point => new

@@ -1,0 +1,291 @@
+{
+  "version": 4,
+  "drawing": {
+    "outline": {
+      "fixed_temperature": null,
+      "path": [
+        {
+          "id": 0,
+          "start": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 20,
+                "h": 60,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 1,
+          "start": {
+            "x": 30,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 20,
+                "h": 60,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 2,
+          "start": {
+            "x": 30,
+            "y": 30,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 20,
+                "h": 60,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 3,
+          "start": {
+            "x": 100,
+            "y": 30,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 20,
+                "h": 60,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 4,
+          "start": {
+            "x": 100,
+            "y": 50,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 20,
+                "h": 60,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 5,
+          "start": {
+            "x": 0,
+            "y": 50,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Temperature",
+                "value": 20,
+                "h": 50,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        }
+      ],
+      "spacing": null,
+      "circle": false,
+      "x": 0,
+      "y": 0,
+      "w": 100,
+      "h": 50,
+      "material": "Steel"
+    },
+    "thickness_mm": 4,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 3,
+      "edge": null,
+      "hole": null
+    },
+    "snap_mm": 1,
+    "per_metre": false,
+    "sources": []
+  },
+  "settings": {
+    "geometry": {
+      "type": "Plate",
+      "inner_radius": 0,
+      "depth_mm": 0,
+      "layers": 5
+    },
+    "mesh": {
+      "level": "Normal",
+      "spacing_mm": 4.166666666666667
+    },
+    "time": {
+      "mode": "Automatic",
+      "accuracy": "Normal",
+      "dt": 0,
+      "integrator": "BDF2",
+      "linear_solver": "Cholesky",
+      "end": 0,
+      "steady_rate": 0.002
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "domain": {
+    "size_mm": [
+      100,
+      50
+    ],
+    "material": "steel"
+  },
+  "initial_temperature": 20,
+  "shapes": [
+    {
+      "type": "circle",
+      "center": [
+        15,
+        12
+      ],
+      "radius": 5,
+      "material": "void"
+    },
+    {
+      "type": "circle",
+      "material": "void",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 5,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 360,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Insulated",
+                  "value": 20,
+                  "h": 50,
+                  "heat": 5,
+                  "total": true
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": true,
+        "x": 86,
+        "y": 40,
+        "w": 5,
+        "h": 0,
+        "material": "Void"
+      }
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "right": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "top": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "bottom": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "front": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "back": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    }
+  },
+  "probes": [
+    {
+      "name": "A",
+      "color": "#B02A5F",
+      "position": [
+        15,
+        25
+      ]
+    },
+    {
+      "name": "B",
+      "color": "#3986AB",
+      "position": [
+        65,
+        40
+      ]
+    }
+  ]
+}

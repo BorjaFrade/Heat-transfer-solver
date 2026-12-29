@@ -96,21 +96,24 @@ public partial class EditorWindow
             Console.WriteLine("Fixed points and insulated edges verified.");
             vm.Tool("circle"); vm.Tool("copy"); vm.Tool("delete"); vm.Undo(false); vm.Undo(true);
             Command("new");
-            MakeOutline(vm.Model,"L");
+            MakeOutline(vm.Model, "L");
             vm.Tool("circle");
-            vm.SetShape(vm.Model.Shapes[0] with { X=18,Y=20,W=4 });
-            vm.PickSide(new(-1,0,0));vm.PickSide(new(-1,1,0),true);
-            vm.ApplySides((_,_)=>new(Kind.Convection,20,100));
-            vm.PickSide(new(-1,5,0));vm.ApplySides((_,_)=>new(Kind.Temperature,100));
-            vm.PickSide(new(0,0,0));vm.ApplySides((_,_)=>new(Heat:2,Total:true));
-            vm.Edit(vm.Model with { Sources=[new(5,Region:-1)], Options=vm.Model.Options with { Grid=true,FinalTime=2,SteadyTolerance=0 } });
-            vm.Speed=Playback.Max;vm.Toggle();
-            var check=Stopwatch.StartNew();
-            while(vm.Running&&check.Elapsed.TotalSeconds<10)await Task.Delay(40);
-            if(vm.Frame?.AtEnd!=true||Math.Abs(vm.Frame.Balance["Region(0)"]-5)>1e-7)
-                throw new InvalidOperationException("L bracket: "+vm.Frame?.Error);
+            vm.SetShape(vm.Model.Shapes[0] with { X = 18, Y = 20, W = 4 });
+            vm.PickSide(new(-1, 0, 0)); vm.PickSide(new(-1, 1, 0), true);
+            vm.ApplySides((_, _) => new(Kind.Convection, 20, 100));
+            vm.PickSide(new(-1, 5, 0)); vm.ApplySides((_, _) => new(Kind.Temperature, 100));
+            vm.PickSide(new(0, 0, 0)); vm.ApplySides((_, _) => new(Heat: 2, Total: true));
+            vm.Edit(vm.Model with { Sources = [new(5, Region: -1)], Options = vm.Model.Options with { Grid = true, FinalTime = 2, SteadyTolerance = 0 } });
+            var savedBracket = CaseFile.Write(vm.Model);
+            vm.Load(CaseFile.Read(savedBracket));
+            if (CaseFile.Write(vm.Model) != savedBracket) throw new InvalidOperationException("Bracket round trip failed.");
+            vm.Speed = Playback.Max; vm.Toggle();
+            var check = Stopwatch.StartNew();
+            while (vm.Running && check.Elapsed.TotalSeconds < 10) await Task.Delay(40);
+            if (vm.Frame?.AtEnd != true || Math.Abs(vm.Frame.Balance["Region(0)"] - 5) > 1e-7)
+                throw new InvalidOperationException("L bracket: " + vm.Frame?.Error);
             Capture("bracket");
-            vm.Flux=true;surface?.Repaint();await Task.Delay(200);Capture("flux");vm.Flux=false;
+            vm.Flux = true; surface?.Repaint(); await Task.Delay(200); Capture("flux"); vm.Flux = false;
             Console.WriteLine("L bracket and applied heat verified.");
             vm.Speed = Playback.Fast;
             foreach (string id in new[] { "hole", "sink", "bridge" })

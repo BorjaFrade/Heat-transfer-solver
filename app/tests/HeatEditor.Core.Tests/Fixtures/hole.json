@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "domain": {
+    "size_mm": [
+      100,
+      50
+    ],
+    "cell_mm": 1,
+    "material": "steel"
+  },
+  "initial_temperature": 20,
+  "shapes": [
+    {
+      "type": "circle",
+      "center": [
+        33,
+        25
+      ],
+      "radius": 10,
+      "material": "void"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        58,
+        14
+      ],
+      "size": [
+        24,
+        22
+      ],
+      "material": "copper"
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "temperature",
+      "value": 100
+    },
+    "right": {
+      "type": "convection",
+      "h": 200,
+      "ambient": 20
+    },
+    "top": {
+      "type": "insulated"
+    },
+    "bottom": {
+      "type": "insulated"
+    }
+  },
+  "probes": {
+    "A": [
+      15,
+      25
+    ],
+    "B": [
+      90,
+      25
+    ]
+  }
+}

@@ -111,7 +111,7 @@ public class Physics(ITestOutputHelper log)
     [InlineData("sink", 0, 87.9, 70.7)]
     public void Regression(string id, int seconds, double a, double b)
     {
-        var p = Sample(id) with { Options = new() { Scheme = Integrator.Explicit } };
+        var p = (id == "sink" ? CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sink.json"))) : Sample(id)) with { Options = new() { Scheme = Integrator.Explicit } };
         var s = new Solver(p);
         var watch = Stopwatch.StartNew();
         if (seconds > 0) while (s.Time < seconds) s.Step();
@@ -139,7 +139,7 @@ public class Physics(ITestOutputHelper log)
     }
     [Theory]
     [InlineData("steel", "wood", "domain.material")]
-    [InlineData("version\": 3", "version\": 4", "version")]
+    [InlineData("version\": 4", "version\": 5", "version")]
     [InlineData("radius\": 10", "radius\": -1", "shapes[0].radius")]
     public void Invalid(string find, string replace, string field)
     {

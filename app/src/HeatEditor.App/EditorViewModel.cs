@@ -21,7 +21,7 @@ public partial class EditorViewModel : ObservableObject
     {
         if (!Model.Solid(pos)) return false;
         int cell = Model.Index(pos);
-        int existing = Array.FindIndex(Model.Points, pt => Model.OneDimensional ? Model.Index(pt.Position) == cell : pt.Position == pos);
+        int existing = Array.FindIndex(Model.Points, pt => Model.Index(pt.Position) == cell);
         if (existing >= 0) Select(-8 - existing);
         else
         {

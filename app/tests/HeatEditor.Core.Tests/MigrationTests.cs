@@ -23,7 +23,7 @@ public class MigrationTests
         s.Step(); Assert.True(s.Time > 0);
         Assert.All(s.Snapshot().Temperature, t => Assert.True(double.IsFinite(t)));
         var saved = CaseFile.Write(p);
-        Assert.Equal(3, JsonNode.Parse(saved)!["version"]!.GetValue<int>());
+        Assert.Equal(4, JsonNode.Parse(saved)!["version"]!.GetValue<int>());
         foreach (var key in new[] { "tolerance", "iterations", "cell_mm", "UnknownSolver", "UnknownScheme", "speed" }) Assert.DoesNotContain(key, saved);
         Assert.Equal(saved, CaseFile.Write(CaseFile.Read(saved, out bool again)));
         Assert.False(again);
