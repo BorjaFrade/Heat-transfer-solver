@@ -81,26 +81,51 @@ Undo restores the previous definition and assignment.
 
 ### Settings
 
-Open **Settings** or click the dimension above the canvas. Choose a bar,
-plate, block, cylinder or sphere. Enter cell size in mm or a cell count
-along X or Y. Square cells must fit the active dimensions exactly.
-Blocks extrude the drawing through the specified number of cubic layers.
-Choose a Z slice to inspect its field and place probes or fixed points.
-For radial models, X measures distance from the inner radius. Zero inner
-radius gives a solid with symmetry at the origin.
+Open **Settings** or click the size above the canvas. Use the three
+shortcuts in the title row to reach each section. Tab moves through
+controls, Space activates a focused button, Enter applies valid changes
+and Escape cancels. Each section has its own **Restore defaults** action.
 
-The default scheme is **Forward Euler**. Choose **Backward Euler** or
-**Crank–Nicolson** to enable the linear solver selector. Conjugate gradient
-and Gauss–Seidel use the tolerance and iteration limit. Banded LU and
-Householder QR have [size limits](docs/numerics.md). The preview reports
-the mesh dimensions and effective step in seconds.
+1. **Geometry** selects the part and its dimensions in millimetres. A block
+   extrudes the drawing through its depth. For a cylinder or sphere, X
+   measures distance from the inner radius. Use an inner radius of zero for
+   a solid. Enter the initial temperature in °C.
+2. **Mesh** controls the distance between nodes. Coarse, Normal and Fine
+   target 12, 25 and 50 intervals on the shortest active side. Choose
+   Custom for a specific spacing. The preview shows materials, holes,
+   grid counts and actual spacing. Each axis is fitted independently.
+   On a 100 × 50 mm plate a request of 0.3 mm yields 333 × 167 cells
+   with spacings of about 0.300300 and 0.299401 mm. Check warnings for
+   details thinner than three cells. This geometric check is an estimate.
+3. **Time** stops at the final time, at steady state or at the first of
+   those limits. Choose seconds, minutes or hours. Automatic accuracy
+   targets 0.5, 0.1 or 0.02 °C of local error per step for Low, Normal
+   or High. These values do not bound total error or mesh error.
+   Playback at 1× or 10× paces the simulation when computation permits.
+   Max runs without delays. Playback is a local preference.
 
-Set initial temperature, grid visibility and time integration. A zero
-time step selects the explicit stability step for all schemes. Forward Euler also caps larger manual steps. A positive final time stops the run
-at that time unless the steady threshold is reached first. Set either
-stop criterion to zero to disable it. Keep at least one active.
+For a first run, open the hole example, select **Time**, choose **Final
+time**, enter 40 seconds and choose High. Leave Advanced collapsed,
+apply the changes and select **Simulate**. Expect approximately 76.5 °C
+at A and 20.7 °C at B.
 
-[Settings](docs/settings.png) · [Implicit solver](docs/implicit.png) · [Block](docs/block.png) · [Bar](docs/bar.png) · [Cylinder](docs/cylinder.png) · [Sphere](docs/sphere.png)
+Changes stay in the preview until **Apply**. Reducing the part keeps
+intersecting shapes clipped at the boundary. If items fall outside,
+review the counts and confirm removal. One undo restores the entire case.
+Choose a Z slice above the canvas to inspect a block.
+
+[Geometry and mesh](docs/settings.png) · [Time](docs/time.png) · [Block](docs/block.png) · [Bar](docs/bar.png) · [Cylinder](docs/cylinder.png) · [Sphere](docs/sphere.png)
+
+#### Advanced
+
+Automatic stepping uses BDF2. With a fixed time step, choose Forward Euler,
+Backward Euler, BDF2 or BDF3. Forward Euler splits unsafe steps and
+disables the linear solver selector. Automatic linear solving chooses
+sparse Cholesky or conjugate gradient. LU and QR are available for
+comparison. See the [limits and measured errors](docs/numerics.md).
+Set the steady rate in °C/s or toggle the canvas grid in this section.
+
+[Advanced settings](docs/implicit.png)
 
 ### Simulation
 

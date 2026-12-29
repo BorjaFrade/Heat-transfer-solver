@@ -30,7 +30,7 @@ zero internal generation. The console uses a homogeneous Cartesian grid
 with prescribed temperatures or insulation.
 
 The derivations also cover proposed extensions. These include angular
-grids, unstructured meshes, BDF2, BDF3, Cholesky, nonzero prescribed
+grids, unstructured meshes, nonzero prescribed
 fluxes and nonlinear physics. Extensions marked as planned are design
 decisions: they will replace parts of the current program.
 
@@ -64,6 +64,8 @@ Robin & $q_n''=h(T-T_\infty)$ & Convection to a fluid\\
 \bottomrule
 \end{tabular}
 \end{center}
+HeatSim reports the opposite sign for heat crossing the surface. An inward
+rate is positive and equals $-A_f q_b''$ for the outward convention above.
 Here $h$ is in $\mathrm{W/(m^2\,K)}$. Boundary data and heat generation
 may depend on position and time. The linear formulation below assumes
 positive, time-independent material properties and prescribed sources.
@@ -777,7 +779,8 @@ $\eta_s\approx\pi d/n$; the proposed values are $n=32$ and $g=0.20$. Also keep a
 three elements across narrow walls.
 
 A $100\times50\,\mathrm{mm}$ plate with an insulated $4\,\mathrm{mm}$ hole shows
-the gain. The exact peak flux beside the hole is twice the distant flux.
+the gain. For an isolated circular hole in an infinite plate the peak flux is twice
+the distant flux. This is a reference for the finite plate.
 \begin{center}
 \begin{tabular}{lrr}
 \toprule
@@ -802,16 +805,17 @@ holds for any mesh and any dimension. Superscripts are time levels and $\dt$ is
 the step.
 
 \subsection*{The implemented update}
-For constant loads, set $\mathbf x=\mathbf T^{n+1}-\mathbf T^n$. The Rust
-engine in \texttt{core/src/engine.rs} advances the free cells using
+HeatSim defaults to adaptive BDF2. The console uses backward Euler.
+For an implicit step the Rust engine solves for
+$\mathbf x=\mathbf T^{n+1}-\mathbf T^n$. Given the history $\mathbf T^*$
+and coefficient $\gamma$ below, write $a=\dt/\gamma$. The system becomes
 \[
- \boxed{(\mathbf M+\theta\dt\mathbf K)\mathbf x
- =\dt(\mathbf f-\mathbf K\mathbf T^n)},\qquad
- \mathbf T^{n+1}=\mathbf T^n+\mathbf x.
+ (\mathbf M+a\mathbf K)\mathbf x =
+ a(\mathbf f^{n+1}-\mathbf K\mathbf T^n)
+ +\mathbf M(\mathbf T^*/\gamma-\mathbf T^n).
 \]
-The desktop default is forward Euler ($\theta=0$). Backward Euler
-($\theta=1$) and Crank--Nicolson ($\theta=1/2$) use the linear solvers
-in Section~7. The console always uses backward Euler.
+After acceptance, add $\mathbf x$ to the old temperatures. This form
+keeps rejected steps out of the stored solution history.
 
 \subsection*{Forward (explicit) Euler: no system to solve}
 Evaluate the heat rates at the known time $t_n$:
@@ -833,13 +837,14 @@ that is $F\le\frac12,\frac14,\frac16$ for interior cells in 1D, 2D and 3D. The
 smallest cell sets the step of the whole part: triangles five times smaller
 beside a hole need about 25 times more steps everywhere.
 
-With \texttt{dt} set to zero, HeatSim chooses $0.9\min_{D_P>0} C_P/D_P$
-over free cells, or $0.01\,\mathrm s$ if there is no such cell.
-A positive forward Euler step is capped at this safety limit when finite.
-Implicit methods accept the requested positive step. The final step is
-shortened to reach the specified end time.
+For forward Euler, divide each requested interval into substeps bounded
+by $0.9\min_{D_P>0} C_P/D_P$ over free cells. For the 40-cell wall below,
+the cap is $0.0015625\,\mathrm s$. The independent 1,250-step comparison
+uses $0.0016\,\mathrm s$, which satisfies the theoretical stability bound
+but exceeds the safety cap. HeatSim therefore takes an additional short
+substep in each requested interval.
 
-\subsection*{Backward Euler and planned multistep methods}
+\subsection*{Backward Euler and multistep methods}
 Evaluate the heat rates at the unknown time $t_{n+1}$ and approximate the time
 derivative with $q$ previous levels. These are the backward differentiation
 formulas, BDF$q$. \textbf{BDF1 is backward Euler}, so it is listed once.
@@ -876,11 +881,14 @@ of linear diffusion. Backward Euler preserves bounds for nonnegative
 conductances and source-free problems. BDF2 and BDF3 can overshoot after
 a sudden change.
 
-\textbf{Starting.} BDF2 needs one previous level and BDF3 two. For BDF2, one
+\textbf{Starting.} BDF2 needs one previous level and BDF3 two. For fixed-step BDF2, one
 backward Euler step $\mathrm{BE}(\cdot,\dt)$ is enough. That start would reduce
 BDF3 to second order, so its first two steps use the extrapolation
 $2\,\mathrm{BE}(\mathrm{BE}(T,\dt/2),\dt/2)-\mathrm{BE}(T,\dt)$. Restart in the
-same way after a jump in a boundary value or source.
+same way after a jump in a boundary value or source. HeatSim currently
+uses constant loads and starts a fresh session after a boundary edit.
+A shortened final step uses the variable BDF2 formula or backward Euler
+in a BDF3 run.
 
 \textbf{Variable step (BDF2).} With $\omega=\dt_n/\dt_{n-1}$, where $\dt_n$ is
 the new step, use
@@ -895,8 +903,13 @@ divided difference of the last four levels,
  \big|T[t_{n+1},t_n,t_{n-1},t_{n-2}]\big|,\qquad
  \dt_{\rm new}=\dt_n\,\operatorname{clamp}\!\left(0.9\,(\mathrm{tol}/\mathcal E)^{1/3},\,0.2,\,2\right).
 \]
-Repeat the step if $\mathcal E>\mathrm{tol}$. Grow only when the step can
-double, because every change of $\dt$ requires a new factorisation.
+Take the maximum over free cells. The automatic controller starts with
+two backward Euler steps of $0.5\min C_P/D_P$ (or $0.01\,\mathrm s$
+with no active conductance). It then uses error limits of 0.5, 0.1 and
+$0.02\,{}^\circ\mathrm C$ for Low, Normal and High. Reject a step above
+the limit and retry with a shorter interval. Only grow when the proposal
+allows a doubling. A ceiling of $2^{17}$ times the starting step limits
+ill-conditioning in nearly steady insulated solids.
 
 \subsection*{Comparison}
 A $10\,\mathrm{mm}$ steel wall ($k=45$, $\rho c_p=3.75\times10^6$, SI units)
@@ -983,20 +996,6 @@ kelvin. Each step solves one linear system and needs no iteration. In a linear
 problem it is identical to backward Euler, so it becomes a separate option only
 with radiation or variable properties.
 
-\subsection*{Crank--Nicolson (trapezoidal rule)}
-It averages the heat rates at both ends of the step,
-\[
- \left(\mathbf M+\tfrac{\dt}2\mathbf K\right)\mathbf T^{n+1}
- =\left(\mathbf M-\tfrac{\dt}2\mathbf K\right)\mathbf T^n
- +\tfrac{\dt}2\left(\mathbf f^n+\mathbf f^{n+1}\right).
-\]
-It is second order and stable, but it hardly damps fast modes. In the wall
-example with 20 steps it reaches $154.5\,^\circ\mathrm C$ between faces at
-$100$ and $20\,^\circ\mathrm C$. With the current program,
-use smaller steps near abrupt changes or choose backward Euler. BDF2 has the same
-order, the same cost per step and no such oscillation, so
-\textbf{it will replace Crank--Nicolson}.
-
 \subsection*{Summary}
 \begin{center}
 \small
@@ -1005,11 +1004,10 @@ order, the same cost per step and no such oscillation, so
 Integrator & Order & Work per step & When\\\midrule
 Forward Euler & 1 & None: direct update & Learning, coarse meshes, very short times\\
 Backward Euler & 1 & One linear system & Robust; never overshoots\\
-\textbf{BDF2} (planned default) & 2 & One linear system & Almost always\\
-BDF3 (planned) & 3 & One linear system & High accuracy, smooth changes, fixed step\\
+\textbf{BDF2} (default) & 2 & One linear system & Almost always\\
+BDF3 & 3 & One linear system & High accuracy, smooth changes, fixed step\\
 Semi-implicit Euler (planned) & 1 & One linear system & Radiation or variable
 properties, without iterating\\
-Crank--Nicolson (to be removed) & 2 & One linear system & Smooth transients with resolved time scales\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1024,30 +1022,26 @@ temperatures up to rounding or tolerance; only time and memory differ.
 \begin{tabular}{L{26mm}L{42mm}L{76mm}}
 \toprule
 Method & Idea & Comment\\\midrule
-Cholesky (planned) & $\mathbf A=\mathbf L\mathbf L^{\mathsf T}$, then
+Cholesky & $\mathbf A=\mathbf L\mathbf L^{\mathsf T}$, then
 $\mathbf L\mathbf y=\mathbf b$, $\mathbf L^{\mathsf T}\mathbf x=\mathbf y$ &
 Exploits symmetry and positive definiteness. Best for 1D and 2D\\
 Conjugate gradient & Iterate until
 $\|\mathbf b-\mathbf A\mathbf x\|$ is small & Stores only $\mathbf A$. Best for
 large 3D meshes\\
-LU & $\mathbf A=\mathbf L\mathbf U$ & Banded storage today; sparse version planned. Also valid if
-$\mathbf A$ is not symmetric (full Newton with $k(T)$)\\
-QR & $\mathbf A=\mathbf Q\mathbf R$ & Dense today, for small grids; sparse version planned. The most
-costly: an independent check of the others\\
-Gauss--Seidel (to be removed) & Sweep rows in place & Console default and desktop option\\
+LU & $\mathbf P\mathbf A\mathbf Q=\mathbf L\mathbf U$ & Sparse factors with row and column permutations\\
+QR & $\mathbf A\mathbf P=\mathbf Q\mathbf R$ & Sparse orthogonal factorisation for comparison\\
 \bottomrule
 \end{tabular}
 \end{center}
-\textbf{Current limits.} HeatSim keeps the grid ordering. For $N$ cells and half-bandwidth $b$,
-LU requires $N(2b+1)\le6\times10^6$ and $Nb^2\le2\times10^8$.
-QR accepts at most 400 cells. Direct solvers reuse factors until the
-step changes. For an iterative solve, let $\mathbf r$ be the residual
-of the increment equation in Section~6. Stop when
-$\max_P |r_P|/C_P\le\varepsilon$ over free cells. The desktop starts
-with conjugate gradient, $10^{-9}\,\mathrm K$ and 1,000 iterations.
-The console uses Gauss--Seidel with the same tolerance and 10,000 sweeps.
+\textbf{Implementation.} HeatSim uses \texttt{faer} 0.24.4 for sparse
+direct solves. Analyse the sparsity pattern once per session and reuse
+the numerical factor while $\dt/\gamma$ stays constant. Reject estimated
+LU or QR memory above 1 GiB before assembly. The console uses Cholesky.
+The iterative method uses diagonal preconditioning and checks the scaled
+increment residual $\max_P |r_P|/C_P\le10^{-11}\,\mathrm K$.
+A convergence failure triggers one retry with half the step.
 
-\subsection*{Benchmark for the planned sparse solvers}
+\subsection*{Independent sparse solver benchmark}
 
 Times below were measured on one core with the Rust library \texttt{faer}
 0.24.4 (MIT) and a simple diagonally preconditioned conjugate gradient, on
@@ -1068,47 +1062,33 @@ Peak memory [MB] & 523 & 3\,650 & 8\,360 & 46\\
 \bottomrule
 \end{tabular}
 \end{center}
-These sparse benchmarks use a separate implementation. HeatSim currently
-selects the method specified in Settings and does not link to \texttt{faer}.
+These benchmark values come from a separate implementation.
 
-\textbf{Planned choice.} The program will choose by default: Cholesky in 1D and
-2D, conjugate gradient in large 3D meshes. The four methods will remain
-selectable. LU and QR will estimate their memory before starting. Reorder the
-unknowns before factorising to limit fill-in. While $\dt$, $\gamma$ and the
-properties do not change, factorise once and repeat only the triangular solves.
+\textbf{Automatic selection.} HeatSim chooses Cholesky in 1D and 2D
+and up to $24^3=13\,824$ cells in 3D. Larger 3D meshes use conjugate
+gradient. For example, the first Cholesky solve in a local test took
+38 ms at $24^3$ cells and 146 ms at $30^3$ cells. The corresponding
+iterative solves took 6.6 and 14.4 ms. Reusing the factor makes later
+direct solves faster.
 
-\subsection*{Current desktop algorithm}
+\subsection*{Desktop algorithm}
 \begin{verbatim}
 assemble conductances, capacities and known loads
-choose dt and initialise temperatures, including fixed cells
+initialise temperatures, including fixed cells
 repeat:
-    shorten dt if necessary to reach the enabled final time
-    compute the increment from the old temperatures
-    stop with an error if the linear solver fails
-    update temperatures and time
-    rate = max(abs(increment)) / dt
-    stop if the final time is reached or rate is below its threshold
+    choose the step and shorten it to land on the final time
+    use the startup rule until enough history is available
+    compute an explicit increment or solve the implicit system
+    retry an inaccurate adaptive trial without changing history
+    accept the increment and advance time and history
+    check the enabled stopping criteria
 \end{verbatim}
-A zero time limit or rate threshold disables that criterion. At least
-one must be active. The default steady threshold is $0.002\,\mathrm{K/s}$.
-This check concerns the physical transient, independently of the residual
-used to solve each step.
-
-\subsection*{Planned algorithm with BDF}
-\begin{verbatim}
-choose integrator, dt and linear method
-start: one backward Euler step (BDF2) or two extrapolated steps (BDF3)
-while time < end_time:
-    choose dt and hit end_time and boundary jumps exactly
-    gamma, T_star = formula(integrator, dt, previous levels)
-    if gamma/dt or the properties changed: assemble and factorise A
-    b = M*T_star + dt*f(time + dt)
-    solve A*T_new = b
-    if automatic step and error > tol: reduce dt and repeat
-    shift the levels, time = time + dt
-\end{verbatim}
-In automatic mode, start BDF2 with two small backward Euler steps. Forward Euler
-replaces the body of the loop by its direct update.
+Zero disables an individual limit. At least one must remain active.
+The steady criterion checks $\max_P |\Delta T_P|/\dt$ against
+$0.002\,\mathrm{K/s}$ by default. Adaptive runs also require
+$\max_P |(\mathbf f-\mathbf K\mathbf T)_P|/C_P$ below that threshold
+at the accepted endpoint. The latter check prevents a long step from
+hiding a residual heat imbalance.
 
 \subsection*{Planned nonlinear extensions}
 With radiation or properties that depend on $T$, a fully implicit step must make
@@ -1194,18 +1174,14 @@ $\dt=0.25\,\mathrm s$ the first two updates are
 Without the stability cap, $\dt=1\,\mathrm s$ gives the values $200$, $-200$, $800$:
 the solution is unstable.
 
-\textbf{Crank--Nicolson.} With $\dt=1\,\mathrm s$, solve
-$(2\mathbf M+\dt\mathbf K)\mathbf T^1=2\dt\mathbf f$ for the zero
-initial field. This gives $(84.444,22.222,4.444)\,{}^\circ\mathrm C$.
-
-\textbf{BDF2 (planned).} The first step is backward Euler, $\mathbf T^1=(55,20,5)$. The
+\textbf{BDF2.} The first step is backward Euler, $\mathbf T^1=(55,20,5)$. The
 second uses $\gamma=\frac32$ and $T^*=2T^1-\frac12T^0$:
 \[
  \begin{bmatrix}4.5&-1&0\\-1&3.5&-1\\0&-1&4.5\end{bmatrix}\mathbf T^2
  =\begin{bmatrix}110+200\\40\\10\end{bmatrix}
  \quad\Rightarrow\quad \mathbf T^2=(76.970,\ 36.364,\ 10.303).
 \]
-\textbf{BDF3 (planned).} The extrapolated start gives the first two levels,
+\textbf{BDF3.} The extrapolated start gives the first two levels,
 \[
  \mathbf T^1=(67.667,\ 24.444,\ 5.667),\qquad
  \mathbf T^2=(78.121,\ 39.926,\ 11.781).

@@ -5,7 +5,7 @@ See [the numerical guide](../../heat-conduction.tex) for the cell balance
 (Section 7) and the [three-cell console example](../../examples/three-cell.json)
 (Section 8). Section 5 discusses proposed mesh extensions.
 
-The default plate has unit depth and square cells of side d = cell_mm / 1000 m.
+The default plate has unit depth and nominally square cells. For equal X and Y spacings let d be the actual spacing in metres.
 Cell p = x + nx (y + ny z), with z = 0 for plates, inherits the last shape containing
 its centre. Each solid cell stores temperature in °C with thermal mass
 C = ρc d² per metre of depth.
@@ -24,7 +24,7 @@ A fixed surface has G = 2k. Adding film resistance 1/(hd) in series gives
 G = hd/(1 + hd/(2k)). Insulation and voids conduct no heat. Flux into the
 domain is the sum of G(T_boundary − T_cell) on each side in W/m.
 
-Forward Euler evaluates all differences on the old field. The automatic step
+Forward Euler evaluates all differences on the old field. The explicit safety cap
 is 0.9 min(C/ΣG) over positive sums. This leaves nonnegative weights
 summing to one. When all sums vanish the step is 0.01 s and the field
 immediately settles. The default UI stops below max |ΔT|/Δt = 0.002 K/s.
@@ -34,7 +34,7 @@ layers into holes to smooth the image, without modifying solver values.
 ## Other geometries
 
 The same x-fastest layout supports bars (unit cross-section), plates
-(unit depth) and blocks (cubic cells). For each Cartesian half-cell, resistance
+(unit depth) and blocks (rectangular cells). For each Cartesian half-cell, resistance
 is distance divided by conductivity and face area. A block extrudes
 the material map along Z and has independent front and back faces.
 
@@ -46,19 +46,69 @@ of that half-cell. A face at zero radius has zero flux by symmetry.
 
 ## Time integration
 
-With diagonal heat capacity M, conductance matrix K and boundary load f,
-solve (M + θ Δt K) ΔT = Δt (f − K T) and add ΔT to the old field.
-The desktop defaults to forward Euler with θ = 0. Backward Euler uses θ = 1 and Crank–Nicolson uses θ = 1/2.
-A positive explicit step is capped at the automatic step. Implicit
-schemes accept larger steps, which can reduce transient accuracy.
-The last step is shortened to land on the requested final time.
+The Rust session advances the system M dT/dt + K T = f. The default is
+adaptive BDF2. Its first two backward Euler steps use half the minimum
+free-cell C/D, where D is the sum of conductances. With no active
+conductance the initial step is 0.01 s. The third divided difference
+estimates local error. Reject an inaccurate trial without advancing the
+history. Grow only by doubling, with a ceiling of 2¹⁷ times the initial
+step to limit ill-conditioning near equilibrium.
 
-Gauss–Seidel and diagonally preconditioned conjugate gradient check
-the absolute residual per unit thermal mass against the tolerance in K.
-Dense Householder QR accepts at most 400 cells. For N cells and half
-bandwidth b, banded LU requires N(2b+1) ≤ 6 million and Nb² ≤ 200 million.
-Direct factors can be reused while the time step stays constant.
+Fixed-step BDF2 starts with one backward Euler step. BDF3 starts with two
+extrapolated levels, each using two half steps and one full backward Euler
+step. A shortened final BDF2 step uses the actual step ratio. BDF3 uses
+backward Euler for a shortened last step. Each run starts with clean
+history and constant loads.
+
+The default steady criterion is max |ΔT|/Δt below 0.002 K/s. Adaptive
+runs also check max |f − KT|/C at the accepted endpoint. The enabled
+final time is reached exactly unless steady state stops the run first.
+Check energy using Σ C(γT_new − T*)/Δt for BDF steps. Boundary heat input
+is positive into the solid, opposite to the outward flux density in §1.
+
+## Linear systems
+
+The implicit solve uses the increment and the scaled matrix M + (Δt/γ)K.
+Sparse Cholesky, LU and QR reuse symbolic analysis across a session and
+reuse numerical factors for unchanged Δt/γ. The diagonally preconditioned
+CG solver tests the maximum absolute residual divided by cell heat capacity
+against 10⁻¹¹ K for the three accuracy presets. A failed CG solve retries
+once at half the step. The console uses backward Euler and Cholesky.
+
+Automatic selection uses Cholesky through 13,824 cells in 3D and for all
+1D and 2D meshes. Larger 3D systems use CG. The table shows one local
+Apple Silicon Release run at Δt G/C = 10. Later solves average five steps.
+Run `cargo test --release --manifest-path core/Cargo.toml compare_cube_costs -- --nocapture`
+to measure on another host.
+
+| Cube | Cholesky first / later (ms) | CG first / later (ms) |
+|---|---:|---:|
+| 20³ | 21.2 / 0.55 | 4.3 / 3.56 |
+| 24³ | 37.8 / 0.93 | 6.6 / 6.12 |
+| 30³ | 146.0 / 2.90 | 14.4 / 12.99 |
+
+The threshold balances first-step latency and repeated solve cost.
+A conservative estimate in [sparse.rs](../../core/src/sparse.rs) rejects
+LU or QR above 1 GiB before factorisation. Actual fill depends on the mesh.
 The desktop grid limit is 250,000 cells.
+
+## Time accuracy on a 40-cell wall
+
+The test diagonalises the same cell-centred operator to isolate time error
+from spatial error. Maximum absolute errors in °C at 2 s follow.
+
+| Steps | Backward Euler | BDF2 | BDF3 |
+|---:|---:|---:|---:|
+| 20 | 0.662781 | 0.0038023 | 0.0076783 |
+| 40 | 0.332944 | 0.0009012 | 0.0009817 |
+| 80 | 0.166843 | 0.0002139 | 0.0001243 |
+
+The explicit kernel gives 0.0107024 °C at 1,250 steps. The requested
+0.0016 s exceeds the 0.0015625 s safety limit. With substeps the error
+is 0.0102127 °C. At 0.5 s the adaptive Low, Normal and High errors are
+0.15445, 0.06255 and 0.02441 °C in 33, 53 and 88 accepted steps.
+The three-cell test checks BDF energy balance to a relative error below
+10⁻⁸. The measured maximum was 2.23 × 10⁻¹⁵ or less.
 
 ## Fixed cells
 
@@ -75,9 +125,9 @@ For a 10 mm steel wall held at 100 and 20 °C the exact profile is
 100 − 80x/L. The test checks every centre to 1e-6 °C. With 5 mm of
 steel and 5 mm of copper in series, q = 80/(0.005/45 + 0.005/400).
 The joint temperature reconstructed from either half-cell was within
-1.8e-9 °C and the heat rate within 7e-8 W/m. For h = 2000 and ambient
+2e-9 °C and the heat rate within 7e-8 W/m. For h = 2000 and ambient
 20 °C, extrapolating across the final half-cell gave 75.38461536 °C
-(error 1.5e-8 °C) and 110.76923072 W/m (error 4.9e-8 W/m).
+(error 2.1e-8 °C) and 110.76923072 W/m (error 4.9e-8 W/m).
 
 The transient test subtracts the steady profile and expands the initial
 difference in sine modes with coefficients −160/(nπ) and decay
@@ -85,13 +135,14 @@ exp(−α(nπ/L)²t). At the first time step reaching 0.5 s, the maximum
 absolute errors against 100 modes were 0.12598, 0.02089 and 0.00712 °C
 for d = 1, 0.5 and 0.25 mm. Times vary slightly with step size.
 
-| Prototype regression | A °C | B °C | Largest deviation °C |
+| Forward Euler regression | A °C | B °C | Largest deviation °C |
 |---|---:|---:|---:|
 | Hole, 40 s | 76.4434 | 20.7476 | 0.0476 |
 | Hole, 90 s | 85.0560 | 27.2075 | 0.0560 |
 | Sink, steady at 65.899 s | 87.8712 | 70.7414 | 0.0414 |
 
-The ±0.2 °C regression limit checks compatibility. Separate tests check
+Adaptive High on the hole gives 76.4756 / 20.7469 °C at 40 s and
+85.0773 / 27.1966 °C at 90 s. The ±0.2 °C regression limit checks compatibility. Separate tests check
 conservation in insulated composite solids, flux balance, the maximum
 principle, symmetry and isolation across a void.
 

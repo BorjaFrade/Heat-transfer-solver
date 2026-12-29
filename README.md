@@ -8,7 +8,7 @@ The console uses backward Euler with sparse Cholesky.
 | Task | Guide |
 |---|---|
 | Set up a simulation and inspect probes | [Desktop guide](app/README.md) |
-| Write or migrate a desktop case | [JSON v2](app/docs/file-format.md) |
+| Write or migrate a desktop case | [JSON v3](app/docs/file-format.md) |
 | Check equations and numerical limits | [Theory](heat-conduction.tex) · [Implemented methods](app/docs/numerics.md) |
 | Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
 | Generate the six release files | [Packaging](packaging/README.md) |
@@ -79,7 +79,7 @@ dotnet run -c Release --no-build --project app/cli -- examples/three-cell.json r
 
 Run `tectonic heat-conduction.tex` to build the PDF. The guide distinguishes
 implemented algorithms from proposed extensions such as triangular grids
-and BDF2.
+and nonlinear radiation.
 
 ## Plot existing results
 
