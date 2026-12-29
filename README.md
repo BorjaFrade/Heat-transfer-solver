@@ -154,3 +154,10 @@ and numerical factorisation in Rust. This keeps the solver portable without
 linking to a C sparse solver. The in-house conjugate gradient implementation
 uses diagonal preconditioning. See [numerical limits](app/docs/numerics.md)
 for the automatic selection rule.
+
+## Planar meshing dependency
+
+The Rust geometry backend uses `spade` 2.15.1 (MIT OR Apache-2.0) for
+constrained Delaunay triangulation, intersection splitting and angle
+refinement. HeatSim supplies its own spatial sizing field and material
+classification. No external meshing executable is required.

@@ -11,6 +11,7 @@
 
 mod engine;
 pub mod geometry;
+pub mod mesh;
 use serde::Deserialize;
 use std::{
     error::Error,
