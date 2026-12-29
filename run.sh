@@ -2,12 +2,12 @@
 set -euo pipefail
 
 case "${1:-}" in
-    ""|--build-only) ;;
-    -h|--help) echo "Usage: bash run.sh [--build-only]"; exit 0 ;;
-    *) echo "Usage: bash run.sh [--build-only]" >&2; exit 2 ;;
+    ""|--build-only|--test-only) ;;
+    -h|--help) echo "Usage: bash run.sh [--build-only|--test-only]"; exit 0 ;;
+    *) echo "Usage: bash run.sh [--build-only|--test-only]" >&2; exit 2 ;;
 esac
 if (( $# > 1 )); then
-    echo "Usage: bash run.sh [--build-only]" >&2
+    echo "Usage: bash run.sh [--build-only|--test-only]" >&2
     exit 2
 fi
 
@@ -50,7 +50,7 @@ dotnet build app/cli/Heat.csproj --configuration Release --verbosity normal
 
 # MSBuild handles the desktop library. Keep the native library next to Heat.dll.
 cp "core/target/release/$library" app/cli/bin/Release/net10.0/
-if [[ $library == libheat_solver_rs.dylib ]]; then
+if [[ $library == libheat_solver_rs.dylib && ${1:-} != --test-only ]]; then
     # The Dock reads the application icon from the macOS bundle.
     project=app/src/HeatEditor.App
     bundle="$project/bin/Release/HeatSim.app/Contents"
@@ -69,6 +69,10 @@ cargo test --release --locked --manifest-path core/Cargo.toml --target-dir core/
 
 printf '\n[5/6] Running C# tests (Release)\n'
 dotnet test app/HeatEditor.sln --configuration Release --no-build --logger "console;verbosity=normal"
+
+if [[ ${1:-} == --test-only ]]; then
+    exit 0
+fi
 
 printf '\n[6/6] All tests passed. Starting HeatSim (Release)\n'
 if [[ -n ${bundle:-} && $library == libheat_solver_rs.dylib ]]; then
