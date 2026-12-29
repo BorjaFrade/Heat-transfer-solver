@@ -79,7 +79,7 @@ pub fn run(input: &str, output: &str, progress: impl Fn(usize, usize)) -> Result
     for step in 0..=c.steps {
         // Step zero records the initial condition before the first solve.
         if step > 0 && !session.step() {
-            return Err("Gauss-Seidel failed to converge; reduce dt".into());
+            return Err("Sparse Cholesky solve failed".into());
         }
         for (p, value) in session.t.iter().enumerate() {
             // Invert the linear index from §3. The half-cell offset places

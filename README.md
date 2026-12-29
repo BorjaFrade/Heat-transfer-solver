@@ -3,7 +3,7 @@
 HeatSim models transient conduction in bars, plates, blocks and radial
 cylindrical or spherical shells. The Avalonia desktop app and C# console
 share a Rust finite-volume engine via P/Invoke. ScottPlot renders results.
-The console uses backward Euler with Gauss–Seidel iteration.
+The console uses backward Euler with sparse Cholesky.
 
 | Task | Guide |
 |---|---|
@@ -113,8 +113,6 @@ and [block.json](examples/block.json). The desktop uses a separate
   temperature in °C or null for insulation.
 - conductivity (W/m/K), density (kg/m³), specific_heat (J/kg/K) and
   initial_c (°C) are uniform. Duration equals dt (seconds) times steps.
-- The solver stops when the maximum absolute row residual after scaling
-  by the inverse cell heat capacity is at most 1e-9 K, or fails after 10,000 sweeps.
 - Radial grids, convection and fixed cells are available in the desktop app.
   Neither interface currently supports volumetric heat generation.
 
@@ -147,3 +145,12 @@ For a clean build and tests without launching, run `bash run.sh --test-only`.
 ## License
 
 [MIT](LICENSE)
+
+## Sparse solver dependency
+
+The Rust core pins `faer` 0.24.4 (MIT) with only `std` and `sparse-linalg`.
+It provides sparse Cholesky, LU and QR with separate symbolic analysis
+and numerical factorisation in Rust. This keeps the solver portable without
+linking to a C sparse solver. The in-house conjugate gradient implementation
+uses diagonal preconditioning. See [numerical limits](app/docs/numerics.md)
+for the automatic selection rule.

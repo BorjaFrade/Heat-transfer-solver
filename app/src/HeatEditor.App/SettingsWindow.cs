@@ -23,7 +23,7 @@ sealed class SettingsWindow : Window
     readonly Plate original;
     readonly ComboBox geometry, scheme, method;
     readonly CheckBox mesh;
-    readonly TextBox nx, ny, cell, layers, radius, initial, dt, end, rate, tolerance, iterations;
+    readonly TextBox nx, ny, cell, layers, radius, initial, dt, end, rate;
     readonly TextBlock preview = Label("", 14, true), error = Label("", 13), details = Label("", 13), hint = Label("", 13);
     readonly Button apply;
     readonly Dictionary<TextBox, Control> groups = [];
@@ -75,11 +75,9 @@ sealed class SettingsWindow : Window
         a.Children.Add(details);
         b.Children.Add(Label(L("solver"), 16, true));
         scheme = Pick(b, "solver", [L("explicit"), L("implicit"), L("bdf2"), L("bdf3")], (int)opt.Scheme);
-        method = Pick(b, "linear", ["Conjugate gradient", "Gauss–Seidel", "Banded LU", "Householder QR"], (int)opt.Method);
+        method = Pick(b, "linear", [L("automatic"),L("cholesky"),L("cg"),"LU","QR"], (int)opt.Method);
         dt = Number(b, "timeStep", opt.Dt);
         b.Children.Add(hint);
-        tolerance = Number(b, "tol", opt.Tolerance);
-        iterations = Number(b, "iter", opt.Iterations);
         end = Number(b, "until", opt.FinalTime);
         rate = Number(b, "steadyTol", opt.SteadyTolerance);
         b.Children.Add(Label(L("stopRule"), 12));
@@ -127,11 +125,9 @@ sealed class SettingsWindow : Window
         var kind = (GeometryKind)geometry.SelectedIndex;
         var integrator = (Integrator)scheme.SelectedIndex;
         var solver = (LinearMethod)method.SelectedIndex;
-        bool iterative = integrator != Integrator.Explicit && solver is LinearMethod.CG or LinearMethod.GaussSeidel;
         groups[layers].IsVisible = kind == GeometryKind.Block;
         groups[radius].IsVisible = kind is GeometryKind.Cylinder or GeometryKind.Sphere;
         method.IsVisible = integrator != Integrator.Explicit;
-        groups[iterations].IsVisible = groups[tolerance].IsVisible = iterative;
         hint.Text = L(method.IsVisible ? "implicitInfo" : "stable");
         details.Text = L(kind switch { GeometryKind.Bar => "oneInfo", GeometryKind.Cylinder or GeometryKind.Sphere => "radialInfo", _ => "meshInfo" });
         bool valid = true;
@@ -155,8 +151,6 @@ sealed class SettingsWindow : Window
                 Dt = N(dt, 0, 1e8),
                 FinalTime = N(end, 0, 1e10),
                 SteadyTolerance = N(rate, 0, 100),
-                Tolerance = iterative ? N(tolerance, 1e-14, .01) : original.Options.Tolerance,
-                Iterations = iterative ? (int)N(iterations, 1, 10000, true) : original.Options.Iterations,
                 InnerRadius = groups[radius].IsVisible ? N(radius, 0, 100000) : 0,
                 Layers = groups[layers].IsVisible ? (int)N(layers, 1, 1000, true) : original.Options.Layers
             };
@@ -182,8 +176,7 @@ sealed class SettingsWindow : Window
             preview.Text = "";
             error.Text = L(ex.Message switch
             {
-                "settings.QR" => "noQR",
-                "settings.LU" => "noLU",
+                "settings.memory" => "memory",
                 "fixed_points" => "collision",
                 "domain.cell_mm" or "domain.size_mm" => "meshError",
                 _ => "settingsError"

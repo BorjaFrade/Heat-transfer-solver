@@ -1,5 +1,7 @@
 //! HeatSim session ABI. All lengths are SI, with x varying fastest.
 //! The client supplies cell-centred material properties and prescribed cells.
+#[path = "sparse.rs"]
+mod sparse;
 use serde::Deserialize;
 use std::f64::consts::PI;
 
@@ -22,8 +24,6 @@ struct Input {
     order: u8,
     accuracy: f64,
     method: String,
-    tolerance: f64,
-    iterations: usize,
 }
 
 #[derive(Default, Clone)]
@@ -61,8 +61,7 @@ pub(super) struct Session {
     method: String,
     tolerance: f64,
     iterations: usize,
-    factor: Option<(f64, Factor)>,
-    band: usize,
+    factor: sparse::Cache,
     cg: Vec<f64>,
 }
 
@@ -108,17 +107,18 @@ impl Input {
             || self.dx <= 0.
             || self.dt < 0.
             || self.end < 0.
-            || self.tolerance <= 0.
             || self.order > 3
             || self.accuracy <= 0.
-            || !matches!(self.method.as_str(), "LU" | "QR" | "GaussSeidel" | "CG")
+            || !matches!(
+                self.method.as_str(),
+                "LU" | "QR" | "Automatic" | "Cholesky" | "CG"
+            )
         {
             return None;
         }
         let mut rows = vec![Cell::default(); n];
         let mut faces = Vec::new();
         let mut limit = f64::INFINITY;
-        let mut band = 0;
         for (i, row) in rows.iter_mut().enumerate() {
             let k = self.k[i];
             row.pinned = self.fixed[i] || k == 0.;
@@ -188,7 +188,6 @@ impl Input {
                         row.source += g * self.initial[j];
                     } else {
                         row.neighbors.push((j, g));
-                        band = band.max(stride);
                     }
                 }
             }
@@ -213,11 +212,13 @@ impl Input {
         if !dt.is_finite() || dt <= 0. {
             return None;
         }
-        if self.order != 0
-            && ((self.method == "LU"
-                && (n * (2 * band + 1) > 6000000 || n * band * band > 200000000))
-                || (self.method == "QR" && n > 400))
-        {
+        // A 24^3 direct factor took 38 ms vs 146 ms at 30^3.
+        let method = match self.method.as_str() {
+            "Automatic" if self.dims.iter().all(|&d| d > 1) && n > 13_824 => "CG".to_string(),
+            "Automatic" => "Cholesky".to_string(),
+            _ => self.method,
+        };
+        if self.order != 0 && sparse::estimate(self.dims, &method) > 1073741824. {
             return None;
         }
         // Store explicit weights directly, avoiding a division on each step.
@@ -253,11 +254,10 @@ impl Input {
             h2: 0.,
             interval: self.dt,
             next_output: self.dt,
-            method: self.method,
-            tolerance: self.tolerance,
-            iterations: self.iterations,
-            band,
-            factor: None,
+            method,
+            tolerance: (self.accuracy * 1e-9).min(1e-11),
+            iterations: 10000,
+            factor: Default::default(),
             cg: vec![0.; 3 * n],
         })
     }
@@ -273,110 +273,6 @@ impl Cell {
     }
     fn off(&self, v: &[f64]) -> f64 {
         self.neighbors.iter().map(|&(j, g)| g * v[j]).sum()
-    }
-}
-
-// Solve for increments. Eliminating fixed cells leaves a symmetric positive
-// definite matrix M + (dt/gamma)*K. Reuse factors for equal time steps.
-enum Factor {
-    Lu { a: Vec<f64>, b: usize },
-    Qr { a: Vec<f64>, tau: Vec<f64> },
-}
-
-impl Factor {
-    fn new(rows: &[Cell], alpha: f64, b: usize, qr: bool) -> Self {
-        let n = rows.len();
-        if qr {
-            let mut a = vec![0.; n * n];
-            let mut tau = vec![0.; n];
-            for (i, r) in rows.iter().enumerate() {
-                a[i * n + i] = r.diag(alpha);
-                for &(j, g) in &r.neighbors {
-                    a[i * n + j] = -alpha * g;
-                }
-            }
-            // Compact Householder vectors below the diagonal.
-            for k in 0..n {
-                let x = a[k * n + k];
-                let beta = -(k..n)
-                    .map(|i| a[i * n + k].powi(2))
-                    .sum::<f64>()
-                    .sqrt()
-                    .copysign(x);
-                tau[k] = (beta - x) / beta;
-                for i in k + 1..n {
-                    a[i * n + k] /= x - beta;
-                }
-                a[k * n + k] = beta;
-                for j in k + 1..n {
-                    let d = tau[k]
-                        * (a[k * n + j]
-                            + (k + 1..n).map(|i| a[i * n + k] * a[i * n + j]).sum::<f64>());
-                    a[k * n + j] -= d;
-                    for i in k + 1..n {
-                        a[i * n + j] -= d * a[i * n + k];
-                    }
-                }
-            }
-            Self::Qr { a, tau }
-        } else {
-            let w = 2 * b + 1;
-            let mut a = vec![0.; w * n];
-            for (i, r) in rows.iter().enumerate() {
-                a[i * w + b] = r.diag(alpha);
-                for &(j, g) in &r.neighbors {
-                    a[i * w + b + j - i] = -alpha * g;
-                }
-            }
-            for k in 0..n {
-                let end = n.min(k + b + 1);
-                for i in k + 1..end {
-                    let ix = i * w + b + k - i;
-                    if a[ix] == 0. {
-                        continue;
-                    }
-                    a[ix] /= a[k * w + b];
-                    for j in k + 1..end {
-                        a[i * w + b + j - i] -= a[ix] * a[k * w + b + j - k];
-                    }
-                }
-            }
-            Self::Lu { a, b }
-        }
-    }
-    fn solve(&self, v: &mut [f64]) {
-        let n = v.len();
-        match self {
-            Self::Lu { a, b } => {
-                let w = 2 * b + 1;
-                for i in 0..n {
-                    for j in i.saturating_sub(*b)..i {
-                        v[i] -= a[i * w + b + j - i] * v[j];
-                    }
-                }
-                for i in (0..n).rev() {
-                    for j in i + 1..n.min(i + b + 1) {
-                        v[i] -= a[i * w + b + j - i] * v[j];
-                    }
-                    v[i] /= a[i * w + b];
-                }
-            }
-            Self::Qr { a, tau } => {
-                for k in 0..n {
-                    let d = tau[k] * (v[k] + (k + 1..n).map(|i| a[i * n + k] * v[i]).sum::<f64>());
-                    v[k] -= d;
-                    for i in k + 1..n {
-                        v[i] -= d * a[i * n + k];
-                    }
-                }
-                for i in (0..n).rev() {
-                    for j in i + 1..n {
-                        v[i] -= a[i * n + j] * v[j];
-                    }
-                    v[i] /= a[i * n + i];
-                }
-            }
-        }
     }
 }
 
@@ -401,9 +297,7 @@ impl Session {
             end: 0.,
             order: 1,
             accuracy: 0.1,
-            method: "GaussSeidel".into(),
-            tolerance: 1e-9,
-            iterations: 10000,
+            method: "Cholesky".into(),
         }
         .build()
     }
@@ -432,39 +326,17 @@ impl Session {
             self.rhs[i] = alpha * (r.source - r.sum * self.t[i] + r.off(&self.t))
                 + r.mass * (a * self.prev[i] + b * self.older[i]) / gamma;
         }
-        if self.method == "LU" || self.method == "QR" {
-            if self.factor.as_ref().is_none_or(|(step, _)| *step != alpha) {
-                self.factor = Some((
-                    alpha,
-                    Factor::new(&self.rows, alpha, self.band, self.method == "QR"),
-                ));
-            }
+        if self.method != "CG" {
             x.copy_from_slice(&self.rhs);
-            self.factor.as_ref().unwrap().1.solve(x);
-            return true;
+            return self
+                .factor
+                .solve(&self.rows, alpha, &self.method, x)
+                .is_some();
         }
         x.fill(0.);
         // Residual divided by cell mass bounds the temperature error.
         let small =
             |i: usize, v: f64| self.rows[i].pinned || v.abs() <= self.tolerance * self.rows[i].mass;
-        if self.method == "GaussSeidel" {
-            // In-place sweeps use each new neighbour immediately. In §8 the
-            // first row gives 200/4 = 50 °C initially and converges to 55 °C.
-            for _ in 0..self.iterations {
-                for (i, r) in self.rows.iter().enumerate() {
-                    x[i] = (self.rhs[i] + alpha * r.off(x)) / r.diag(alpha);
-                }
-                if self
-                    .rows
-                    .iter()
-                    .enumerate()
-                    .all(|(i, r)| small(i, self.rhs[i] + alpha * r.off(x) - r.diag(alpha) * x[i]))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
         let (res, rest) = self.cg.split_at_mut(x.len());
         let (dir, ad) = rest.split_at_mut(x.len());
         res.copy_from_slice(&self.rhs);
@@ -570,8 +442,15 @@ impl Session {
             h = self.dt;
         }
         loop {
-            if self.time + h <= self.time || !h.is_finite() || !self.trial(h) {
+            if self.time + h <= self.time || !h.is_finite() {
                 return false;
+            }
+            if !self.trial(h) {
+                if self.method != "CG" || self.time + h / 2. <= self.time || !self.trial(h / 2.) {
+                    return false;
+                }
+                h /= 2.;
+                self.dt = h;
             }
             if self.adaptive && self.h2 > 0. {
                 let error = self.local_error(h);
@@ -607,6 +486,16 @@ impl Session {
         self.rate = max / h;
         self.rate.is_finite()
     }
+}
+
+// Return the same conservative estimate used at assembly, before allocating.
+#[unsafe(no_mangle)]
+extern "C" fn hs_memory(nx: u32, ny: u32, nz: u32, qr: bool) -> f64 {
+    let dims = [nx as usize, ny as usize, nz as usize];
+    if dims.iter().any(|&v| v > 250000) {
+        return f64::INFINITY;
+    }
+    sparse::estimate(dims, if qr { "QR" } else { "LU" })
 }
 
 // The caller owns a single session handle. All buffers must remain valid for

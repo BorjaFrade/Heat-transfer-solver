@@ -25,8 +25,6 @@ fn bar(n: usize, d: f64, order: u8, dt: f64, end: f64, accuracy: f64) -> Session
         order,
         accuracy,
         method: "CG".into(),
-        tolerance: 1e-12,
-        iterations: 1000,
     }
     .build()
     .unwrap()
@@ -71,8 +69,8 @@ fn three_cells_and_balance() {
             eprintln!("Balance {order} step {n}: {error:e}");
             assert!(error < 1e-8);
         }
-        for i in 0..3 {
-            assert!((s.t[i] - expected[1][i]).abs() < 1e-3);
+        for (t, r) in s.t.iter().zip(expected[1]) {
+            assert!((t - r).abs() < 1e-3);
         }
         let mut first = bar(
             3,
@@ -85,8 +83,8 @@ fn three_cells_and_balance() {
         while first.time < 2. {
             assert!(first.step());
         }
-        for i in 0..3 {
-            assert!((first.t[i] - expected[0][i]).abs() < 1e-3);
+        for (t, r) in first.t.iter().zip(expected[0]) {
+            assert!((t - r).abs() < 1e-3);
         }
     }
 }
@@ -196,4 +194,76 @@ fn explicit_substeps_respect_the_cap_and_land_on_each_requested_time() {
     let err = wall_error(&s);
     eprintln!("Substepped Euler {err}");
     assert!((err / 0.0107 - 1.).abs() < 0.05);
+}
+
+fn cube(side: usize, method: &str) -> Session {
+    let n = side.pow(3);
+    Input {
+        dims: [side; 3],
+        dx: 1.,
+        spacing: None,
+        geometry: "Block".into(),
+        radius: 0.,
+        edges: vec![
+            (1, 100., 0.),
+            (1, 20., 0.),
+            (0, 0., 0.),
+            (0, 0., 0.),
+            (0, 0., 0.),
+            (0, 0., 0.),
+        ],
+        k: vec![1.; n],
+        capacity: vec![1.; n],
+        initial: (0..n)
+            .map(|i| 20. + (i * 137 % 791) as f64 / 100.)
+            .collect(),
+        fixed: vec![false; n],
+        dt: 10.,
+        end: 0.,
+        order: 1,
+        accuracy: 0.1,
+        method: method.into(),
+    }
+    .build()
+    .unwrap()
+}
+
+#[test]
+fn reuse_factors() {
+    for method in ["LU", "QR", "Cholesky"] {
+        let mut s = cube(5, method);
+        for _ in 0..5 {
+            assert!(s.step());
+        }
+        assert_eq!(s.factor.builds, 1);
+        s.dt *= 2.;
+        assert!(s.step());
+        assert_eq!(s.factor.builds, 2);
+    }
+    let mut bdf = bar(40, 0.00025, 2, 0.01, 2., 0.1);
+    bdf.method = "Cholesky".into();
+    for _ in 0..10 {
+        assert!(bdf.step());
+    }
+    assert_eq!(bdf.factor.builds, 2);
+}
+#[test]
+fn compare_cube_costs() {
+    use std::time::Instant;
+    for side in [10, 16, 20, 24, 30] {
+        for method in ["Cholesky", "CG"] {
+            let mut s = cube(side, method);
+            let start = Instant::now();
+            assert!(s.step());
+            let first = start.elapsed();
+            let start = Instant::now();
+            for _ in 0..5 {
+                assert!(s.step());
+            }
+            eprintln!(
+                "{side} {method}: first {first:?}, mean {:?}",
+                start.elapsed() / 5
+            );
+        }
+    }
 }

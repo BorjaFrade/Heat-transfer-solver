@@ -25,6 +25,8 @@ internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid
     public NativeSession() : base(true) { }
     const string Library = "heat_solver_rs";
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double hs_memory(int nx,int ny,int nz,[MarshalAs(UnmanagedType.I1)] bool qr);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern NativeSession hs_new(byte[] input, nuint length, out double step);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.I1)]
@@ -100,9 +102,7 @@ public sealed class Solver : IThermalSolver
             end = opt.FinalTime,
             order = (int)opt.Scheme,
             accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 },
-            method = opt.Method.ToString(),
-            tolerance = opt.Tolerance,
-            iterations = opt.Iterations
+            method = opt.Method.ToString()
         });
         session = NativeSession.hs_new(data, (nuint)data.Length, out double step);
         if (session.IsInvalid) throw new InvalidDataException("Invalid solver configuration.");
@@ -112,7 +112,7 @@ public sealed class Solver : IThermalSolver
     {
         if (AtEnd) return;
         if (!NativeSession.hs_step(session, out double time, out double rate, out double actual))
-            throw new ArithmeticException("Solver did not converge. Reduce dt or change the linear solver.");
+            throw new ArithmeticException("The linear solve failed. Try a smaller time step or a coarser mesh.");
         Time = time; Rate = rate; StepSize = actual;
     }
     public Frame Snapshot()

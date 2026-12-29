@@ -10,7 +10,7 @@ public class SimulationTests
     [InlineData(LinearMethod.CG)]
     [InlineData(LinearMethod.LU)]
     [InlineData(LinearMethod.QR)]
-    [InlineData(LinearMethod.GaussSeidel)]
+    [InlineData(LinearMethod.Cholesky)]
     public void ImplicitMethodsMatchAnalyticalStep(LinearMethod method)
     {
         foreach (var scheme in new[] { Integrator.Implicit, Integrator.BDF2, Integrator.BDF3 })
@@ -33,15 +33,18 @@ public class SimulationTests
         }
     }
 
-    [Fact]
-    public void ImplicitMethodsAgreeOnCompositeBlock()
+    [Theory]
+    [InlineData(GeometryKind.Bar,4)]
+    [InlineData(GeometryKind.Plate,8)]
+    [InlineData(GeometryKind.Block,24)]
+    public void ImplicitMethodsAgreeOnCompositeBlock(GeometryKind geometry,int count)
     {
         double[]? expected = null;
         foreach (var method in Enum.GetValues<LinearMethod>())
         {
             var p = Wall with
             {
-                Options = new() { Geometry = GeometryKind.Block, Layers = 3, Scheme = Integrator.Implicit, Method = method, Dt = .02 },
+                Options = new() { Geometry = geometry, Layers = 3, Scheme = Integrator.Implicit, Method = method, Dt = .02 },
                 Shapes = [new(false, 2, 0, 2, 2, Material.Copper)],
                 Points = [new(new(.5, .5, .5), 80)]
             };
@@ -49,9 +52,9 @@ public class SimulationTests
             using var s = new Solver(p);
             for (int i = 0; i < 5; i++) s.Step();
             var t = s.Snapshot().Temperature;
-            Assert.Equal(24, t.Length);
+            Assert.Equal(count, t.Length);
             Assert.Equal(80, t[0]);
-            Assert.NotEqual(t[1], t[17]);
+            if(geometry==GeometryKind.Block) Assert.NotEqual(t[1], t[17]);
             expected ??= t;
             for (int j = 0; j < t.Length; j++) Assert.InRange(Math.Abs(t[j] - expected[j]), 0, 1e-6);
         }
@@ -113,5 +116,19 @@ public class SimulationTests
         Assert.Equal(1d, trace[0].Time);
         Assert.Equal(5000d, trace[^1].Time);
         Assert.All(trace, s => Assert.Equal(-s.Time, s.Value));
+    }
+    [Fact]
+    public void LargeQrIsRejectedBeforeAllocation()
+    {
+        var p=Wall with{ Width=46, Height=46, Options=new(){Geometry=GeometryKind.Block,Layers=46, Scheme=Integrator.BDF2,Method=LinearMethod.QR}};
+        Assert.Equal("settings.memory", Assert.Throws<InvalidDataException>(()=>new Solver(p)).Message);
+    }
+    [Fact]
+    public void SparseQrSupportsMoreThanFourHundredCells()
+    {
+        var p=Wall with{Width=25,Height=20,Options=new(){Scheme=Integrator.Implicit,Method=LinearMethod.QR, Dt=.05}};
+        using var s=new Solver(p);
+        s.Step();
+        Assert.True(s.Snapshot().Temperature[0]>20);
     }
 }
