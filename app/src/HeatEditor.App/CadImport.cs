@@ -13,9 +13,9 @@ sealed class CadCanvas : Control
         if (preview is not { } p) return;
         var points=p.Paths.Concat(p.Open).Concat(p.Removed).SelectMany(a=>a).ToArray();
         if (points.Length==0) return;
-        double scale=Math.Min((Bounds.Width-40)/Math.Max(.001,p.Width),(Bounds.Height-40)/Math.Max(.001,p.Height));
-        double left=points.Min(q=>q.X),top=points.Min(q=>q.Y);
-        Point Pixel(Position q)=>new((q.X-left-p.Width/2)*scale+Bounds.Width/2,(q.Y-top-p.Height/2)*scale+Bounds.Height/2);
+        double left=points.Min(q=>q.X),top=points.Min(q=>q.Y),width=points.Max(q=>q.X)-left,height=points.Max(q=>q.Y)-top;
+        double scale=Math.Min((Bounds.Width-40)/Math.Max(.001,width),(Bounds.Height-40)/Math.Max(.001,height));
+        Point Pixel(Position q)=>new((q.X-left-width/2)*scale+Bounds.Width/2,(q.Y-top-height/2)*scale+Bounds.Height/2);
         void Draw(Position[] line,IBrush brush,bool close)
         {
             if (line.Length<2) return;
@@ -44,6 +44,7 @@ sealed class CadImport : Window
     readonly Dictionary<string,Func<CadLayer>> layers=[];
     readonly TextBox units,scale,join,chord,remove;
     readonly ComboBox detail;
+    readonly CheckBox skip=new() { Name="skipOpen", Content=L("cadSkipOpen"), IsVisible=false };
     readonly Button apply;
     readonly Plate current;
     readonly Func<Stream> source;
@@ -88,6 +89,7 @@ sealed class CadImport : Window
         }
         units=Input("cadUnits",""); scale=Input("cadScale","1");
         join=Input("cadJoin","0.01"); chord=Input("cadChord","0"); remove=Input("cadRemove","0");
+        skip.IsCheckedChanged+=(_,_)=>Refresh(); inputs.Children.Add(skip);
         detail=Pick(["coarse","normal","fine"],1);
         inputs.Children.Add(Label(L("mesh"),14,true)); inputs.Children.Add(detail);
         inputs.Children.Add(Label(L("cadLayers"),15,true));
@@ -158,10 +160,11 @@ sealed class CadImport : Window
             double error=Number(chord);
             bool block=current.Options.Geometry==GeometryKind.Block;
             var settings=new CadOptions(Number(units),Number(scale),Number(join),error==0?null:error,Number(remove),
-                (MeshLevel)detail.SelectedIndex,layers.ToDictionary(k=>k.Key,k=>k.Value()),block?current.Nz:1,block?current.Depth:10);
+                (MeshLevel)detail.SelectedIndex,layers.ToDictionary(k=>k.Key,k=>k.Value()),block?current.Nz:1,block?current.Depth:10,skip.IsChecked==true);
             var view=await Task.Run(()=>drawing.Preview(settings,token),token);
             token.ThrowIfCancellationRequested();
             canvas.Show(view);
+            if (view.Open.Length>0) skip.IsVisible=true;
             stats.Text=$"{view.Width:G6} × {view.Height:G6} mm";
             warnings.Text=string.Join("\n",view.Warnings);
             if (view.Model is not { } p) return;

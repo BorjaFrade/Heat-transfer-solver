@@ -161,7 +161,30 @@ public sealed partial class CadDrawing
                 Path=side.Select(s=>s with { Start=new(s.Start.X-x,s.Start.Y-y) }).ToArray() },chain[0].Layer);
         }
         if (removed.Count>0) warnings.Add($"Removing {removed.Count} marked details.");
-        var all=paths.Concat(gaps).Concat(removed).SelectMany(a=>a).ToArray();
+        if (o.SkipOpen && !invalid && gaps.Count>0 && rings.Count>0)
+        {
+            // A chain around the whole part is a broken outline, not a stray line.
+            static (double Left,double Top,double Right,double Bottom) Box(IEnumerable<Position> q)
+            {
+                var a=q.ToArray();
+                return (a.Min(p=>p.X),a.Min(p=>p.Y),a.Max(p=>p.X),a.Max(p=>p.Y));
+            }
+            var part=Box(paths.SelectMany(p=>p));
+            bool Surrounds(Position[] chain)
+            {
+                var b=Box(chain);
+                return b.Left<=part.Left+tol && b.Top<=part.Top+tol && b.Right>=part.Right-tol && b.Bottom>=part.Bottom-tol;
+            }
+            if (gaps.Any(Surrounds)) warnings.Add("An open contour surrounds the part. Repair it before importing.");
+            else
+            {
+                warnings.RemoveAll(w=>w.StartsWith("Open contour on "));
+                warnings.Add($"Leaving out {gaps.Count} open lines.");
+                removed.AddRange(gaps); gaps.Clear();
+            }
+        }
+        // Lines left out may extend past the part and must not change its size.
+        var all=(gaps.Count==0 && paths.Count>0?paths:paths.Concat(gaps).Concat(removed)).SelectMany(a=>a).ToArray();
         if (all.Length==0) throw new InvalidDataException("No measurable contours.");
         double left=all.Min(q=>q.X),top=all.Min(q=>q.Y),w=all.Max(q=>q.X)-left,h=all.Max(q=>q.Y)-top;
         CadPreview Result(Plate? p,double area)=>new(p,paths.ToArray(),gaps.ToArray(),removed.ToArray(),warnings.ToArray(),w,h,area);

@@ -18,7 +18,10 @@
    in HeatSim enters the part. Text, dimensions, hatches and other unused
    entities are reported by type. Check reader warnings too.
 4. Red endpoints indicate an open chain. Check the reported gap before
-   adjusting the 0.01 mm join distance. Repair crossings, branches and
+   adjusting the 0.01 mm join distance. If the open lines are centre marks or
+   other annotations on the same layer as the part, select **Leave out open
+   lines**. They turn orange. An open contour around the whole part still
+   blocks the import. Repair crossings, branches and
    partial overlaps in CAD. Orange marks show the proposed removal of
    small loops and short chamfers or rounds between two straight edges.
    Use zero to disable cleanup. Check narrow ligaments before accepting.

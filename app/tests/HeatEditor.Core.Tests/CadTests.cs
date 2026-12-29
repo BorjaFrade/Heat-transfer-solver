@@ -218,6 +218,30 @@ public class CadTests(Xunit.Abstractions.ITestOutputHelper log)
     }
 
     [Fact]
+    public void OpenLinesCanBeLeftOut()
+    {
+        var cad=Drawing(d=>{
+            d.Entities.Add(Loop((0,0),(80,0),(80,40),(0,40)));
+            d.Entities.Add(new Circle(new XYZ(40,20,0),10));
+            d.Entities.Add(new Line(new XYZ(-15,20,0),new XYZ(95,20,0)));
+            d.Entities.Add(new Line(new XYZ(40,-15,0),new XYZ(40,55,0)));
+        });
+        Assert.Null(cad.Preview(new()).Model);
+        var r=cad.Preview(new(SkipOpen:true));
+        Assert.Equal(3200-100*PI,r.Area,6);
+        Assert.Equal(80,r.Width,9); Assert.Equal(40,r.Model!.Height,9);
+        Assert.Equal(2,r.Removed.Length);
+        Assert.Contains(r.Warnings,w=>w.Contains("Leaving out 2 open lines"));
+
+        var broken=Drawing(d=>{
+            var p=Loop((0,0),(80,0),(80,40),(0,40),(0,1)); p.IsClosed=false;
+            d.Entities.Add(p); d.Entities.Add(new Circle(new XYZ(40,20,0),10));
+        }).Preview(new(SkipOpen:true));
+        Assert.Null(broken.Model);
+        Assert.Contains(broken.Warnings,w=>w.Contains("surrounds the part"));
+    }
+
+    [Fact]
     public void SmallCurvesKeepTheirArea()
     {
         // A meshed circle loses 0.64 % of its area at this detail.
