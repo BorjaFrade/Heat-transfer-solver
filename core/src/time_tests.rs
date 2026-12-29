@@ -267,3 +267,28 @@ fn compare_cube_costs() {
         }
     }
 }
+
+#[test]
+fn automatic_steps_use_selected_integrator() {
+    for order in 0..=3 {
+        let mut last = f64::INFINITY;
+        for accuracy in [0.5, 0.1, 0.02] {
+            let mut s = bar(40, 0.00025, order, 0., 0.5, accuracy);
+            let initial = s.dt;
+            let mut changed = false;
+            for _ in 0..10000 {
+                assert!(s.step());
+                changed |= s.dt != initial;
+                if s.time == 0.5 {
+                    break;
+                }
+            }
+            assert_eq!(s.time, 0.5);
+            assert_eq!(changed, order != 0);
+            let e = wall_error(&s);
+            eprintln!("auto {order} {accuracy}: {e}");
+            assert!(e < 1. && (order == 0 || e < last));
+            last = e;
+        }
+    }
+}

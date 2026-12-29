@@ -56,6 +56,8 @@ pub(super) struct Session {
     older: Vec<f64>,
     h1: f64,
     h2: f64,
+    h3: f64,
+    third: Vec<f64>,
     interval: f64,
     next_output: f64,
     method: String,
@@ -198,7 +200,7 @@ impl Input {
             }
         }
         let stable = if limit.is_finite() { 0.9 * limit } else { 0.01 };
-        let adaptive = self.order == 2 && self.dt == 0.;
+        let adaptive = self.order != 0 && self.dt == 0.;
         let dt = if adaptive && limit.is_finite() {
             0.5 * limit
         } else if self.dt == 0. {
@@ -247,6 +249,12 @@ impl Input {
             older: vec![0.; n],
             h1: 0.,
             h2: 0.,
+            h3: 0.,
+            third: if adaptive && self.order == 3 {
+                vec![0.; n]
+            } else {
+                Vec::new()
+            },
             interval: self.dt,
             next_output: self.dt,
             method,
@@ -311,6 +319,18 @@ impl Session {
             2 => {
                 let w = dt / self.h1;
                 ((1. + 2. * w) / (1. + w), w * w / (1. + w), 0.)
+            }
+            3 if self.adaptive => {
+                // Differentiate the cubic through times 0, -dt, -x, -y
+                // at the new endpoint, then collect accepted increments.
+                let x = dt + self.h1;
+                let y = x + self.h2;
+                let b = -dt * dt * x / (y * (self.h1 + self.h2) * self.h2);
+                (
+                    1. + dt / x + dt / y,
+                    dt * dt * y / (x * self.h1 * self.h2) + b,
+                    b,
+                )
             }
             3 => (11. / 6., 7. / 6., -1. / 3.),
             _ => (1., 0., 0.),
@@ -377,7 +397,7 @@ impl Session {
             }
             return true;
         }
-        if self.order == 3 && self.h2 == 0. && h == self.dt {
+        if self.order == 3 && self.h2 == 0. && (self.adaptive || h == self.dt) {
             if !self.implicit(h, 1) {
                 return false;
             }
@@ -399,13 +419,43 @@ impl Session {
         }
         let order = match self.order {
             2 if self.h1 > 0. && (!self.adaptive || self.h2 > 0.) => 2,
+            3 if self.adaptive => 3,
             3 if h == self.dt && self.h1 == h && self.h2 == h => 3,
             _ => 1,
         };
         self.implicit(h, order)
     }
 
+    fn third_difference(&self, i: usize, h: f64) -> f64 {
+        let new = (self.work[i] / h - self.prev[i] / self.h1) / (h + self.h1);
+        let old = (self.prev[i] / self.h1 - self.older[i] / self.h2) / (self.h1 + self.h2);
+        (new - old) / (h + self.h1 + self.h2)
+    }
+
     fn local_error(&self, h: f64) -> f64 {
+        if self.order == 1 {
+            // Half the step times the change in slope, for constant loads.
+            return self
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| !r.pinned)
+                .map(|(i, r)| 0.5 * h * (r.off(&self.work) - r.sum * self.work[i]).abs() / r.mass)
+                .fold(0., f64::max);
+        }
+        if self.order == 3 && self.h3 > 0. {
+            // Fourth divided difference, retaining only accepted history.
+            let x = h + self.h1;
+            let y = x + self.h2;
+            let gamma = 1. + h / x + h / y;
+            let peak = self
+                .third
+                .iter()
+                .enumerate()
+                .map(|(i, old)| (self.third_difference(i, h) - old).abs())
+                .fold(0., f64::max);
+            return peak * h * h * x * y / (gamma * (y + self.h3));
+        }
         // Third divided difference at the four most recent times (§6).
         let gamma = (self.h1 + 2. * h) / (self.h1 + h);
         let mut largest: f64 = 0.;
@@ -447,21 +497,34 @@ impl Session {
                 h /= 2.;
                 self.dt = h;
             }
-            if self.adaptive && self.h2 > 0. {
+            if self.adaptive && (self.order == 1 || self.h2 > 0.) {
                 let error = self.local_error(h);
-                let ratio = (0.9 * (self.accuracy / error).cbrt()).clamp(0.2, 2.);
+                let scale = self.accuracy / error;
+                let growth = match self.order {
+                    1 => scale.sqrt(),
+                    3 if self.h3 > 0. => scale.sqrt().sqrt(),
+                    _ => scale.cbrt(),
+                };
+                let cap = if self.order == 3 { 1.4 } else { 2. };
+                let ratio = (0.9 * growth).clamp(0.2, cap);
                 if error > self.accuracy {
                     h *= ratio;
                     continue;
                 }
-                self.dt = if ratio >= 2. {
-                    (2. * h).min(self.max_dt)
+                self.dt = if ratio >= cap {
+                    (cap * h).min(self.max_dt)
                 } else {
                     h * ratio.min(1.)
                 };
             }
             break;
         }
+        if !self.third.is_empty() && self.h2 > 0. {
+            for i in 0..self.third.len() {
+                self.third[i] = self.third_difference(i, h);
+            }
+        }
+        self.h3 = self.h2;
         let mut max: f64 = 0.;
         for (v, &d) in self.t.iter_mut().zip(&self.work) {
             if !d.is_finite() {
