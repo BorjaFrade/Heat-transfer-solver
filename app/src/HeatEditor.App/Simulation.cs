@@ -5,52 +5,83 @@ namespace HeatEditor.App;
 
 // Only the worker touches the solver. A single atomic reference publishes a
 // complete field and its boundary fluxes. Discarding a session isolates old frames.
-sealed class Session(Plate plate)
+public enum Playback { RealTime, Fast, Max }
+
+sealed class Session(Plate plate, Playback speed)
 {
     readonly CancellationTokenSource stop = new();
     public volatile Frame? Latest;
+    // Keep early samples even when Max finishes before the first UI poll.
+    public readonly System.Collections.Concurrent.ConcurrentQueue<Frame> Early = new();
     public volatile bool Paused;
     public void Cancel() => stop.Cancel();
     public void Start() => _ = Task.Run(async () =>
     {
-        IThermalSolver solver = new Solver(plate);
-        var clock = Stopwatch.StartNew();
         try
         {
+            using IThermalSolver solver = new Solver(plate);
+            var clock = Stopwatch.StartNew();
+            var paint = Stopwatch.StartNew();
+            int samples = 0;
             while (!stop.IsCancellationRequested)
             {
-                if (Paused) { await Task.Delay(20, stop.Token); continue; }
-                clock.Restart();
-                double until = solver.Time + 0.6;
-                do
+                if (Paused)
                 {
-                    solver.Step();
-                } while (solver.Time < until && solver.Rate >= .002 && !stop.IsCancellationRequested &&
-                    !Paused && clock.ElapsedMilliseconds < 22);
-                Latest = solver.Snapshot();
-                if (Latest.Steady) break;
-                int delay = 33 - (int)clock.ElapsedMilliseconds;
-                if (delay > 0) await Task.Delay(delay, stop.Token);
+                    clock.Stop(); await Task.Delay(20, stop.Token); clock.Start(); continue;
+                }
+                solver.Step();
+                // Wait before publication, including the final frame. A long step
+                // should not make simulated time jump ahead of the playback clock.
+                while (speed != Playback.Max && solver.Time > clock.Elapsed.TotalSeconds * (speed == Playback.Fast ? 10 : 1))
+                {
+                    if (Paused) clock.Stop(); else clock.Start();
+                    await Task.Delay(5, stop.Token);
+                }
+                if (stop.IsCancellationRequested) break;
+                bool emit = paint.Elapsed.TotalMilliseconds >= 1000.0 / 30 || solver.Finished;
+                if (emit || samples < 12)
+                {
+                    var next = solver.Snapshot();
+                    if (emit) { Latest = next; paint.Restart(); }
+                    else if (samples < 12) Early.Enqueue(next);
+                    samples++;
+                    if (next.Finished) break;
+                }
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            var previous = Latest ?? new Frame(0, 0, Enumerable.Repeat(plate.Initial, plate.Count).ToArray(), new double[6], false, false, 0);
+            Latest = previous with { Error = e.Message };
+        }
     });
 }
 
 public partial class EditorViewModel
 {
     Session? session;
+    public Playback Speed { get; set; } = Playback.Max;
     [ObservableProperty] private Frame? frame;
-    public readonly List<(double Time, double Value)>[] Traces = [[], []];
-    public bool Running => session is { Paused: false } && Frame?.Steady != true;
+    public List<(double Time, double Value)>[] Traces { get; private set; } = [[], []];
+    readonly FieldHistory history = new();
+    public int SliceIndex { get; private set; }
+    public double SliceZ => Model.Nz == 1 ? 0 : (SliceIndex + .5) * Model.Dz;
+    public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }
+    public bool HasSession => session != null;
+    public bool Running => session is { Paused: false } && Frame?.Finished != true;
     public (double Min, double Max) Range
     {
         get
         {
             double lo = Model.Initial, hi = lo;
-            foreach (var e in Model.Edges.Where(e => e.Type != Kind.Insulated))
+            foreach (var e in Model.Edges.Take(Model.SideCount).Skip(Model.Radial && Model.Options.InnerRadius == 0 ? 1 : 0).Where(e => e.Type != Kind.Insulated))
             {
                 lo = Math.Min(lo, e.Value); hi = Math.Max(hi, e.Value);
+            }
+            foreach (var point in Model.Points.Where(pt => Model.Solid(pt.Position)))
+            {
+                lo = Math.Min(lo, point.Temperature); hi = Math.Max(hi, point.Temperature);
             }
             return (lo, Math.Max(lo + 1, hi));
         }
@@ -58,26 +89,39 @@ public partial class EditorViewModel
     public double? Temperature(Position pos)
     {
         int index = Model.Index(pos);
-        if (Model.At((index % Model.Nx + .5) * Model.Cell, (index / Model.Nx + .5) * Model.Cell) == Material.Void) return null;
-        return Frame?.Temperature[index] ?? Model.Initial;
+        if (!Model.Solid(pos)) return null;
+        return Frame?.Temperature[index] ??
+            Model.Points.FirstOrDefault(pt => Model.Index(pt.Position) == index)?.Temperature ?? Model.Initial;
     }
     public void Reset()
     {
         session?.Cancel(); session = null; Frame = null;
-        foreach (var trace in Traces) trace.Clear();
+        history.Clear(); SliceIndex = Math.Min(SliceIndex, Model.Nz - 1);
+        Traces = Model.Probes.Select(_ => new List<(double Time, double Value)>()).ToArray();
     }
     public void Pause() { if (session != null) session.Paused = true; }
+    public void Stop()
+    {
+        Reset();
+        Changed?.Invoke();
+    }
+    public void Restart()
+    {
+        Reset();
+        Toggle();
+    }
     public void Toggle()
     {
+        PlacingPoint = false;
         if (Running) Pause();
         else
         {
             Thermal = true;
-            if (Frame?.Steady == true) Reset();
+            if (Frame?.Finished == true) Reset();
             if (session == null)
             {
-                Sample(0); Sample(1);
-                session = new Session(Model);
+                session = new Session(Model, Speed);
+                RebuildTraces();
                 session.Start();
             }
             else session.Paused = false;
@@ -88,26 +132,39 @@ public partial class EditorViewModel
     {
         var next = session?.Latest;
         if (next == null || next == Frame) return false;
+        while (session!.Early.TryDequeue(out var sample)) history.Add(sample.Time, sample.Temperature);
         Frame = next;
-        Sample(0); Sample(1);
+        history.Add(next.Time, next.Temperature);
+        RebuildTraces();
         return true;
     }
-    void Sample(int i)
+    void RebuildTraces()
     {
-        var points = Traces[i];
-        if (Temperature(Model.Probes[i]) is not double temp) return;
-        double time = Frame?.Time ?? 0;
-        if (points.Count == 0 || points[^1].Time < time) points.Add((time, temp));
-        if (points.Count > 2048)
+        if (Traces.Length != Model.Probes.Length)
+            Traces = Model.Probes.Select(_ => new List<(double Time, double Value)>()).ToArray();
+        for (int i = 0; i < Traces.Length; i++)
         {
-            for (int j = 0; j < 1024; j++) points[j] = points[2 * j];
-            points.RemoveRange(1024, 1024);
+            var trace = Traces[i];
+            trace.Clear();
+            if (!HasSession && Frame == null) continue;
+            var point = Model.Probes[i];
+            if (!Model.Solid(point)) continue;
+            int cell = Model.Index(point);
+            double initial = Model.Points.FirstOrDefault(q => Model.Index(q.Position) == cell)?.Temperature ?? Model.Initial;
+            trace.Add((0, initial));
+            history.Sample(cell, trace);
         }
     }
+
+    public void ChangeProbes(Position[] positions, string[] names, string[] colors)
+    {
+        History.UpdateProbes(positions, names, colors);
+        RebuildTraces();
+        Changed?.Invoke();
+    }
+
     public void MoveProbe(int i, Position pos)
     {
-        Model.Probes[i] = pos;
-        Traces[i].Clear(); Sample(i);
-        Changed?.Invoke();
+        ChangeProbes(Replace(Model.Probes, i, pos), Model.ProbeNames, Model.ProbeColors);
     }
 }

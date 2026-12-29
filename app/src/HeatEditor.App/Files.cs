@@ -9,6 +9,7 @@ public partial class EditorWindow
     static readonly string Last = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HeatEditor", "last.json");
     static readonly FilePickerFileType Json = new("JSON") { Patterns = ["*.json"], AppleUniformTypeIdentifiers = ["public.json"] };
+    static readonly string PlaybackFile = Path.Combine(Path.GetDirectoryName(Last)!, "playback.txt");
     bool restored;
     void ConnectFiles()
     {
@@ -18,10 +19,13 @@ public partial class EditorWindow
         {
             try
             {
+                if (File.Exists(PlaybackFile) && Enum.TryParse<Playback>(File.ReadAllText(PlaybackFile), out var speed) && Enum.IsDefined(speed))
+                    vm.Speed = speed;
                 if (File.Exists(Last))
                 {
-                    var p = CaseFile.Read(File.ReadAllText(Last));
+                    var p = CaseFile.Read(File.ReadAllText(Last), out var replaced);
                     vm.Load(p);
+                    if (replaced) await MigrationNotice();
                 }
                 restored = true;
             }
@@ -34,6 +38,7 @@ public partial class EditorWindow
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Last)!);
                 WriteLocal(Last, vm.Model);
+                File.WriteAllText(PlaybackFile, vm.Speed.ToString());
             }
             catch (Exception error)
             {
@@ -49,7 +54,8 @@ public partial class EditorWindow
         File.WriteAllText(temp, CaseFile.Write(plate));
         File.Move(temp, path, true);
     }
-    async Task Report(Exception error)
+    Task MigrationNotice() => Message(L("migrationTitle"), L("migrationInfo"));
+    Task Report(Exception error)
     {
         string detail = error switch
         {
@@ -57,6 +63,11 @@ public partial class EditorWindow
             InvalidDataException => L("field") + ": " + error.Message,
             _ => error.Message
         };
+        return Message(L("error"), detail);
+    }
+
+    async Task Message(string title, string detail)
+    {
         var dialog = new Window
         {
             Title = L("title"),
@@ -72,7 +83,7 @@ public partial class EditorWindow
             Margin = new(22),
             Spacing = 16,
             Children ={
-            Label(L("error"),16,true),msg,Btn(L("close"),dialog.Close)}
+            Label(title,16,true),msg,Btn(L("close"),dialog.Close)}
         };
         await dialog.ShowDialog(this);
     }
@@ -87,8 +98,9 @@ public partial class EditorWindow
                 if (files.Count == 0) return;
                 using var file = files[0];
                 using var reader = new StreamReader(await file.OpenReadAsync());
-                var model = CaseFile.Read(await reader.ReadToEndAsync());
+                var model = CaseFile.Read(await reader.ReadToEndAsync(), out var replaced);
                 vm.Edit(model);
+                if (replaced) await MigrationNotice();
                 restored = true;
             }
             else
@@ -116,6 +128,8 @@ public partial class EditorWindow
 
     void Shortcut(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && vm.PlacingProbe) { vm.BeginProbe(); e.Handled = true; return; }
+        if (e.Key == Key.Escape && vm.PlacingPoint) { vm.BeginPoint(); e.Handled = true; return; }
         bool mod = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         if (mod && e.Key is Key.O or Key.S) Command(e.Key == Key.O ? "open" : "save");
         else if (e.Source is TextBox) return;

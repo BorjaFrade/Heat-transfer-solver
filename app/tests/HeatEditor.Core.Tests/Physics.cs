@@ -46,7 +46,7 @@ public class Physics(ITestOutputHelper log)
     }
     double Transient(double dx)
     {
-        var p = Wall(dx);
+        var p = Wall(dx) with { Options = new() { Scheme = Integrator.Explicit } };
         var s = new Solver(p);
         while (s.Time < .5) s.Step();
         var t = s.Snapshot().Temperature;
@@ -80,7 +80,7 @@ public class Physics(ITestOutputHelper log)
     [Fact]
     public void Maximum()
     {
-        var s = new Solver(Sample("bridge"));
+        var s = new Solver(Sample("bridge") with { Options = new() { Scheme = Integrator.Explicit } });
         for (int i = 0; i < 2000; i++)
         {
             s.Step();
@@ -111,7 +111,7 @@ public class Physics(ITestOutputHelper log)
     [InlineData("sink", 0, 87.9, 70.7)]
     public void Regression(string id, int seconds, double a, double b)
     {
-        var p = Sample(id);
+        var p = Sample(id) with { Options = new() { Scheme = Integrator.Explicit } };
         var s = new Solver(p);
         var watch = Stopwatch.StartNew();
         if (seconds > 0) while (s.Time < seconds) s.Step();
@@ -139,11 +139,27 @@ public class Physics(ITestOutputHelper log)
     }
     [Theory]
     [InlineData("steel", "wood", "domain.material")]
-    [InlineData("version\": 1", "version\": 2", "version")]
+    [InlineData("version\": 3", "version\": 4", "version")]
     [InlineData("radius\": 10", "radius\": -1", "shapes[0].radius")]
     public void Invalid(string find, string replace, string field)
     {
         var json = CaseFile.Write(Sample()).Replace(find, replace);
         Assert.Contains(field, Assert.Throws<InvalidDataException>(() => CaseFile.Read(json)).Message);
+    }
+    [Theory]
+    [InlineData(40, 76.4, 20.7)]
+    [InlineData(90, 85.0, 27.2)]
+    public void AdaptiveHole(int seconds, double a, double b)
+    {
+        var p = CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", "hole.json"))) with
+        {
+            Options = new() { Scheme = Integrator.BDF2, Accuracy = Accuracy.High, FinalTime = seconds, SteadyTolerance = 0 }
+        };
+        using var s = new Solver(p);
+        while (!s.Finished) s.Step();
+        Assert.Equal(seconds, s.Time);
+        var values = s.Snapshot().Temperature;
+        Check(values[p.Index(p.Probes[0])], a, .2);
+        Check(values[p.Index(p.Probes[1])], b, .2);
     }
 }

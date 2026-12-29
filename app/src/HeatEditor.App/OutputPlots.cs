@@ -10,7 +10,9 @@ public partial class EditorWindow
         var menu = new MenuFlyout();
         foreach (var key in new[] { "map", "traces" })
         {
-            var item = Named(new MenuItem { Header = L(key) }, L(key));
+            var title = L(key == "map" && vm.Model.OneDimensional ? "profile" : key);
+            var item = Named(new MenuItem { Header = title }, title);
+            item.IsEnabled = key != "traces" || vm.Model.Probes.Length > 0;
             item.Click += async (_, _) => await Export(key);
             menu.Items.Add(item);
         }
@@ -28,7 +30,9 @@ public partial class EditorWindow
             var bytes = RenderOutput(key);
             using var file = await StorageProvider.SaveFilePickerAsync(new()
             {
-                Title = L("export"), SuggestedFileName = key + ".png", DefaultExtension = "png",
+                Title = L("export"),
+                SuggestedFileName = key + ".png",
+                DefaultExtension = "png",
                 FileTypeChoices = [new FilePickerFileType("PNG") { Patterns = ["*.png"], AppleUniformTypeIdentifiers = ["public.png"] }]
             });
             if (file == null) return;
@@ -46,14 +50,24 @@ public partial class EditorWindow
         var p = vm.Model;
         var (lo, hi) = vm.Range;
         double time = vm.Frame?.Time ?? 0;
-        plot.Title($"{L(key)}   ·   {time:F2} s");
+        plot.Title($"{L(key == "map" && p.OneDimensional ? "profile" : key)}   ·   {time:G6} s");
+        if (key == "map" && p.OneDimensional)
+        {
+            var centers = Enumerable.Range(0, p.Nx).Select(p.Center).ToArray();
+            double offset = p.Radial ? p.Options.InnerRadius : 0;
+            var curve = plot.Add.Scatter(centers.Select(q => q.X + offset).ToArray(), centers.Select(q => vm.Temperature(q) ?? double.NaN).ToArray());
+            curve.Color = SP.Color.FromHex("B02A5F"); curve.LineWidth = 3; curve.MarkerSize = 4;
+            plot.XLabel(p.Radial ? "r (mm)" : "x (mm)"); plot.YLabel(L("heat") + " (°C)");
+            plot.Axes.SetLimits(offset, offset + p.Width, lo - .05 * (hi - lo), hi + .05 * (hi - lo));
+            return plot.GetImageBytes(1600, 900, SP.ImageFormat.Png);
+        }
         if (key == "map")
         {
             // The first row is the top edge. Keep the editor's downward y labels.
             var field = new double[p.Ny, p.Nx];
             for (int j = 0; j < p.Ny; j++)
-            for (int i = 0; i < p.Nx; i++)
-                field[j, i] = vm.Temperature(new((i + .5) * p.Cell, (j + .5) * p.Cell)) ?? double.NaN;
+                for (int i = 0; i < p.Nx; i++)
+                    field[j, i] = vm.Temperature(new((i + .5) * p.Dx, (j + .5) * p.Dy, vm.SliceZ)) ?? double.NaN;
             var heat = plot.Add.Heatmap(field);
             heat.Rectangle = new SP.CoordinateRect(0, p.Width, 0, p.Height);
             heat.Colormap = new SP.Colormaps.Inferno();
@@ -66,7 +80,7 @@ public partial class EditorWindow
                 LabelFormatter = y => y < 0 || y > p.Height ? "" : $"{p.Height - y:G5}"
             };
             plot.XLabel("x (mm)");
-            plot.YLabel("y (mm)");
+            plot.YLabel(p.OneDimensional ? "" : $"y (mm)  {SliceLabel(p)}");
             plot.Axes.SetLimits(0, p.Width, 0, p.Height);
             plot.Axes.Bottom.TickGenerator = new SP.TickGenerators.NumericAutomatic
             {
@@ -77,18 +91,18 @@ public partial class EditorWindow
         }
         else
         {
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < p.Probes.Length; i++)
             {
                 var history = vm.Traces[i].ToArray();
                 if (history.Length == 0 && vm.Temperature(p.Probes[i]) is double value)
                     history = [(time, value)];
                 if (history.Length == 0) continue;
                 var curve = plot.Add.Scatter(history.Select(q => q.Time).ToArray(), history.Select(q => q.Value).ToArray());
-                curve.LegendText = $"{L("probe")} {"AB"[i]} · {history[^1].Value:F1} °C";
+                curve.LegendText = $"{L("probe")} {p.ProbeNames[i]} · {history[^1].Value:F1} °C";
                 curve.LineWidth = 3;
                 curve.MarkerSize = history.Length == 1 ? 9 : 0;
-                curve.Color = SP.Color.FromHex(i == 0 ? "B02A5F" : "35294B");
-                if (i == 1) curve.LinePattern = SP.LinePattern.Dashed;
+                curve.Color = SP.Color.FromHex(p.ProbeColors[i][1..]);
+                if (i % 2 == 1) curve.LinePattern = SP.LinePattern.Dashed;
             }
             plot.XLabel(L("seconds"));
             plot.YLabel(L("heat") + " (°C)");

@@ -1,11 +1,22 @@
-# heat-solver-rs
+# HeatSim
 
-Transient heat conduction in Cartesian solids. The Rust core uses cell-centred
-finite volumes, backward Euler and Gauss–Seidel iteration. The C# console
-app calls Rust through P/Invoke and renders CSV results with ScottPlot.
-See [the numerical design](heat-conduction.tex) for the equations.
+HeatSim models transient conduction in bars, plates, blocks and radial
+cylindrical or spherical shells. The Avalonia desktop app and C# console
+share a Rust finite-volume engine via P/Invoke. ScottPlot renders results.
+The console uses backward Euler with sparse Cholesky.
 
-## Build and launch Thermal Editor
+| Task | Guide |
+|---|---|
+| Set up a simulation and inspect probes | [Desktop guide](app/README.md) |
+| Write or migrate a desktop case | [JSON v3](app/docs/file-format.md) |
+| Check equations and numerical limits | [Theory](heat-conduction.tex) · [Implemented methods](app/docs/numerics.md) |
+| Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
+| Generate the six release files | [Packaging](packaging/README.md) |
+
+## Build and launch HeatSim
+
+On macOS, `bash run.sh` builds and launches
+`app/src/HeatEditor.App/bin/Release/HeatSim.app` with its Dock icon.
 
 Install stable Rust with Cargo (edition 2024), the native linker for your
 Rust toolchain and the .NET 10 SDK. Use a graphical desktop with the
@@ -33,11 +44,11 @@ runs the Rust and C# test suites in Release. Build and test logs appear
 in the terminal. The [desktop editor](app/README.md) starts only if both
 builds and both test suites succeed. Any failure stops the script immediately.
 Keep the terminal open while the editor runs. Use `bash run.sh --build-only`
-to skip both tests and launch. The desktop editor uses its own 2D C# solver.
+to skip both tests and launch. Open **Settings** to choose geometry, mesh and integration method.
 
 ## Run the Rust solver through the C# console
 
-After either build command, run the following from the repository root.
+After a successful build, run the following from the repository root.
 The local library copy avoids changes to system library search paths.
 
 ```bash
@@ -50,6 +61,25 @@ done
 Edit a copy of an example JSON to configure a case. The app reports progress
 and saves a PNG next to each new CSV. Choose fresh CSV names on subsequent
 runs. A failed simulation can leave a partial CSV.
+
+### Reproduce the three-cell example
+
+Section 8 of the [LaTeX guide](heat-conduction.tex) uses a 30 mm bar
+with three cells, initially at 0 °C. Its ends are held at 100 and 0 °C.
+
+```bash
+mkdir -p results
+dotnet run -c Release --no-build --project app/cli -- examples/three-cell.json results/three-cell.csv
+```
+
+| Time | 5 mm | 15 mm | 25 mm |
+|---|---:|---:|---:|
+| 1 s | 55 °C | 20 °C | 5 °C |
+| 2 s | 72.25 °C | 34 °C | 9.75 °C |
+
+Run `tectonic heat-conduction.tex` to build the PDF. The guide distinguishes
+implemented algorithms from proposed extensions such as triangular grids
+and nonlinear radiation.
 
 ## Plot existing results
 
@@ -71,7 +101,11 @@ cargo test --release --manifest-path core/Cargo.toml
 dotnet test app/HeatEditor.sln -c Release
 ```
 
-## Rust case format and limits
+## Console case format and limits
+
+The console reads [bar.json](examples/bar.json), [plate.json](examples/plate.json)
+and [block.json](examples/block.json). The desktop uses a separate
+[versioned format](app/docs/file-format.md) with distances in millimetres.
 
 - cells and lengths_m follow x, y, z order. Use one cell and insulated
   faces along inactive axes. The grid supports up to one million cells.
@@ -79,9 +113,8 @@ dotnet test app/HeatEditor.sln -c Release
   temperature in °C or null for insulation.
 - conductivity (W/m/K), density (kg/m³), specific_heat (J/kg/K) and
   initial_c (°C) are uniform. Duration equals dt (seconds) times steps.
-- The solver stops when the maximum absolute row residual after scaling
-  by dt / cell heat capacity falls below 1e-9 K, or fails after 10,000 sweeps.
-- Radial grids, convection, heat generation and animations remain future work.
+- Radial grids, convection and fixed cells are available in the desktop app.
+  Neither interface currently supports volumetric heat generation.
 
 ## Bar check
 
@@ -94,6 +127,30 @@ estimate 20 + 80 erfc(x / (2 sqrt(alpha t))) gives a useful check
 (43.995 °C), with alpha = k / (density × specific heat).
 Tests also cover the three-cell example and insulated energy conservation.
 
+## Release packages
+
+On Apple Silicon, start Docker Desktop and run the following commands
+from the repository root to build all six packages in one invocation.
+
+```bash
+bash package.sh --check
+bash package.sh --all 1.2.3
+```
+
+Omit the version to use `core/Cargo.toml`. Use `bash package.sh` to package
+only the current host. The [packaging guide](packaging/README.md) describes
+prerequisites, checksums, signing and the alternative GitHub Actions workflow.
+For a clean build and tests without launching, run `bash run.sh --test-only`.
+
 ## License
 
 [MIT](LICENSE)
+
+## Sparse solver dependency
+
+The Rust core pins `faer` 0.24.4 (MIT) with only `std` and `sparse-linalg`.
+It provides sparse Cholesky, LU and QR with separate symbolic analysis
+and numerical factorisation in Rust. This keeps the solver portable without
+linking to a C sparse solver. The in-house conjugate gradient implementation
+uses diagonal preconditioning. See [numerical limits](app/docs/numerics.md)
+for the automatic selection rule.

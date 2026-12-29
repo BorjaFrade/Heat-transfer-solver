@@ -8,14 +8,20 @@ namespace HeatEditor.App;
 public partial class EditorWindow : Window
 {
     readonly EditorViewModel vm = new();
+    readonly Avalonia.Media.Imaging.Bitmap logo;
+    TextBlock appName = null!;
+    Button restart = null!, stop = null!;
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
-    readonly string[] presets = ["new", "hole", "sink", "bridge"];
-    readonly string[] edges = ["left", "right", "top", "bottom"];
+    readonly string[] presets = ["hole", "sink", "bridge"];
+    readonly string[] edges = ["left", "right", "top", "bottom", "front", "back"];
     public EditorWindow()
     {
         DataContext = vm;
         ConnectFiles();
         Opened += Review;
+        Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.ico")));
+        using var image = Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.png"));
+        logo = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(image, 96);
         Title = L("title"); Width = 1360; Height = 860; MinWidth = 960; MinHeight = 640;
         FontFamily = new(Assets + "#Onest");
         FontSize = 14;
@@ -28,8 +34,9 @@ public partial class EditorWindow : Window
         }
         Content = new Border { Child = grid };
         vm.Changed += Refresh;
+        SizeChanged += (_, _) => appName.IsVisible = Bounds.Width >= 1230;
         timer.Tick += (_, _) => { if (vm.Poll()) UpdateFrame(); }; timer.Start();
-        Closed += (_, _) => { timer.Stop(); vm.Reset(); };
+        Closed += (_, _) => { timer.Stop(); vm.Reset(); logo.Dispose(); };
         ActualThemeVariantChanged += (_, _) => Refresh();
         Refresh();
     }
@@ -39,8 +46,11 @@ public partial class EditorWindow : Window
         Dark = ActualThemeVariant == ThemeVariant.Dark;
         Background = Bg; Foreground = Fg; ((Border)Content!).Background = Bg;
         var top = new Grid { ColumnDefinitions = new("Auto,*,Auto") };
-        var left = Row(5);
-        left.Children.Add(Label(Title!, 17, true));
+        var left = Row(3);
+        appName = Label(Title!, 17, true);
+        appName.IsVisible = Bounds.Width >= 1230;
+        left.Children.Add(new Image { Source = logo, Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center });
+        left.Children.Add(appName);
         var examples = Btn(L("examples"), () => { }, L("examples") + "  ▾");
         examples.Background = PanelColor;
         var menu = new MenuFlyout();
@@ -52,7 +62,14 @@ public partial class EditorWindow : Window
         }
         examples.Flyout = menu;
         left.Children.Add(examples);
-        foreach (var (key, icon) in new[] { ("open", "M2,17 L2,4 L9,4 L11,7 L19,7 L19,10 M2,18 L5,10 L22,10 L19,18 Z"), ("save", "M3,3 L17,3 L21,7 L21,21 L3,21 Z M7,3 V10 H16 V3 M7,21 V14 H17 V21"), ("undo", "M9,4 L3,10 L9,16 M4,10 H15 A5,5 0 0 1 15,20 H11"), ("redo", "M15,4 L21,10 L15,16 M20,10 H9 A5,5 0 0 0 9,20 H13") })
+        foreach (var (key, icon) in new[]
+        {
+            ("new", "M4,2 H14 L20,8 V22 H4 Z M14,2 V8 H20 M8,14 H16 M12,10 V18"),
+            ("open", "M2,17 L2,4 L9,4 L11,7 L19,7 L19,10 M2,18 L5,10 L22,10 L19,18 Z"),
+            ("save", "M3,3 L17,3 L21,7 L21,21 L3,21 Z M7,3 V10 H16 V3 M7,21 V14 H17 V21"),
+            ("undo", "M9,4 L3,10 L9,16 M4,10 H15 A5,5 0 0 1 15,20 H11"),
+            ("redo", "M15,4 L21,10 L15,16 M20,10 H9 A5,5 0 0 0 9,20 H13")
+        })
         {
             var b = Btn(L(key), () => Command(key), new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = Soft, StrokeThickness = 1.8, Width = 24, Height = 24 });
             b.Padding = new(6); b.Background = Brushes.Transparent;
@@ -61,7 +78,9 @@ public partial class EditorWindow : Window
         }
         left.Children.Add(ExportMenu());
         Place(top, left, 0);
-        var right = Row(10);
+        var right = Row(3);
+        right.Children.Add(Btn(L("settings"), ConfigureSimulation));
+        right.Children.Add(Btn(L("materials"), () => EditMaterial(false)));
         var modes = Row(0);
         foreach (bool heat in new[] { false, true })
         {
@@ -72,8 +91,28 @@ public partial class EditorWindow : Window
         }
         right.Children.Add(Card(modes, 4, 13));
         var run = Btn(L("run"), vm.Toggle);
-        run.Background = Accent; run.Foreground = Ink("#ffffff", "#2A0F1C"); run.Height = 42; run.Width = 126; run.FontWeight = FontWeight.SemiBold;
+        run.Background = Accent; run.Foreground = Ink("#ffffff", "#2A0F1C"); run.Height = 42; run.Width = 112; run.FontWeight = FontWeight.SemiBold;
         right.Children.Add(run);
+        Button Playback(string key, Action action, string path)
+        {
+            var icon = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse(path),
+                Width = 24,
+                Height = 24,
+                Stroke = Fg,
+                StrokeThickness = 2,
+                Fill = key == "stop" ? Fg : Brushes.Transparent
+            };
+            var button = Btn(L(key), action, icon);
+            button.Background = PanelColor;
+            button.Width = button.Height = 42;
+            button.Padding = new(6);
+            right.Children.Add(button);
+            return button;
+        }
+        restart = Playback("restart", vm.Restart, "M4,4 V10 H10 M4,10 A8,8 0 1 1 5,16");
+        stop = Playback("stop", vm.Stop, "M6,6 H18 V18 H6 Z");
         Place(top, right, 2); header.Content = top;
         var work = new Grid();
         var dock = new StackPanel { Spacing = 3 };
@@ -85,7 +124,7 @@ public partial class EditorWindow : Window
                 new TextBlock{Text=icon,FontSize=22,HorizontalAlignment=HorizontalAlignment.Center},Label(L(key=="rect"?"short":key),12)}
             });
             b.Background = Brushes.Transparent; b.Width = 64; b.Padding = new(1, 5);
-            b.IsEnabled = key is "rect" or "circle" || vm.Selection >= 0;
+            b.IsEnabled = key is "rect" or "circle" || vm.Selection >= 0 || (key == "delete" && vm.PointIndex >= 0);
             dock.Children.Add(b);
         }
         var tools = Card(dock, 5, 16); tools.HorizontalAlignment = HorizontalAlignment.Left; tools.VerticalAlignment = VerticalAlignment.Center;
@@ -96,14 +135,19 @@ public partial class EditorWindow : Window
     }
     void Command(string key)
     {
-        if (key is "undo" or "redo") vm.Undo(key == "redo");
+        if (key == "new")
+        {
+            var plate = EditorViewModel.Example("hole") with { Cell = 2, Options = new() { Level = MeshLevel.Normal }, Shapes = [], Edges = [new(), new(), new(), new(), new(), new()] };
+            vm.Thermal = false;
+            vm.Edit(plate);
+        }
+        else if (key is "undo" or "redo") vm.Undo(key == "redo");
         else FileAction(key);
     }
     void Preset(string key)
     {
-        var p = EditorViewModel.Example(key == "new" ? "hole" : key);
-        vm.Edit(key == "new" ? p with { Shapes = [], Edges = [new(), new(), new(), new()] } : p);
-        if (key != "new") vm.Toggle(); else vm.Mode(false);
+        vm.Edit(EditorViewModel.Example(key));
+        vm.Toggle();
     }
     partial void FileAction(string key);
     partial void Populate(Grid work, Button run);

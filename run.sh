@@ -2,12 +2,12 @@
 set -euo pipefail
 
 case "${1:-}" in
-    ""|--build-only) ;;
-    -h|--help) echo "Usage: bash run.sh [--build-only]"; exit 0 ;;
-    *) echo "Usage: bash run.sh [--build-only]" >&2; exit 2 ;;
+    ""|--build-only|--test-only) ;;
+    -h|--help) echo "Usage: bash run.sh [--build-only|--test-only]"; exit 0 ;;
+    *) echo "Usage: bash run.sh [--build-only|--test-only]" >&2; exit 2 ;;
 esac
 if (( $# > 1 )); then
-    echo "Usage: bash run.sh [--build-only]" >&2
+    echo "Usage: bash run.sh [--build-only|--test-only]" >&2
     exit 2
 fi
 
@@ -48,8 +48,17 @@ printf '\n[3/%s] Building C# editor and CLI (Release)\n' "$stages"
 dotnet build app/HeatEditor.sln --configuration Release --verbosity normal
 dotnet build app/cli/Heat.csproj --configuration Release --verbosity normal
 
-# Only the console app uses P/Invoke. Keep the native library next to Heat.dll.
+# MSBuild handles the desktop library. Keep the native library next to Heat.dll.
 cp "core/target/release/$library" app/cli/bin/Release/net10.0/
+if [[ $library == libheat_solver_rs.dylib && ${1:-} != --test-only ]]; then
+    # The Dock reads the application icon from the macOS bundle.
+    project=app/src/HeatEditor.App
+    bundle="$project/bin/Release/HeatSim.app/Contents"
+    mkdir -p "$bundle/MacOS" "$bundle/Resources"
+    cp "$project/Info.plist" "$bundle/"
+    cp "$project/Assets/HeatSim.icns" "$bundle/Resources/"
+    cp -R "$project/bin/Release/net10.0/." "$bundle/MacOS/"
+fi
 if [[ ${1:-} == --build-only ]]; then
     printf '\nRelease build complete. Tests and launch skipped.\n'
     exit 0
@@ -61,5 +70,12 @@ cargo test --release --locked --manifest-path core/Cargo.toml --target-dir core/
 printf '\n[5/6] Running C# tests (Release)\n'
 dotnet test app/HeatEditor.sln --configuration Release --no-build --logger "console;verbosity=normal"
 
-printf '\n[6/6] All tests passed. Starting Thermal Editor (Release)\n'
+if [[ ${1:-} == --test-only ]]; then
+    exit 0
+fi
+
+printf '\n[6/6] All tests passed. Starting HeatSim (Release)\n'
+if [[ -n ${bundle:-} && $library == libheat_solver_rs.dylib ]]; then
+    exec "$bundle/MacOS/HeatSim"
+fi
 exec dotnet run --project app/src/HeatEditor.App/HeatEditor.App.csproj --configuration Release --no-build

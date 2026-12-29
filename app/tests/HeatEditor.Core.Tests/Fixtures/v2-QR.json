@@ -1,0 +1,89 @@
+{
+  "version": 2,
+  "settings": {
+    "geometry": "Plate",
+    "scheme": "UnknownScheme",
+    "method": "QR",
+    "dt": 0.1,
+    "final_time": 1,
+    "steady_tolerance": 0,
+    "tolerance": 1E-09,
+    "iterations": 1000,
+    "layers": 5,
+    "inner_radius": 0,
+    "grid": false
+  },
+  "domain": {
+    "size_mm": [
+      100,
+      50
+    ],
+    "cell_mm": 5,
+    "material": "steel"
+  },
+  "initial_temperature": 20,
+  "shapes": [
+    {
+      "type": "circle",
+      "center": [
+        33,
+        25
+      ],
+      "radius": 10,
+      "material": "void"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        58,
+        14
+      ],
+      "size": [
+        24,
+        22
+      ],
+      "material": "copper"
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "temperature",
+      "value": 100
+    },
+    "right": {
+      "type": "convection",
+      "h": 200,
+      "ambient": 20
+    },
+    "top": {
+      "type": "insulated"
+    },
+    "bottom": {
+      "type": "insulated"
+    },
+    "front": {
+      "type": "insulated"
+    },
+    "back": {
+      "type": "insulated"
+    }
+  },
+  "probes": [
+    {
+      "name": "A",
+      "color": "#B02A5F",
+      "position": [
+        15,
+        25
+      ]
+    },
+    {
+      "name": "B",
+      "color": "#3986AB",
+      "position": [
+        90,
+        25
+      ]
+    }
+  ]
+}

@@ -18,6 +18,7 @@ public partial class EditorViewModel
         if (key == "copy" && Selection < 0) return;
         if (key == "delete")
         {
+            if (PointIndex >= 0) { RemovePoint(); return; }
             if (Selection < 0) return;
             list.RemoveAt(Selection);
             Edit(p with { Shapes = list.ToArray() });
@@ -55,6 +56,7 @@ public partial class EditorWindow
     {
         surface = new PlateView(vm, hover);
         work.Children.Insert(0, surface);
+        work.Children.Add(ModelControls());
         hover.HorizontalAlignment = HorizontalAlignment.Center;
         hover.VerticalAlignment = VerticalAlignment.Bottom;
         hover.Foreground = Soft; hover.IsHitTestVisible = false;
@@ -129,17 +131,57 @@ public partial class EditorWindow
             int n = fields.Children.Count;
             Place(fields, new StackPanel { Spacing = 3, Children = { Label(L(key) + " · " + unit, 12), input, error } }, n % 2, n / 2);
         }
-        if (i >= -1)
+        var heading = new Grid { ColumnDefinitions = new("*,Auto") };
+        Place(heading, Label(L("conditions"), 13, true), 0);
+        var addPoint = Btn(L(vm.PlacingPoint ? "cancel" : "addPoint"), vm.BeginPoint);
+        addPoint.Padding = new(8, 6);
+        addPoint.FontSize = 12;
+        addPoint.Background = Tint;
+        addPoint.Foreground = Accent;
+        Place(heading, addPoint, 1);
+        Add(heading);
+        if (vm.PlacingPoint) Add(Label(L("pointHint"), 13, true));
+        var sides = new Grid { ColumnDefinitions = new("*,*"), RowDefinitions = new("Auto,Auto,Auto"), RowSpacing = 5, ColumnSpacing = 6 };
+        for (int j = 0; j < p.SideCount; j++)
+        {
+            int side = j;
+            var edge = p.Edges[j];
+            string info = p.Radial && j == 0 && p.Options.InnerRadius == 0 ? L("insulated") : edge.Type == Kind.Insulated ? L("insulated") :
+                (edge.Type == Kind.Convection ? L("air") + " " : "") + $"{edge.Value:G5} °C";
+            var choice = Choice(SideLabel(p, j), () => vm.Select(-2 - side), i == -2 - j, null, info);
+            if (p.Radial && j == 0 && p.Options.InnerRadius == 0) choice.IsEnabled = false;
+            choice.Padding = new(8, 4);
+            Named(choice, SideLabel(p, j) + " " + info);
+            Place(sides, choice, j % 2, j / 2);
+        }
+        Add(sides);
+        Add(ProbeControls());
+        if (vm.PlacingProbe) Add(Label(L("pickProbe"), 12, true));
+        Add(new Border { Background = Line, Height = 1, Margin = new(0, 5) });
+        if (vm.PointIndex >= 0)
+        {
+            int index = vm.PointIndex;
+            var point = p.Points[index];
+            Add(Label($"{L("point")} {index + 1}", 17, true));
+            Add(Label(p.Solid(point.Position) ? L("pointInfo") : L("inactive"), 13));
+            Add(Label($"x = {point.Position.X:G6} mm    y = {point.Position.Y:G6} mm", 13));
+            Number("heat", point.Temperature, "°C", -200, 2000, value =>
+                vm.Edit(p with { Points = EditorViewModel.Replace(p.Points, index, point with { Temperature = value }) }, i));
+            Add(fields);
+            Add(Btn(L("removePoint"), vm.RemovePoint));
+        }
+        else if (i >= -1)
         {
             var s = i >= 0 ? p.Shapes[i] : null;
             var mat = s?.Material ?? p.Base;
-            Add(Label(L(s == null ? "plate" : s.Circle ? "circle" : "rect"), 17, true));
-            Add(Label(s == null ? $"{p.Width} × {p.Height} mm · {L("cell")} {p.Cell} mm" :
-                mat == Material.Void ? L("voidInfo") : $"k = {Solver.K(mat)} W/(m·K)", 13));
+            Add(Label(L(s == null ? p.Options.Geometry == GeometryKind.Plate ? "plate" : p.Options.Geometry.ToString().ToLowerInvariant() : s.Circle ? "circle" : "rect"), 17, true));
+            Add(Label(s == null ? $"{p.SizeText} · {L("cell")} {p.SpacingText}" :
+                mat == Material.Void ? L("voidInfo") : $"k = {Solver.K(mat, p.Custom)} W/(m·K)", 13));
             Section("material");
             var mats = new Grid { ColumnDefinitions = new("*,*"), RowDefinitions = new("Auto,Auto"), RowSpacing = 6, ColumnSpacing = 6 };
             foreach (var m in Enum.GetValues<Material>())
             {
+                if (m == Material.Custom) continue;
                 if (m == Material.Void && s == null) continue;
                 Place(mats, Choice(L(m.ToString().ToLowerInvariant()), () =>
                 {
@@ -147,6 +189,12 @@ public partial class EditorWindow
                 }, m == mat, m), (int)m % 2, (int)m / 2);
             }
             Add(mats);
+            Add(Choice(MaterialName(p, Material.Custom), () =>
+            {
+                if (p.Custom == null) EditMaterial(true);
+                else if (s == null) vm.Edit(p with { Base = Material.Custom });
+                else vm.SetShape(s with { Material = Material.Custom });
+            }, mat == Material.Custom, Material.Custom));
             if (s != null)
             {
                 Section("dimensions");
@@ -161,7 +209,7 @@ public partial class EditorWindow
         {
             int side = -i - 2;
             var edge = p.Edges[side];
-            Add(Label(L(edges[side]), 17, true)); Add(Label(L("edgeInfo"), 13));
+            Add(Label(SideLabel(p, side), 17, true)); Add(Label(L("edgeInfo"), 13));
             foreach (var (kind, key) in new[] { (Kind.Temperature, "fixed"), (Kind.Convection, "convection"), (Kind.Insulated, "insulated") })
             {
                 Add(Choice(L(key), () => vm.SetEdge(edge with { Type = kind }), edge.Type == kind, null, L(key + "Info")));
@@ -174,12 +222,19 @@ public partial class EditorWindow
                 Add(fields);
             }
         }
+        for (int j = 0; j < p.Points.Length; j++)
+        {
+            int index = j;
+            var pt = p.Points[j];
+            string value = p.Solid(pt.Position) ? $"{pt.Temperature} °C" : L("inactive");
+            Add(Choice($"{L("point")} {j + 1}  ·  {value}", () => vm.Select(-8 - index), i == -8 - j));
+        }
         Section("layers");
         for (int j = p.Shapes.Length - 1; j >= -1; j--)
         {
             int index = j;
             var s = j < 0 ? null : p.Shapes[j];
-            var layer = Choice(s == null ? L("plate") : L(s.Circle ? "circle" : "rect") + " " + (j + 1), () => vm.Select(index), i == j, s?.Material ?? p.Base);
+            var layer = Choice(s == null ? L(p.Options.Geometry == GeometryKind.Plate ? "plate" : p.Options.Geometry.ToString().ToLowerInvariant()) : L(s.Circle ? "circle" : "rect") + " " + (j + 1), () => vm.Select(index), i == j, s?.Material ?? p.Base);
             layer.Background = i == j ? Field : Brushes.Transparent;
             layer.Padding = new(8, 5);
             if (i == j && i >= 0)
