@@ -22,16 +22,15 @@
 The objective is to compute the temperature in every grid cell at successive
 times. A bar, a plate and a hollow sphere can all use the same linear
 solver. The geometry determines the cell volumes, face areas, distances
-and neighbours. HeatSim uses cell-centred finite volumes on Cartesian grids and in
-radially symmetric cylinders and spheres. The desktop editor supports
-insulation, imposed temperatures, convection and fixed cells. It assumes
-constant properties within each material, constant boundary data and
-zero internal generation. The console uses a homogeneous Cartesian grid
-with prescribed temperatures or insulation.
+and neighbours. HeatSim uses cell-centred volumes for bars and radial
+models, linear triangles for plates and extruded layers for blocks.
+The desktop supports insulation, prescribed temperatures, convection,
+inward flux and constant heat sources. The console uses a homogeneous
+Cartesian grid with prescribed temperatures or insulation.
 
-The Rust library also implements nodal triangles and extruded layers
-with prescribed flux and generation. These features are separate from
-the desktop case format. Angular grids and nonlinear physics remain planned.
+Each desktop case stores the drawing and mesh settings. Rust regenerates
+the mesh and assembles the equations. Angular grids and nonlinear physics
+remain planned.
 
 See \texttt{app/docs/numerics.md} for
 implementation limits and Section~8 for a reproducible example.
@@ -742,6 +741,14 @@ $h T_\infty A_t/3$ to the corresponding load. The default thickness
 is one metre. For a layered block use $e=\Delta z$ in each layer and
 connect homologous nodes by $k_t A_t/(3\Delta z)$ per triangle.
 At a block end the half-layer resistance is in series with the film.
+
+For a region with prescribed total power, divide by the active volume
+after resolving overlaps. A line with uniform surface load $q$ contributes
+$q e\ell/2$ at each endpoint of an embedded edge of length $\ell$.
+For a limited depth interval replace $e$ by the overlap with each layer.
+Distribute point power in proportion to these overlaps. The temperature
+at an ideal point source is mesh dependent. A finite disk models a
+physical contact.
 
 Three properties make this the method of choice.
 \begin{itemize}

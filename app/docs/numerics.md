@@ -5,7 +5,7 @@ See [the numerical guide](../../heat-conduction.tex) for the cell balance
 (Section 7) and the [three-cell console example](../../examples/three-cell.json)
 (Section 8). Section 5 describes the nodal Rust backend.
 
-The default plate has unit depth and nominally square cells. For equal X and Y spacings let d be the actual spacing in metres.
+The retained Cartesian reference solver uses unit depth and nominally square cells. For equal X and Y spacings let d be the actual spacing in metres.
 Cell p = x + nx (y + ny z), with z = 0 for plates, inherits the last shape containing
 its centre. Each solid cell stores temperature in °C with thermal mass
 C = ρc d² per metre of depth.
@@ -160,7 +160,7 @@ and checks that saved fields still supply historical samples.
 
 ## Nodal triangles in the Rust library
 
-The desktop still uses the cell solver described above. The new library
+The desktop uses nodal triangles for plates and extruded layers for blocks. The library
 uses metres, seconds, °C and W. A plate defaults to 1 m thickness to
 preserve the numerical value of historical W/m results. Divide power by
 thickness in metres for W/m. A block uses identical meshes in layers of
@@ -194,11 +194,12 @@ Extrapolated startup combines the two half-step loads minus the full-step
 load. Model::explicit_limit is 0.9 times the smallest free-node C/D.
 Prefer BDF2 when local refinement makes that global step too small.
 
-### Release checks at the backend checkpoint
+### Release checks for the triangular solver
 
 The static tests solve the reduced equations directly. The transient
 tests advance the normal Rust session. The examples below reconstruct
-the reference geometry in Rust independently of the desktop file reader.
+the reference geometry in Rust. Additional .NET tests reopen the original
+hole cases, check the v4 sink and run all three new examples via P/Invoke.
 
 | Quantity | Normal | Fine |
 |---|---:|---:|

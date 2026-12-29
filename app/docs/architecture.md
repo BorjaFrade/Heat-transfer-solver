@@ -12,9 +12,8 @@ Labels are stored in Assets/en.json. PlateView arranges native edge buttons
 above a custom surface. Skia records an immutable picture on the UI thread.
 The compositor replays it through an ICustomDrawOperation. Drawing shapes
 in order with clear blending for voids creates a geometric alpha mask.
-The heat image uses source-in blending and the contour strokes use
-source-atop. Eleven contour levels use linearly interpolated marching
-squares on cell centres. ScottPlot rebuilds each curve from the same retained temperature fields.
+Skia interpolates nodal colours and intersects triangle edges with
+isotherms. ScottPlot renders sampled maps and retained probe traces.
 
 ## State and concurrency
 
@@ -31,16 +30,22 @@ plus the latest frame. It halves sampling frequency when full.
 
 ## Native solver
 
-Solver implements IThermalSolver and owns a SafeHandle. It sends a
-rasterised case in SI units to hs_new once. Rust owns the assembled
-rows, time integration and factorisations. hs_step advances one accepted step and reports its duration.
-hs_step returns the time and maximum absolute rate. hs_snapshot copies the x-fastest temperature field and six inward boundary fluxes. hs_free releases the session.
+Solver handles bars and radial models. PlanarSolver owns a SafeHandle
+for plates and blocks. Both implement IThermalSolver. The planar adapter
+passes SI geometry, material and load inputs to hs_planar. The returned
+metadata contains the triangle indices, node coordinates and mesh quality.
+A spatial index accelerates barycentric queries. A separate cancellation
+flag lets a worker abandon obsolete mesh requests. Rust owns the assembled
+rows, time integration and factorisations. The planar calls are
+`hs_planar_step` for one accepted step, `hs_planar_field` for the layer-major
+temperature array, `hs_planar_info` for mesh metadata and energy rates,
+and `hs_planar_free` for disposal. The 1D path uses `hs_step`, `hs_snapshot`
+and `hs_free` with the original x-fastest layout.
 The CSV entry point builds a session from the console case format.
 
 ## Planar Rust library
 
-The first three geometry milestones are independent of Avalonia and the
-desktop ABI. [geometry.rs](../../core/src/geometry.rs) represents a closed
+The mesh and assembly modules are independent of Avalonia. [geometry.rs](../../core/src/geometry.rs) represents a closed
 contour by the starts of its sides. A side has a stable ID, signed sweep
 in radians, optional target size and a sorted list of fraction/tag pairs.
 A span ends at the next fraction or at 1. Each contour needs unique side
@@ -57,5 +62,5 @@ between batches. A single library operation can delay cancellation.
 [fem.rs](../../core/src/fem.rs) assembles the sparse free-node graph.
 It keeps the original rows for reactions, maps free indices to the full
 nodal field and shares the existing Rust session, factor cache and time
-controller. No mesh pointers cross the desktop ABI. The v3 reader, 1D
-models and desktop finite-volume sessions are unchanged at this checkpoint.
+controller. The v4 codec stores contours and loads independently of the generated mesh.
+The managed application receives copied vertex and temperature arrays.

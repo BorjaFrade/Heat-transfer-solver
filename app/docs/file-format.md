@@ -1,4 +1,4 @@
-# HeatSim desktop JSON v3
+# HeatSim desktop JSON v4
 
 Desktop cases store the problem definition in millimetres, seconds and °C.
 A reopened case starts at time zero. The [console](../../README.md#console-case-format-and-limits)
@@ -13,7 +13,12 @@ the centreline. The solver stops after 60 seconds.
 
 ```json
 {
-  "version": 3,
+  "version": 4,
+  "drawing": {
+    "outline":null,"thickness_mm":1000,"snap_mm":1,"per_metre":false,
+    "refinement":{"growth":0.2,"segments":32,"across":3,"edge":null,"hole":null},
+    "sources":[]
+  },
   "settings": {
     "geometry": {"type":"Bar","inner_radius":0,"depth_mm":0,"layers":1},
     "mesh": {"level":"Custom","spacing_mm":1},
@@ -48,9 +53,9 @@ Include all four groups and their fields. Unknown settings are rejected.
   intervals across `depth_mm`. Zero depth restores the legacy convention
   of depth equal to layers times spacing.
 - `mesh.level` accepts Coarse, Normal, Fine or Custom. `spacing_mm` is
-  the target. Each active dimension uses the nearest integer count,
-  with at least one cell. Actual spacing equals length divided by count.
-  The desktop limit is 250,000 cells.
+  the requested size for Custom. The 1D engine rounds its count and fits
+  the spacing to the length. The planar engine grades a triangular mesh.
+  The desktop limit is 250,000 nodes across all layers.
 - `time.mode` is Automatic with `dt` zero, or Fixed with a
   positive `dt`. Both modes accept Explicit, Implicit, BDF2 and BDF3.
   `accuracy` accepts Low, Normal or High. `linear_solver` accepts
@@ -81,8 +86,38 @@ clamped at the final face.
 - `probes` contains up to 12 items with unique 1–12 character names,
   hexadecimal RGB colors and positions. Probes inside voids have no reading.
 - Optional `fixed_points` contains entries such as
-  `{"position":[48.5,18.5],"temperature":100}`. Positions snap to cell
-  centres. Only one point per cell is allowed. Points in voids are inactive.
+  `{"position":[48.5,18.5],"temperature":100}`. Legacy and one-dimensional points snap to cell centres.
+  Planar v4 points keep their coordinates. Only one point per cell is allowed. Points in voids are inactive.
+
+### Geometry and loads in version 4
+
+The required `drawing` object records `thickness_mm`, `snap_mm`,
+`per_metre`, `outline`, `refinement` and `sources`. Mesh coordinates,
+connectivity, solver state and probe histories are recomputed on opening.
+A null outline uses the domain rectangle and its four named edges.
+The default rectangle orders its sides top, right, bottom, left. A circle
+has one side starting at the rightmost point. Positive angles turn
+clockwise on the screen.
+
+Custom shapes have a `contour` object. An outline uses the same structure.
+The shape stores its origin `x,y`, size `w,h` (radius in `w` for circles),
+material, optional `spacing`, optional `fixed_temperature` and `path`.
+Each path side has a local integer `id`, a relative `start` position,
+a signed `sweep` in degrees, optional spacing and ordered `parts`.
+The next start closes the previous side, including the final side.
+A part starts at a fraction in [0,1), starting with zero. Its condition
+contains `type`, `value`, `h`, `heat` and `total`. Total heat in W is
+divided by the exposed area. Otherwise heat is a flux in W/m².
+See [bracket.json](../../examples/bracket.json) for a complete contour.
+
+Refinement stores `growth`, `segments` per turn, elements `across`
+narrow gaps, and optional `edge` and `hole` sizes in mm. Preset levels
+supply their own values. A source specifies signed `power` and `total`.
+Region −1 means the entire solid and nonnegative indices refer to
+the shape list. A null region with position `a` gives a point. Adding
+`b` gives a line. Source positions have x, y and z fields. The block
+interval runs from `from` to `to` in mm, defaulting to full depth.
+Density units are W/m³ for zones and W/m² for lines. Point loads use W.
 
 ## Migration
 
@@ -95,8 +130,11 @@ Both versions preserve `cell_mm` as Custom spacing. A zero or absent
 step uses automatic BDF2. Positive steps keep the previous explicit or
 implicit scheme. Unknown schemes fall back to BDF2 with a warning.
 LU, QR and CG are preserved. Other v2 solver names load as Cholesky.
-The old linear tolerance and iteration count are discarded. Saving writes
-version 3.
+The old linear tolerance and iteration count are discarded. Version 3 keeps its grouped settings.
+Versions 1–3 inherit the four outer boundaries and insulated holes,
+use 1000 mm plate thickness and start with no heat sources. Saving writes
+version 4. The archived [sink](../tests/HeatEditor.Core.Tests/Fixtures/sink.json)
+retains the original insulated cutouts.
 
 ## Optional custom material
 
