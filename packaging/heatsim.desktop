@@ -4,5 +4,6 @@ Name=HeatSim
 Comment=Simulate transient heat conduction
 Exec=/opt/heatsim/HeatSim
 Icon=heatsim
+StartupWMClass=HeatSim
 Terminal=false
 Categories=Science;Engineering;
