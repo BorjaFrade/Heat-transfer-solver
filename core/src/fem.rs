@@ -3,7 +3,7 @@
 use super::{Cell, Session};
 use crate::{geometry::*, mesh::Mesh};
 use std::collections::BTreeMap;
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Deserialize)]
 pub struct Integration {
     pub order: u8,
     pub dt: f64,
@@ -22,7 +22,7 @@ impl Default for Integration {
         }
     }
 }
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
 pub struct Boundary {
     pub fixed: Option<f64>,
     pub h: f64,
@@ -72,6 +72,7 @@ pub struct Problem {
     /// Volumetric load by region, surface flux by line, watts by layer node.
     pub volume: BTreeMap<usize, f64>,
     pub lines: BTreeMap<Tag, f64>,
+    pub layer_lines: BTreeMap<(Tag, usize), f64>,
     pub watts: BTreeMap<usize, f64>,
     pub fixed: BTreeMap<usize, f64>,
 }
@@ -86,6 +87,7 @@ impl Default for Problem {
             faces: Default::default(),
             volume: Default::default(),
             lines: Default::default(),
+            layer_lines: Default::default(),
             watts: Default::default(),
             fixed: Default::default(),
         }
@@ -230,7 +232,11 @@ impl Problem {
                 }
             }
             for &([a, b], tag) in &m.lines {
-                if let Some(q) = self.lines.get(&tag) {
+                if let Some(q) = self
+                    .layer_lines
+                    .get(&(tag, z))
+                    .or_else(|| self.lines.get(&tag))
+                {
                     for i in [a + off, b + off] {
                         loads.push((
                             Port::Line(tag),
@@ -409,5 +415,36 @@ impl Problem {
             self.sides.insert(tag, bc);
         }
         Ok(())
+    }
+}
+
+impl Model {
+    /// Detect insulated components with a nonzero net source. Keep running
+    /// transient cases even when no equilibrium exists.
+    pub fn unbounded(&self) -> bool {
+        let mut seen = vec![false; self.rows.len()];
+        for seed in 0..seen.len() {
+            if seen[seed] {
+                continue;
+            }
+            let mut queue = vec![seed];
+            let mut power = 0.;
+            let mut sink = false;
+            while let Some(i) = queue.pop() {
+                if seen[i] {
+                    continue;
+                }
+                seen[i] = true;
+                let r = &self.rows[i];
+                let conductance: f64 = r.neighbors.iter().map(|v| v.1).sum();
+                sink |= self.fixed.contains_key(&i) || r.sum - conductance > 1e-12 * r.sum.abs();
+                power += r.source;
+                queue.extend(r.neighbors.iter().filter(|v| v.1 != 0.).map(|v| v.0));
+            }
+            if !sink && power.abs() > 1e-12 {
+                return true;
+            }
+        }
+        false
     }
 }

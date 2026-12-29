@@ -3,6 +3,7 @@ use super::*;
 fn bar(n: usize, d: f64, order: u8, dt: f64, end: f64, accuracy: f64) -> Session {
     let demo = n == 3;
     Input {
+        loads: None,
         dims: [n, 1, 1],
         dx: d,
         spacing: Some([d, 0.01, 0.01]),
@@ -199,6 +200,7 @@ fn explicit_substeps_respect_the_cap_and_land_on_each_requested_time() {
 fn cube(side: usize, method: &str) -> Session {
     let n = side.pow(3);
     Input {
+        loads: None,
         dims: [side; 3],
         dx: 1.,
         spacing: None,

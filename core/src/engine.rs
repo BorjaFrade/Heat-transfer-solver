@@ -9,6 +9,8 @@ use std::f64::consts::PI;
 
 #[derive(Deserialize)]
 struct Input {
+    #[serde(default)]
+    loads: Option<CellLoads>,
     dims: [usize; 3],
     dx: f64,
     spacing: Option<[f64; 3]>,
@@ -27,6 +29,12 @@ struct Input {
     method: String,
 }
 
+#[derive(Deserialize)]
+struct CellLoads {
+    regions: Vec<usize>,
+    zones: Vec<(usize, f64, bool)>,
+    ends: [(f64, bool); 2],
+}
 #[derive(Default, Clone)]
 struct Cell {
     // See heat-conduction.tex §2. Before scaling, mass is rho*c_p*V,
@@ -121,6 +129,27 @@ impl Input {
         {
             return None;
         }
+        let mut generation = vec![0.; n];
+        if let Some(loads) = &self.loads {
+            if loads.regions.len() != n || ny * nz != 1 {
+                return None;
+            }
+            for &(region, power, total) in &loads.zones {
+                let active = |i: usize| loads.regions[i] == region && self.k[i] > 0.;
+                let volume: f64 = (0..n)
+                    .filter(|&i| active(i))
+                    .map(|i| self.metric(i).0)
+                    .sum();
+                if volume <= 0. {
+                    return None;
+                }
+                for (i, q) in generation.iter_mut().enumerate() {
+                    if active(i) {
+                        *q += if total { power / volume } else { power };
+                    }
+                }
+            }
+        }
         let mut rows = vec![Cell::default(); n];
         let mut faces = Vec::new();
         let mut limit = f64::INFINITY;
@@ -132,6 +161,7 @@ impl Input {
             }
             let (volume, area) = self.metric(i % nx);
             row.mass = self.capacity[i] * volume;
+            row.source = generation[i] * volume;
             if k < 0. || row.mass <= 0. || !row.mass.is_finite() {
                 return None;
             }
@@ -176,6 +206,23 @@ impl Input {
                         2 => 1. / (half(k, !low) + 1. / (a * h)),
                         _ => 0.,
                     };
+                    if let Some(loads) = &self.loads
+                        && s < 2
+                        && kind != 1
+                    {
+                        let (heat, total) = loads.ends[s];
+                        let applied = if total { heat } else { heat * a };
+                        // A film and a heater share the same exterior surface.
+                        let inward = if kind == 2 {
+                            applied * g / (a * h)
+                        } else {
+                            applied
+                        };
+                        if inward != 0. {
+                            row.source += inward;
+                            faces.push((s, i, 0., inward));
+                        }
+                    }
                     if g > 0. {
                         faces.push((s, i, g, v));
                         row.sum += g;
@@ -319,6 +366,7 @@ impl Cell {
 impl Session {
     pub(super) fn from_case(case: &super::Case, spacing: [f64; 3], n: usize) -> Option<Self> {
         Input {
+            loads: None,
             dims: case.cells,
             dx: spacing[0],
             spacing: Some(spacing),
@@ -654,7 +702,7 @@ unsafe extern "C" fn hs_snapshot(handle: *const Session, t: *mut f64, flux: *mut
     unsafe { std::ptr::copy_nonoverlapping(s.t.as_ptr(), t, s.t.len()) };
     for &(side, i, g, v) in &s.faces {
         unsafe {
-            *flux.add(side) += g * (v - s.t[i]);
+            *flux.add(side) += if g == 0. { v } else { g * (v - s.t[i]) };
         }
     }
 }

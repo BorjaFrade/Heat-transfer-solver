@@ -1,0 +1,140 @@
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+using System.Text;
+using System.Text.Json;
+
+namespace HeatEditor.Core;
+
+// A region of -1 is the base material. Line and point sources have no region.
+public record Source(double Power, bool Total = true, int? Region = null, Position? A = null,
+    Position? B = null, double From = 0, double? To = null);
+public record Refinement(double Growth = .2, int Segments = 32, int Across = 3, double? Edge = null, double? Hole = null);
+public partial record Plate
+{
+    public Source[] Sources { get; init; } = [];
+    public Refinement Refinement { get; init; } = new();
+    public double Snap { get; init; } = 1;
+    public bool PerMetre { get; init; }
+    public double Target => Options.Level == MeshLevel.Custom ? Cell : Math.Min(Width, Height) /
+        (Options.Level == MeshLevel.Coarse ? 6 : Options.Level == MeshLevel.Fine ? 24 : 12);
+    public Refinement Effective => Options.Level == MeshLevel.Custom ? Refinement :
+        new(Segments: Options.Level == MeshLevel.Coarse ? 16 : Options.Level == MeshLevel.Fine ? 64 : 32);
+}
+
+public record GridData(double[][] Points, int[][] Triangles, Dictionary<int,double> Lengths,
+    double Angle, double Min, double Max, int Merged, double Step, double? Limit, bool Unbounded)
+{
+    public SideKey[] Keys { get; set; } = [];
+    public double Area(SideKey key, Plate p) => Lengths.GetValueOrDefault(Array.IndexOf(Keys,key)) * p.ThicknessMm / 1000;
+    public Func<double[],double>? Probe(Position q, int layer)
+    {
+        double x=q.X/1000, y=q.Y/1000;
+        int offset=layer*Points.Length;
+        foreach(var f in Triangles)
+        {
+            var a=Points[f[0]]; var b=Points[f[1]]; var c=Points[f[2]];
+            double det=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+            double u=((x-a[0])*(c[1]-a[1])-(y-a[1])*(c[0]-a[0]))/det;
+            double v=((b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]))/det;
+            if(u>=-1e-8 && v>=-1e-8 && u+v<=1.00000001)
+                return t => (1-u-v)*t[offset+f[0]]+u*t[offset+f[1]]+v*t[offset+f[2]];
+        }
+        return null;
+    }
+}
+
+internal sealed class PlanarHandle : SafeHandleZeroOrMinusOneIsInvalid
+{
+    const string Lib="heat_solver_rs";
+    public PlanarHandle():base(true){}
+    internal sealed class Flag:SafeHandleZeroOrMinusOneIsInvalid
+    {
+        public Flag():base(true){}
+        protected override bool ReleaseHandle(){hs_drop_flag(handle);return true;}
+    }
+    [DllImport(Lib)] internal static extern Flag hs_flag();
+    [DllImport(Lib)] internal static extern void hs_cancel(Flag flag);
+    [DllImport(Lib)] static extern void hs_drop_flag(IntPtr flag);
+    [DllImport(Lib)] internal static extern PlanarHandle hs_planar(byte[] input,nuint len,Flag flag,[Out]byte[] error,nuint cap);
+    [DllImport(Lib)] static extern nuint hs_planar_info(PlanarHandle run,[MarshalAs(UnmanagedType.I1)]bool report,[Out]byte[]? buffer,nuint capacity);
+    [DllImport(Lib)] [return:MarshalAs(UnmanagedType.I1)] internal static extern bool hs_planar_step(PlanarHandle run,[Out]double[] state);
+    [DllImport(Lib)] [return:MarshalAs(UnmanagedType.I1)] internal static extern bool hs_planar_field(PlanarHandle run,[Out]double[] field,nuint count);
+    [DllImport(Lib)] static extern void hs_planar_free(IntPtr run);
+    protected override bool ReleaseHandle(){hs_planar_free(handle);return true;}
+    internal T Read<T>(bool report)
+    {
+        var length=hs_planar_info(this,report,null,0);
+        if(length==0) throw new InvalidDataException("Empty native result.");
+        var data=new byte[length];
+        if(hs_planar_info(this,report,data,length)!=length)throw new InvalidDataException("Result size mismatch.");
+        return JsonSerializer.Deserialize<T>(data,new JsonSerializerOptions{PropertyNameCaseInsensitive=true})!;
+    }
+}
+
+public sealed class PlanarSolver : IThermalSolver
+{
+    readonly PlanarHandle handle;
+    readonly Plate plate;
+    public GridData Grid {get;}
+    public double Time {get;private set;}
+    public double StepSize {get;private set;}
+    public double Rate {get;private set;}=double.PositiveInfinity;
+    bool Steady=> Rate<plate.Options.SteadyTolerance;
+    bool End=>plate.Options.FinalTime>0 && Time>=plate.Options.FinalTime;
+    public bool Finished=>Steady||End;
+    public void Dispose()=>handle.Dispose();
+    public PlanarSolver(Plate p,CancellationToken cancel=default)
+    {
+        plate=p;
+        var opt=p.Options;
+        var sizes=p.Effective;
+        var keys=new List<SideKey>();
+        double[] XY(Position q)=>[q.X/1000,q.Y/1000];
+        object Condition(Edge e)=>new { @fixed=e.Type==Kind.Temperature?(double?)e.Value:null,
+            h=e.Type==Kind.Convection?e.H:0,air=e.Value,flux=e.Heat };
+        object Ring(int i)
+        {
+            var s=p.Region(i);
+            var mat=i<0?p.Base:s.Material;
+            var sides=p.Boundary(i).Select((side,j)=>new {
+                start=XY(s.Along(j,0)),sweep=side.Sweep*Math.PI/180,
+                size=(side.Spacing??s.Spacing??(mat==Material.Void?sizes.Hole:sizes.Edge))/1000,
+                spans=side.Parts.Select((part,k)=>{keys.Add(new(i,j,k));return new[]{part.Start,keys.Count-1};}).ToArray()
+            }).ToArray();
+            return new {radius=s.Circle?s.W/1000:(double?)null,material=mat==Material.Void?null:(int?)mat,sides};
+        }
+        var rings=Enumerable.Range(-1,p.Shapes.Length+1).Select(Ring).ToArray();
+        var input=JsonSerializer.SerializeToUtf8Bytes(new {
+            rings,spots=p.Points.Where(pt=>p.Solid(pt.Position)).Select(pt=>new object[]{XY(pt.Position),p.Slice(pt.Position.Z),pt.Temperature}),
+            loads=p.Sources.Select(l=>new {region=l.Region+1,a=l.A is Position a?XY(a):null,b=l.B is Position b?XY(b):null,
+                power=l.Power,total=l.Total,z=new[]{l.From/1000,(l.To??p.ThicknessMm)/1000}}),
+            max=p.Target/1000,growth=sizes.Growth,segments=sizes.Segments,across=sizes.Across,
+            thickness=p.ThicknessMm/1000,layers=p.Nz,initial=p.Initial,
+            materials=Enum.GetValues<Material>().Select(m=>m==Material.Custom&&p.Custom==null?new double[]{0,0}:new[]{Solver.K(m,p.Custom),Solver.Capacity(m,p.Custom)}),
+            sides=keys.Select(k=>new object[]{Condition(p.Get(k)),p.Get(k).Total}),
+            faces=new[]{4,5}.Select(i=>Condition(p.Edges.ElementAtOrDefault(i)??new Edge())),
+            settings=new {order=(int)opt.Scheme,dt=opt.Dt,end=opt.FinalTime,method=opt.Method.ToString(),accuracy=opt.Accuracy switch{Accuracy.Low=>.5,Accuracy.High=>.02,_=>.1}}
+        });
+        using var flag=PlanarHandle.hs_flag();
+        using var registration=cancel.Register(()=>PlanarHandle.hs_cancel(flag));
+        var error=new byte[512];
+        handle=PlanarHandle.hs_planar(input,(nuint)input.Length,flag,error,512);
+        if(handle.IsInvalid){cancel.ThrowIfCancellationRequested();throw new InvalidDataException(Encoding.UTF8.GetString(error).TrimEnd('\0'));}
+        try{ Grid=handle.Read<GridData>(false);Grid.Keys=keys.ToArray();StepSize=Grid.Step; }
+        catch{handle.Dispose();throw;}
+    }
+    public void Step()
+    {
+        if(End)return;
+        var state=new double[2];
+        if(!PlanarHandle.hs_planar_step(handle,state))throw new ArithmeticException("The planar solve failed.");
+        StepSize=state[0]-Time;Time=state[0];Rate=state[1];
+    }
+    public Frame Snapshot()
+    {
+        var values=new double[Grid.Points.Length*plate.Nz];
+        if(!PlanarHandle.hs_planar_field(handle,values,(nuint)values.Length))throw new InvalidDataException("Invalid field size.");
+        var rates=Time==0?new Dictionary<string,double>():handle.Read<Dictionary<string,double>>(true);
+        return new(Time,Rate,values,new double[6],Steady,End,StepSize){Grid=Grid,Balance=rates};
+    }
+}

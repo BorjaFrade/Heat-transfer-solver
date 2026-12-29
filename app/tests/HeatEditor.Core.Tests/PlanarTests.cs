@@ -16,4 +16,29 @@ public class PlanarTests
         var all = q.ChangeSides(q.Keys(0), (_, e) => e with { Type = Kind.Temperature });
         Assert.All(all.Keys(0), k => Assert.Equal(0, all.Get(k).Heat));
     }
+    [Fact]
+    public void TotalSourcesAndDepthFractions()
+    {
+        var plate=Plate() with { Shapes=[],Options=new(){Geometry=GeometryKind.Block,Layers=4,DepthMm=4},
+            Sources=[new(5,Region:-1),new(-2,A:new(30,10),B:new(70,10),From:.5,To:2.5),new(1,A:new(50,20),From:2,To:3)]};
+        using var solver=new PlanarSolver(plate);
+        Assert.True(solver.Grid.Unbounded);
+        solver.Step();
+        var f=solver.Snapshot();
+        Assert.Equal(4,f.Balance["Stored"],7);
+        Assert.Equal(-2,f.Balance["Line(1)"],8);
+        Assert.NotNull(solver.Grid.Probe(new(50,20),2));
+    }
+    [Theory]
+    [InlineData(GeometryKind.Bar)]
+    [InlineData(GeometryKind.Cylinder)]
+    [InlineData(GeometryKind.Sphere)]
+    public void ZoneAndEndHeat(GeometryKind geometry)
+    {
+        var p=Plate() with {Shapes=[],Options=new(){Geometry=geometry,InnerRadius=5,Scheme=Integrator.Explicit},Sources=[new(5,Region:-1)]};
+        p.Edges[1]=new(Heat:2,Total:true);
+        using var s=new Solver(p);s.Step();
+        var f=s.Snapshot();
+        Assert.Equal(2,f.Flux[1],9);Assert.True(f.Temperature.All(t=>t>20));
+    }
 }
