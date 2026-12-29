@@ -95,11 +95,22 @@ public sealed partial class CadDrawing
             {
                 if (Length(a,b)>1e-8) pieces.Add(new(a,b,angle,layer,id));
             }
+            // Automatic error is capped by the sagitta of a circle meshed at the
+            // selected detail, taking half the short extent of the curve as radius.
+            double Tolerance(IEnumerable<Position> outline)
+            {
+                if (options.Chord!=null) return error;
+                var pts=outline.ToArray();
+                double w=pts.Max(p=>p.X)-pts.Min(p=>p.X),h=pts.Max(p=>p.Y)-pts.Min(p=>p.Y);
+                int turns=options.Detail==MeshLevel.Fine?64:options.Detail==MeshLevel.Coarse?16:32;
+                return Min(error,Max(Min(w,h)/2*(1-Cos(PI/turns)),1e-6*Max(w,h)));
+            }
             // Bound linear interpolation error by max |r''| times interval²/8.
             void Elliptic(Func<double,Position> point,Map map,double radius,double sweep)
             {
+                double allowed=Tolerance(Enumerable.Range(0,65).Select(i=>point(i/64d)));
                 double norm=Sqrt(map.A*map.A+map.B*map.B+map.C*map.C+map.D*map.D);
-                int n=checked((int)Max(4,Ceiling(Abs(sweep)*Sqrt(norm*radius/(8*error)))));
+                int n=checked((int)Max(4,Ceiling(Abs(sweep)*Sqrt(norm*radius/(8*allowed)))));
                 if (n>200000) throw new InvalidDataException("Increase chord tolerance.");
                 int id=++group;
                 for(int i=0;i<n;i++) Add(point((double)i/n),point((i+1d)/n),0,id);
@@ -117,6 +128,7 @@ public sealed partial class CadDrawing
                     if (!(w>0)) throw new InvalidDataException("Only positive spline weights are supported.");
                     return new XYZ(a.X*w,a.Y*w,w);
                 }).ToArray();
+                double allowed=Tolerance(control.Select(c=>new Position(c.X/c.Z,c.Y/c.Z)));
                 // Each positive-weight rational Bézier span lies in the convex
                 // hull of its projected controls. Test against the finite chord.
                 void Split(XYZ[] b,int level)
@@ -129,7 +141,7 @@ public sealed partial class CadDrawing
                     bool Close(Position p)
                     {
                         double t=Clamp(((p.X-a.X)*u+(p.Y-a.Y)*v)/Max(1e-30,u*u+v*v),0,1);
-                        return Length(p,new(a.X+t*u,a.Y+t*v))<=error;
+                        return Length(p,new(a.X+t*u,a.Y+t*v))<=allowed;
                     }
                     if (b.Select(Project).All(Close)) { Add(a,z,0,id); return; }
                     var right=new XYZ[degree+1];

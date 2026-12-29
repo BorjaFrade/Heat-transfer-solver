@@ -31,7 +31,8 @@ LINE, LWPOLYLINE, 2D POLYLINE, ARC, CIRCLE, ELLIPSE, SPLINE and nested
 INSERT are supported. Reflected XY entities are supported. Circular arcs
 and bulges stay analytic unless a transform changes their shape.
 Ellipses, transformed circles and positive-weight spline spans use grouped
-segments. Automatic chord error is one tenth of the nominal mesh target.
+segments. Automatic chord error is one tenth of the nominal mesh target, or
+less on small curves so that they follow their shape as closely as a circle does.
 Keep the join distance smaller than the shortest segment. Tight curves,
 near tangencies and intersections deserve visual inspection because
 validation and display sample arcs. A mixed-layer chain takes its material

@@ -201,6 +201,26 @@ public class CadTests(Xunit.Abstractions.ITestOutputHelper log)
     }
 
     [Fact]
+    public void SmallCurvesKeepTheirArea()
+    {
+        // A meshed circle loses 0.64 % of its area at this detail.
+        double Removed(Entity hole)=>4800-Drawing(d=>{
+            d.Entities.Add(Loop((0,0),(80,0),(80,60),(0,60)));
+            d.Entities.Add(hole);
+        }).Preview(new()).Area;
+        double ellipse=Removed(new Ellipse {Center=new(40,30,0),MajorAxisEndPoint=new(6,8,0),RadiusRatio=.4,EndParameter=Tau});
+        Assert.InRange(ellipse/(40*PI),.993,1);
+        var spline=new Spline {Degree=2};
+        // Rational quadratic circle of radius 5 with weights 1 and √½.
+        double q=Sqrt(.5);
+        spline.ControlPoints.AddRange([new(45,30,0),new(45,35,0),new(40,35,0),new(35,35,0),new(35,30,0),
+            new(35,25,0),new(40,25,0),new(45,25,0),new(45,30,0)]);
+        spline.Weights.AddRange([1,q,1,q,1,q,1,q,1]);
+        spline.Knots.AddRange([0,0,0,1,1,2,2,3,3,4,4,4]);
+        Assert.InRange(Removed(spline)/(25*PI),.993,1);
+    }
+
+    [Fact]
     public void Cubic()
     {
         var cad=Drawing(d=>{
