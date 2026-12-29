@@ -1,4 +1,5 @@
 {
+  "nodes": "nodes",
   "rangeWarning": "Warning · Temperature outside physical bounds. Reduce the step or refine the mesh.",
   "solveMode": "Calculation mode",
   "transient": "Transient",

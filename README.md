@@ -139,3 +139,10 @@ for units, validation results and limitations. Run the planar benchmarks with
 
 Rayon (MIT OR Apache-2.0) distributes large element and vector operations
 across CPU cores. Fixed-size reductions preserve the order of sums.
+
+## Continuous integration
+
+The tests workflow builds the editor, native engine and console on
+macOS, Windows and Linux for every push and pull request. It also
+compares the three console output fields with the editor engine.
+Set HEATSIM_LARGE=1 to include the half-million-node plate locally.

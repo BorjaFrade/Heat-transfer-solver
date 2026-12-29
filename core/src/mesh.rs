@@ -283,7 +283,7 @@ pub fn generate(
         let counts = [0, 1]
             .map(|i| (((b[i] - a[i]).abs() / (1.1 * s.max)).log2().ceil().max(0.)).exp2() as usize);
         let [nx, ny] = counts;
-        check(nx.saturating_mul(ny).saturating_mul(2))?;
+        check(nx.saturating_mul(ny))?;
         for j in 1..ny {
             check(c.num_vertices())?;
             let shift = 0.5 * (j % 2) as f64;
@@ -569,4 +569,24 @@ fn large_mesh_and_near_duplicate() {
     .unwrap();
     eprintln!("mesh {} nodes in {:?}", m.points.len(), start.elapsed());
     assert!(m.merged > 0 && m.points.len() > 20000);
+}
+
+#[test]
+fn layered_node_budget() {
+    // The staggered interior starts with at most nx*ny points.
+    // Count refinement vertices as they are generated.
+    let s = Sizing {
+        max: 0.004,
+        limit: 1_000_000 / 904,
+        ..Sizing::new(0.08, Level::Normal)
+    };
+    let m = generate(
+        &[Contour::rectangle(0, [0., 0.], 0.12, 0.08, Some(0))],
+        &[],
+        &[],
+        &s,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(m.points.len() * 904, 998_920);
 }

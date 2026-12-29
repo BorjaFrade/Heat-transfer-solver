@@ -139,6 +139,7 @@ public partial class EditorViewModel
             if (Frame?.Finished == true) Reset();
             if (session == null)
             {
+                building?.Cancel();
                 session = new Session(Model, Speed, Direct);
                 RebuildTraces();
                 session.Start();
@@ -152,8 +153,10 @@ public partial class EditorViewModel
         var next = session?.Latest;
         if (next == null || next == Frame) return false;
         while (session!.Early.TryDequeue(out var sample)) Record(sample);
+        bool firstGrid = Frame?.Grid == null && next.Grid != null;
         Frame = next;
         Record(next);
+        if (firstGrid) Changed?.Invoke();
         return true;
     }
     // FieldHistory may discard frames. Existing probes keep every sample

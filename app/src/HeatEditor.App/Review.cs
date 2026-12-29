@@ -197,6 +197,31 @@ public partial class EditorWindow
             vm.Load(CaseFile.Read(File.ReadAllText(file)));
             if (CaseFile.Write(vm.Model) != File.ReadAllText(file)) throw new InvalidDataException(file);
             File.Delete(file);
+            if (Environment.GetEnvironmentVariable("HEATSIM_LARGE") == "1")
+            {
+                var wall = new Plate(512,512,1,Material.Steel,0,[],
+                    [new(Kind.Temperature,10),new(Kind.Temperature,20),new(),new(),new(),new()],
+                    [new(256,256)]);
+                vm.Load(wall);
+                vm.StartMode(true);
+                await Task.Delay(250);
+                if (!vm.Running) throw new InvalidOperationException("Large solve ended before cancellation.");
+                watch.Restart();
+                vm.Stop();
+                Console.WriteLine($"Large plate Stop returned in {watch.Elapsed.TotalMilliseconds:F2} ms.");
+                if (vm.HasSession || watch.Elapsed.TotalSeconds >= .2)
+                    throw new InvalidOperationException("Slow Stop.");
+                vm.StartMode(true);
+                watch.Restart();
+                int ticks=0;
+                while (vm.Running && watch.Elapsed.TotalSeconds < 60) { await Task.Delay(50); ticks++; }
+                if (ticks < 3 || vm.Frame is not { Steady:true, Temperature.Length: >=500000 } ||
+                    vm.Temperature(wall.Probes[0]) is not double t || Math.Abs(t-15)>1e-6 ||
+                    vm.Traces.Any(series=>series.Count>0))
+                    throw new InvalidOperationException("Large steady solve failed. "+vm.Frame?.Error);
+                Console.WriteLine($"Large plate {vm.Frame.Temperature.Length} nodes, {ticks} UI updates, centre {t:G8} °C.");
+                Capture("large-steady");
+            }
             Console.WriteLine("Review complete");
         }
         catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }

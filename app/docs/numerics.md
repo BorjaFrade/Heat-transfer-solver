@@ -251,3 +251,11 @@ The error identifies a node in the offending region (one-based).
 For chip, bracket and heater the maximum differences from backward Euler
 at 1e-10 K/s were 1.0804e-8, 1.5324e-8 and 3.9543e-9 °C.
 Net inward power divided by the sum of absolute rates was below 9e-14.
+
+## Export verification
+
+The three converted example field CSV files matched the desktop adapter
+byte for byte on macOS. PyVista 0.49.3 read all three arrays in the
+plate and block PVD collections (40 times each). The block had 2970
+points and 4752 wedges, volume 0.000192 m³ and minimum scaled Jacobian
+0.64051. The steady block VTU also opened independently.

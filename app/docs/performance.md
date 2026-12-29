@@ -76,3 +76,13 @@ including meshing, Cholesky and field transfer. The 2D Cholesky allocation
 estimate allows 3 GiB. Other direct solvers retain the 1 GiB estimate.
 Cancelling CG during its fourth iteration took 1.17 ms on the smaller
 test plate. Native Cholesky has no interruption point during factorization.
+
+## Desktop and capacity checks
+
+The opt-in Avalonia review with HEATSIM_LARGE=1 stopped the large plate
+during setup in 1.69 ms of UI time. The second run completed with 39
+dispatcher continuations and a 15 °C centre probe on 529995 nodes.
+Stop discards the session immediately. Worker cleanup is asynchronous.
+The CLI also advanced one explicit step of 1e-8 s on a 1000000-cell bar
+and a 904-layer block with 1105 vertices per layer (998920 nodes).
+These two checks exercise storage and indexing only.
