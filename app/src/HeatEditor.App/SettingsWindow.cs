@@ -234,6 +234,9 @@ sealed class SettingsWindow : Window
         hints[scheme].Text = L(new[] { "feHint", "beHint", "bdf2Hint", "bdf3Hint" }[(int)integrator]);
         hints[mode].Text = L(fixedStep ? "manualHint" : integrator == Integrator.Explicit ? "stableStepHint" : "stepHint");
         method.IsEnabled = integrator != Integrator.Explicit;
+        method.Foreground = method.IsEnabled ? Fg : Soft;
+        method.Background = method.IsEnabled ? Field : Ink("#EAEAEA", "#333333");
+        ((TextBlock)fields[method].Children[0]).Foreground = method.IsEnabled ? Fg : Soft;
         hints[method].Text = L(method.IsEnabled ? "methodHint" : "unused");
         bool valid = true;
         double N(TextBox box, double min, double max)

@@ -44,9 +44,21 @@ public partial class EditorWindow
             combos.Single(c => c.Name == "stepMode").SelectedIndex = 1;
             combos.Single(c => c.Name == "integration").SelectedIndex = (int)Integrator.Implicit;
             controls.OfType<TextBox>().Single(c => c.Name == "spacingMm").Text = "5";
-            combos.Single(c => c.Name == "linear").SelectedIndex = (int)LinearMethod.LU;
-            combos.Single(c => c.Name == "integration").SelectedIndex = (int)Integrator.BDF3;
-            combos.Single(c => c.Name == "stepMode").SelectedIndex = 0;
+            var linear = combos.Single(c => c.Name == "linear");
+            var integration = combos.Single(c => c.Name == "integration");
+            linear.SelectedIndex = (int)LinearMethod.LU;
+            foreach (int mode in new[] { 1, 0 })
+            {
+                combos.Single(c => c.Name == "stepMode").SelectedIndex = mode;
+                integration.SelectedIndex = (int)Integrator.Explicit;
+                if (linear.IsEffectivelyEnabled || linear.Focus())
+                    throw new InvalidOperationException("Forward Euler must disable linear solver selection.");
+                await Task.Delay(250);
+                Capture(mode == 1 ? "explicit-fixed" : "explicit-auto", settings);
+                integration.SelectedIndex = (int)Integrator.BDF3;
+                if (!linear.IsEffectivelyEnabled || linear.SelectedIndex != (int)LinearMethod.LU)
+                    throw new InvalidOperationException("Linear solver selection was not restored.");
+            }
             await Task.Delay(500);
             Capture("implicit", settings);
             settings.GetVisualDescendants().OfType<Button>().Single(b => b.IsDefault)
