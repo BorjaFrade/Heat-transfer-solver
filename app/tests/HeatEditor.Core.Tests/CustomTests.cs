@@ -10,7 +10,7 @@ public class CustomTests
     [Fact]
     public void CustomCellUsesSpecifiedConductivityAndThermalMass()
     {
-        var solver = new Solver(Case());
+        var solver = new Solver(Case() with { Options = new() { Scheme = Integrator.Explicit } });
         double g = 2.0 * 110 * 45 / (110 + 45);
         double mass = 8500 * 380 * 1e-6;
         Assert.Equal(0.9 * mass / (220 + g), solver.StepSize, 12);

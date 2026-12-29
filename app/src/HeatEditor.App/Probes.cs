@@ -42,14 +42,14 @@ public partial class EditorWindow
         var p = vm.Model;
         var tools = Row();
         var mode = Btn(L(p.Options.Geometry == GeometryKind.Plate ? "plate2" : p.Options.Geometry.ToString().ToLowerInvariant()) +
-            $"  ·  {p.Nx} × {p.Ny} × {p.Nz}  ▾", ConfigureSimulation);
+            $"  ·  {p.SizeText}  ·  {L("distance")} {p.SpacingText}  ▾", ConfigureSimulation);
         mode.Background = PanelColor; mode.FontSize = 12;
         tools.Children.Add(mode);
         if (p.Nz > 1)
         {
             var slice = Named(new ComboBox
             {
-                ItemsSource = Enumerable.Range(0, p.Nz).Select(i => $"z = {(i + .5) * p.Cell:G5} mm").ToArray(),
+                ItemsSource = Enumerable.Range(0, p.Nz).Select(i => $"z = {(i + .5) * p.Dz:G5} mm").ToArray(),
                 SelectedIndex = vm.SliceIndex,
                 MinWidth = 130,
                 Background = PanelColor,

@@ -175,7 +175,7 @@ public partial class EditorWindow
             var s = i >= 0 ? p.Shapes[i] : null;
             var mat = s?.Material ?? p.Base;
             Add(Label(L(s == null ? p.Options.Geometry == GeometryKind.Plate ? "plate" : p.Options.Geometry.ToString().ToLowerInvariant() : s.Circle ? "circle" : "rect"), 17, true));
-            Add(Label(s == null ? $"{p.Width} × {p.Height} mm · {L("cell")} {p.Cell} mm" :
+            Add(Label(s == null ? $"{p.SizeText} · {L("cell")} {p.SpacingText}" :
                 mat == Material.Void ? L("voidInfo") : $"k = {Solver.K(mat, p.Custom)} W/(m·K)", 13));
             Section("material");
             var mats = new Grid { ColumnDefinitions = new("*,*"), RowDefinitions = new("Auto,Auto"), RowSpacing = 6, ColumnSpacing = 6 };

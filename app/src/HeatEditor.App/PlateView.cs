@@ -120,15 +120,15 @@ sealed partial class PlateView : Panel
             {
                 c.Clear(SKColors.Transparent);
                 using var mask = new SKPaint { Color = SKColors.White };
-                for (int j = 0; j < p.Nx; j++) if (p.Solid(p.Center(j))) c.DrawRect((float)(j * p.Cell), 0, (float)p.Cell, rect.Height, mask);
+                for (int j = 0; j < p.Nx; j++) if (p.Solid(p.Center(j))) c.DrawRect((float)(j * p.Dx), 0, (float)p.Dx, rect.Height, mask);
             }
             PaintHeat(c, rect);
         }
-        if (p.Options.Grid && p.Cell * zoom >= 3)
+        if (p.Options.Grid && p.Dx * zoom >= 3)
         {
             using var grid = new SKPaint { Color = SKColors.White.WithAlpha(100), StrokeWidth = (float)(.8 / zoom), BlendMode = SKBlendMode.SrcATop };
-            for (int j = 1; j < p.Nx; j++) c.DrawLine((float)(j * p.Cell), 0, (float)(j * p.Cell), rect.Height, grid);
-            for (int j = 1; j < p.Ny; j++) c.DrawLine(0, (float)(j * p.Cell), rect.Width, (float)(j * p.Cell), grid);
+            for (int j = 1; j < p.Nx; j++) c.DrawLine((float)(j * p.Dx), 0, (float)(j * p.Dx), rect.Height, grid);
+            for (int j = 1; j < p.Ny; j++) c.DrawLine(0, (float)(j * p.Dy), rect.Width, (float)(j * p.Dy), grid);
         }
         c.Restore();
         pen.Style = SKPaintStyle.Stroke;

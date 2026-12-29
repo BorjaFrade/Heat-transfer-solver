@@ -82,8 +82,8 @@ sealed partial class PlateView
                     double v = values[a] - level, w = values[b] - level;
                     if ((v < 0) == (w < 0)) continue;
                     double f = v / (v - w);
-                    hits[count++] = new((float)((a % nx + .5 + (b % nx - a % nx) * f) * p.Cell),
-                        (float)((a / nx + .5 + (b / nx - a / nx) * f) * p.Cell));
+                    hits[count++] = new((float)((a % nx + .5 + (b % nx - a % nx) * f) * p.Dx),
+                        (float)((a / nx + .5 + (b / nx - a / nx) * f) * p.Dy));
                 }
                 for (int e = 0; e < count; e += 2) { path.MoveTo(hits[e]); path.LineTo(hits[e + 1]); }
             }

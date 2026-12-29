@@ -6,7 +6,7 @@ namespace HeatEditor.App;
 
 public partial class EditorWindow
 {
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(34) };
     readonly AvaPlot chart = Named(new AvaPlot(), L("chart"));
     readonly TextBlock time = Named(Label("", 29, true), L("time")), status = Named(Label("", 13), L("status"));
     TextBlock[] readings = [];

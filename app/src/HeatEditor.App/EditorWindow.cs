@@ -137,7 +137,7 @@ public partial class EditorWindow : Window
     {
         if (key == "new")
         {
-            var plate = EditorViewModel.Example("hole") with { Shapes = [], Edges = [new(), new(), new(), new(), new(), new()] };
+            var plate = EditorViewModel.Example("hole") with { Cell = 2, Options = new() { Level = MeshLevel.Normal }, Shapes = [], Edges = [new(), new(), new(), new(), new(), new()] };
             vm.Thermal = false;
             vm.Edit(plate);
         }

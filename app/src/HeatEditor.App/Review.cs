@@ -30,15 +30,25 @@ public partial class EditorWindow
             var pending = settings.ShowDialog<Plate?>(this);
             await Task.Delay(500);
             Capture("settings", settings);
-            var combos = settings.GetVisualDescendants().OfType<ComboBox>().ToList();
-            combos[0].SelectedIndex = (int)GeometryKind.Block;
-            combos[1].SelectedIndex = (int)Integrator.Implicit;
+            var controls = settings.GetVisualDescendants().ToList();
+            controls.OfType<Button>().Single(b => b.Name == "Block").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            void Jump(string key) => controls.OfType<Button>().Single(b => b.Name == "jump" + key).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Jump("timeSection");
+            controls.OfType<ComboBox>().Single(c => c.Name == "stopAt").SelectedIndex = 2;
+            await Task.Delay(350);
+            Capture("time", settings);
+            Jump("geometry");
+            controls.OfType<Expander>().Single().IsExpanded = true;
+            await Task.Delay(250);
+            var combos = settings.GetVisualDescendants().OfType<ComboBox>();
+            combos.Single(c => c.Name == "stepMode").SelectedIndex = 1;
+            combos.Single(c => c.Name == "integration").SelectedIndex = (int)Integrator.Implicit;
             await Task.Delay(500);
             Capture("implicit", settings);
             settings.GetVisualDescendants().OfType<Button>().Single(b => b.IsDefault)
                 .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             var configured = await pending.WaitAsync(TimeSpan.FromSeconds(2));
-            if (configured?.Nz != 5 || configured.Options.Scheme != Integrator.Implicit) throw new InvalidOperationException("Settings failed.");
+            if (configured?.Options.Geometry != GeometryKind.Block || configured.Options.Scheme != Integrator.Implicit) throw new InvalidOperationException("Settings failed.");
             var brass = new CustomMaterial("Brass", 110, 8500, 380);
             vm.SaveMaterial(brass, false);
             var dialog = new MaterialDialog(vm, true) { FontFamily = FontFamily, RequestedThemeVariant = ActualThemeVariant };
@@ -68,6 +78,7 @@ public partial class EditorWindow
             if (vm.Model.Points.Length != 1) throw new InvalidOperationException("Point undo failed.");
             Console.WriteLine("Fixed points and insulated edges verified.");
             vm.Tool("circle"); vm.Tool("copy"); vm.Tool("delete"); vm.Undo(false); vm.Undo(true);
+            vm.Speed = Playback.Fast;
             foreach (string id in new[] { "hole", "sink", "bridge" })
             {
                 Preset(id);
@@ -98,6 +109,7 @@ public partial class EditorWindow
                 }
             }
             // Exercise the postprocessing path with a completed simulation.
+            vm.Speed = Playback.Max;
             Preset("sink");
             var watch = Stopwatch.StartNew();
             while (vm.Running && watch.Elapsed.TotalSeconds < 15) await Task.Delay(40);

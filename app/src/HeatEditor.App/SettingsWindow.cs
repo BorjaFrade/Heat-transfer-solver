@@ -7,198 +7,350 @@ public partial class EditorWindow
 {
     async void ConfigureSimulation()
     {
-        var dialog = new SettingsWindow(vm.Model) { FontFamily = FontFamily, RequestedThemeVariant = ActualThemeVariant };
+        var dialog = new SettingsWindow(vm.Model, vm.Speed) { FontFamily = FontFamily, RequestedThemeVariant = ActualThemeVariant };
         if (await dialog.ShowDialog<Plate?>(this) is { } next)
         {
+            vm.Speed = dialog.Speed;
             vm.Edit(next);
             vm.ShowSlice(next.Nz / 2);
         }
     }
-
     string SliceLabel(Plate p) => p.Nz > 1 ? $"z = {vm.SliceZ:G5} mm" : "";
 }
 
 sealed class SettingsWindow : Window
 {
     readonly Plate original;
-    readonly ComboBox geometry, scheme, method;
-    readonly CheckBox mesh;
-    readonly TextBox nx, ny, cell, layers, radius, initial, dt, end, rate;
-    readonly TextBlock preview = Label("", 14, true), error = Label("", 13), details = Label("", 13), hint = Label("", 13);
+    readonly TextBox width, height, depth, inner, outer, initial, spacing, duration, step, rate;
+    readonly ComboBox detail, stop, unit, precision, speed, mode, scheme, method;
+    readonly CheckBox grid, accept;
+    readonly TextBlock stats = Label("", 13, true), notice = Label("", 13), warning = Label("", 12), effective = Label("", 12), removed = Label("", 13);
+    readonly MeshPreview drawing = new();
+    readonly Dictionary<Control, StackPanel> fields = [];
+    readonly Dictionary<Control, TextBlock> hints = [];
+    readonly List<Button> shapes = [];
     readonly Button apply;
-    readonly Dictionary<TextBox, Control> groups = [];
+    GeometryKind kind;
+    Plate? candidate;
     bool ready;
     int revision;
-
-    public SettingsWindow(Plate plate)
+    public Playback Speed => (Playback)speed.SelectedIndex;
+    static string Format(double value) => value.ToString("G15", CultureInfo.InvariantCulture);
+    static TextBlock Wrap(string value, int size = 12)
     {
-        original = plate;
-        var opt = plate.Options;
-        Title = L("settings"); Width = 690; Height = 665; MinWidth = 620; MinHeight = 450;
+        var label = Label(value, size); label.TextWrapping = TextWrapping.Wrap; return label;
+    }
+
+    public SettingsWindow(Plate p, Playback playback = Playback.Max)
+    {
+        original = p;
+        var opt = p.Options;
+        kind = opt.Geometry;
+        Title = L("settings"); Width = 906; Height = 568; MinWidth = 740; MinHeight = 450;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Bg; Foreground = Fg;
-        var layout = new Grid { Margin = new(16), RowDefinitions = new("Auto,*,Auto"), RowSpacing = 12 };
-        Place(layout, Label(L("setup"), 22, true), 0);
-        var columns = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 12 };
-        var a = new StackPanel { Spacing = 10 };
-        var b = new StackPanel { Spacing = 10 };
-        Place(columns, Card(a, 18), 0); Place(columns, Card(b, 18), 1);
-        Place(layout, new ScrollViewer { Content = columns }, 0, 1);
-        a.Children.Add(Label(L("mesh"), 16, true));
-        geometry = Pick(a, "geometry", new[] { "bar", "plate2", "block", "cylinder", "sphere" }.Select(L).ToArray(), (int)opt.Geometry);
-        var sizes = new Grid { ColumnDefinitions = new("2*,*,*"), ColumnSpacing = 6 };
-        a.Children.Add(sizes);
-        TextBox Input(int column, string name, double value)
+        var layout = new Grid { Margin = new(14), RowDefinitions = new("Auto,*,Auto"), RowSpacing = 10 };
+        Place(layout, Label(L("setup"), 21, true), 0);
+        var columns = new Grid { ColumnDefinitions = new("1.15*,*"), ColumnSpacing = 12 };
+        Place(layout, columns, 0, 1);
+        var left = new StackPanel { Spacing = 10, Margin = new(0, 0, 8, 2) };
+        Place(columns, new ScrollViewer { Content = left }, 0);
+        var right = new StackPanel { Spacing = 8, Margin = new(0, 0, 8, 2) };
+        Place(columns, new ScrollViewer { Content = right }, 1);
+        var geo = Section(left, "geometry", ResetGeometry);
+        var types = new Grid { ColumnDefinitions = new("*,*,*,*,*"), ColumnSpacing = 4 };
+        string[] paths = ["M2 9H28V15H2Z", "M4 3H26V21H4Z", "M3 7H20V22H3ZM3 7L11 1H28V16L20 22M20 7L28 1", "M5 5A10 4 0 1 1 25 5A10 4 0 1 1 5 5M5 5V19A10 4 0 0 0 25 19V5", "M4 12A11 11 0 1 1 26 12A11 11 0 1 1 4 12M4 12Q15 20 26 12M15 1Q5 12 15 23"];
+        for (int i = 0; i < 5; i++)
         {
-            var panel = new StackPanel();
-            Place(sizes, panel, column);
-            return Number(panel, name, value);
+            var type = (GeometryKind)i;
+            var caption = L("shape" + type);
+            var icon = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(paths[i]), Width = 30, Height = 24, Stroke = Accent, StrokeThickness = 1.6, HorizontalAlignment = HorizontalAlignment.Center };
+            var label = Label(caption, 12); label.HorizontalAlignment = HorizontalAlignment.Center;
+            var button = Btn(caption, () => { kind = type; Refresh(); }, new StackPanel { Spacing = 4, Children = { icon, label } });
+            button.Name = type.ToString(); button.Padding = new(3, 7); button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Place(types, button, i); shapes.Add(button);
         }
-        cell = Input(0, "spacing", plate.Cell);
-        nx = Input(1, "nx", plate.Nx);
-        ny = Input(2, "ny", plate.Ny);
-        // Square cells link both counts. Only the focused field drives the others.
-        void Resize(TextBox source, double length)
+        geo.Children.Add(types);
+        var dims = Pair(geo);
+        width = Number(dims[0], "widthMm", p.Width, "widthHint");
+        height = Number(dims[1], "heightMm", p.Height, "heightHint");
+        inner = Number(dims[0], "inner", opt.InnerRadius, "innerHint");
+        outer = Number(dims[1], "outerMm", opt.InnerRadius + p.Width, "outerHint");
+        var extra = Pair(geo);
+        initial = Number(extra[0], "startTemp", p.Initial, "startHint");
+        depth = Number(extra[1], "depthMm", kind == GeometryKind.Block ? p.Depth : 10, "depthHint");
+        var mesh = Section(left, "mesh", ResetMesh);
+        var inputs = Pair(mesh);
+        detail = Pick(inputs[0], "level", ["coarse", "normal", "fine", "custom"], (int)opt.Level, "levelHint");
+        spacing = Number(inputs[1], "spacingMm", p.Cell, "spaceHint");
+        mesh.Children.Add(warning);
+        var time = Section(left, "timeSection", ResetTime);
+        stop = Pick(time, "stopAt", ["endOnly", "steadyOnly", "either"], opt.FinalTime == 0 ? 1 : opt.SteadyTolerance == 0 ? 0 : 2, "limitHint");
+        var limits = Pair(time);
+        duration = Number(limits[0], "endValue", opt.FinalTime > 0 ? opt.FinalTime : 60, "durationHint");
+        unit = Pick(limits[1], "unit", ["s", "min", "h"], 0, "unitHint", false);
+        var play = Pair(time);
+        precision = Pick(play[0], "precision", ["low", "normal", "high"], opt.Accuracy switch { Accuracy.Low => 0, Accuracy.High => 2, _ => 1 }, "precisionHint");
+        speed = Pick(play[1], "speed", ["1×", "10×", L("maxSpeed")], (int)playback, "speedHint", false);
+
+        var preview = new StackPanel { Spacing = 7 };
+        preview.Children.Add(Label(L("previewLabel"), 16, true));
+        preview.Children.Add(drawing);
+        preview.Children.Add(stats); preview.Children.Add(effective);
+        preview.Children.Add(removed);
+        accept = new CheckBox { Content = L("acceptRemoval"), Foreground = Fg };
+        accept.IsCheckedChanged += (_, _) => EnableApply();
+        preview.Children.Add(accept);
+        right.Children.Add(Card(preview));
+        var advanced = new StackPanel { Spacing = 9, Margin = new(0, 4) };
+        var restore = Btn(L("defaults"), ResetAdvanced); restore.HorizontalAlignment = HorizontalAlignment.Right;
+        advanced.Children.Add(restore);
+        var steps = Pair(advanced);
+        mode = Pick(steps[0], "stepMode", ["automatic", "fixedStep"], opt.Dt == 0 ? 0 : 1, "stepHint");
+        step = Number(steps[1], "stepSec", opt.Dt > 0 ? opt.Dt : .1, "fixedHint");
+        scheme = Pick(advanced, "integration", ["explicit", "implicit", "bdf2", "bdf3"], (int)opt.Scheme, "bdf2Hint");
+        method = Pick(advanced, "linear", ["automatic", "cholesky", "cg", "lu", "qr"], (int)opt.Method, "methodHint");
+        rate = Number(advanced, "steadyRate", opt.SteadyTolerance > 0 ? opt.SteadyTolerance : .002, "rateHint");
+        grid = new CheckBox { Content = L("grid"), IsChecked = opt.Grid, Foreground = Fg };
+        advanced.Children.Add(grid); advanced.Children.Add(Wrap(L("gridHint")));
+        grid.IsCheckedChanged += (_, _) => Refresh();
+        var expander = new Expander { Header = L("advanced"), Content = advanced, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        right.Children.Add(expander);
+        expander.PropertyChanged += (_, e) =>
         {
-            if (!source.IsFocused) return;
-            cell.Text = int.TryParse(source.Text, out int count) && count > 0 ?
-                (length / count).ToString("R", CultureInfo.InvariantCulture) : "";
+            if (e.Property == Expander.IsExpandedProperty && expander.IsExpanded)
+                Dispatcher.UIThread.Post(() => expander.BringIntoView(), DispatcherPriority.Background);
+        };
+        var shortcuts = Row();
+        shortcuts.HorizontalAlignment = HorizontalAlignment.Right;
+        foreach (var (key, section) in new[] { ("geometry", geo), ("mesh", mesh), ("timeSection", time) })
+        {
+            var jump = Btn(L(key), () =>
+            {
+                expander.IsExpanded = false;
+                section.BringIntoView();
+                if (key == "timeSection") stop.Focus();
+                else if (key == "mesh") detail.Focus();
+                else shapes[(int)kind].Focus();
+            });
+            jump.Name = "jump" + key;
+            shortcuts.Children.Add(jump);
         }
-        nx.TextChanged += (_, _) => Resize(nx, plate.Width);
-        ny.TextChanged += (_, _) => Resize(ny, plate.Height);
-        layers = Number(a, "depth", opt.Layers);
-        radius = Number(a, "inner", opt.InnerRadius);
-        initial = Number(a, "startTemp", plate.Initial);
-        mesh = Named(new CheckBox { Content = L("grid"), IsChecked = opt.Grid, Foreground = Fg }, L("grid"));
-        a.Children.Add(mesh);
-        a.Children.Add(preview);
-        a.Children.Add(details);
-        b.Children.Add(Label(L("solver"), 16, true));
-        scheme = Pick(b, "solver", [L("explicit"), L("implicit"), L("bdf2"), L("bdf3")], (int)opt.Scheme);
-        method = Pick(b, "linear", [L("automatic"),L("cholesky"),L("cg"),"LU","QR"], (int)opt.Method);
-        dt = Number(b, "timeStep", opt.Dt);
-        b.Children.Add(hint);
-        end = Number(b, "until", opt.FinalTime);
-        rate = Number(b, "steadyTol", opt.SteadyTolerance);
-        b.Children.Add(Label(L("stopRule"), 12));
-        var bottom = new Grid { ColumnDefinitions = new("*,Auto") };
-        foreach (var label in new[] { error, hint, details, preview }) label.TextWrapping = TextWrapping.Wrap;
-        error.Foreground = Accent;
-        Place(bottom, error, 0);
+        Place(layout, shortcuts, 0);
+        var bottom = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8 };
+        foreach (var label in new[] { stats, effective, warning, notice, removed }) label.TextWrapping = TextWrapping.Wrap;
+        warning.Foreground = removed.Foreground = notice.Foreground = Accent;
+        Place(bottom, notice, 0);
         var buttons = Row();
         var cancel = Btn(L("cancel"), () => Close()); cancel.IsCancel = true; buttons.Children.Add(cancel);
-        apply = Btn(L("apply"), () => { if (Read() is { } result) Close(result); });
+        apply = Btn(L("apply"), () => { if (candidate != null && applyEnabled) Close(candidate); });
         apply.IsDefault = true; apply.Background = Accent; apply.Foreground = Ink("#ffffff", "#2A0F1C"); buttons.Children.Add(apply);
         Place(bottom, buttons, 1); Place(layout, bottom, 0, 2);
         Content = new Border { Background = Bg, Child = layout };
-        ready = true;
-        Refresh();
+        Closed += (_, _) => { ready = false; revision++; };
+        ready = true; Refresh();
     }
 
-    ComboBox Pick(StackPanel parent, string key, string[] labels, int index)
+    StackPanel Section(StackPanel parent, string title, Action reset)
+    {
+        var section = new StackPanel { Spacing = 7 };
+        var top = new Grid { ColumnDefinitions = new("*,Auto") };
+        var button = Btn(L("defaults"), reset); button.FontSize = 12; button.Padding = new(8, 5);
+        Place(top, Label(L(title), 16, true), 0); Place(top, button, 1); section.Children.Add(top);
+        parent.Children.Add(Card(section)); return section;
+    }
+    static StackPanel[] Pair(StackPanel parent)
+    {
+        var row = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 10 };
+        var pair = new[] { new StackPanel(), new StackPanel() };
+        Place(row, pair[0], 0); Place(row, pair[1], 1); parent.Children.Add(row); return pair;
+    }
+    void FieldGroup(StackPanel parent, string key, Control input, string hint)
+    {
+        input.Name = key;
+        var help = Wrap(L(hint));
+        hints[input] = help;
+        fields[input] = new StackPanel { Spacing = 3, Children = { Label(L(key), 13, true), input, help } };
+        parent.Children.Add(fields[input]);
+    }
+    ComboBox Pick(StackPanel parent, string key, string[] labels, int index, string hint, bool translate = true)
     {
         var combo = Named(new ComboBox
         {
-            ItemsSource = labels,
+            ItemsSource = translate ? labels.Select(L).ToArray() : labels,
             SelectedIndex = index,
             Background = Field,
             Foreground = Fg,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             CornerRadius = new(10)
         }, L(key));
-        parent.Children.Add(combo);
+        FieldGroup(parent, key, combo, hint);
         combo.SelectionChanged += (_, _) => Refresh();
         return combo;
     }
-
-    TextBox Number(StackPanel parent, string key, double value)
+    TextBox Number(StackPanel parent, string key, double value, string hint)
     {
-        var box = Named(new TextBox { Text = value.ToString(CultureInfo.InvariantCulture), Background = Field, Foreground = Fg, CornerRadius = new(10) }, L(key));
-        groups[box] = new StackPanel { Spacing = 3, Children = { Label(L(key), 13), box } };
-        parent.Children.Add(groups[box]);
+        var box = Named(new TextBox { Text = Format(value), Background = Field, Foreground = Fg, CornerRadius = new(10) }, L(key));
+        FieldGroup(parent, key, box, hint);
         box.TextChanged += (_, _) => Refresh();
         return box;
     }
-
-    Plate? Read()
-    {
-        var kind = (GeometryKind)geometry.SelectedIndex;
-        var integrator = (Integrator)scheme.SelectedIndex;
-        var solver = (LinearMethod)method.SelectedIndex;
-        groups[layers].IsVisible = kind == GeometryKind.Block;
-        groups[radius].IsVisible = kind is GeometryKind.Cylinder or GeometryKind.Sphere;
-        method.IsVisible = integrator != Integrator.Explicit;
-        hint.Text = L(method.IsVisible ? "implicitInfo" : "stable");
-        details.Text = L(kind switch { GeometryKind.Bar => "oneInfo", GeometryKind.Cylinder or GeometryKind.Sphere => "radialInfo", _ => "meshInfo" });
-        bool valid = true;
-        double N(TextBox box, double min, double max, bool whole = false)
-        {
-            bool ok = double.TryParse(box.Text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) &&
-                v >= min && v <= max && (!whole || v == Math.Truncate(v));
-            box.BorderBrush = ok ? Line : Accent;
-            if (!ok) { valid = false; ToolTip.SetTip(box, string.Format(L("invalid"), min, max)); }
-            else ToolTip.SetTip(box, null);
-            return ok ? v : min;
-        }
-        try
-        {
-            var options = original.Options with
-            {
-                Geometry = kind,
-                Scheme = integrator,
-                Method = solver,
-                Grid = mesh.IsChecked == true,
-                Dt = N(dt, 0, 1e8),
-                FinalTime = N(end, 0, 1e10),
-                SteadyTolerance = N(rate, 0, 100),
-                InnerRadius = groups[radius].IsVisible ? N(radius, 0, 100000) : 0,
-                Layers = groups[layers].IsVisible ? (int)N(layers, 1, 1000, true) : original.Options.Layers
-            };
-            var p = original with { Options = options, Cell = N(cell, .01, Math.Min(original.Width, original.Height)), Initial = N(initial, -200, 2000) };
-            ny.IsEnabled = !p.OneDimensional;
-            if (!nx.IsFocused) nx.Text = p.Nx.ToString();
-            if (!ny.IsFocused) ny.Text = p.Ny.ToString();
-            if (!valid) throw new InvalidDataException("settings");
-            options.Validate(p);
-            Position Update(Position q) => new(q.X, p.OneDimensional ? p.Height / 2 : q.Y,
-                p.Nz == 1 ? 0 : original.Nz == 1 ? p.Center((p.Nz / 2) * p.Plane).Z : Math.Min(q.Z, p.Depth));
-            p = p with
-            {
-                Points = p.Points.Select(f => f with { Position = p.Center(p.Index(Update(f.Position))) }).ToArray(),
-                Probes = p.Probes.Select(Update).ToArray()
-            };
-            error.Text = "";
-            preview.Text = $"{p.Nx} × {p.Ny} × {p.Nz}  ·  {p.Count:N0} {L("cells")}";
-            return p;
-        }
-        catch (InvalidDataException ex)
-        {
-            preview.Text = "";
-            error.Text = L(ex.Message switch
-            {
-                "settings.memory" => "memory",
-                "fixed_points" => "collision",
-                "domain.cell_mm" or "domain.size_mm" => "meshError",
-                _ => "settingsError"
-            });
-            return null;
-        }
-    }
-
+    void ResetGeometry() { kind = GeometryKind.Plate; width.Text = outer.Text = "100"; height.Text = "50"; depth.Text = "10"; inner.Text = "0"; initial.Text = "20"; Refresh(); }
+    void ResetMesh() { detail.SelectedIndex = 1; Refresh(); }
+    void ResetTime() { stop.SelectedIndex = 1; unit.SelectedIndex = 0; duration.Text = "60"; precision.SelectedIndex = 1; speed.SelectedIndex = 2; Refresh(); }
+    void ResetAdvanced() { mode.SelectedIndex = method.SelectedIndex = 0; scheme.SelectedIndex = 2; step.Text = "0.1"; rate.Text = "0.002"; grid.IsChecked = false; Refresh(); }
+    bool applyEnabled => candidate != null && (!accept.IsVisible || accept.IsChecked == true);
+    void EnableApply() { if (ready) apply.IsEnabled = applyEnabled; }
     async void Refresh()
     {
         if (!ready) return;
         int id = ++revision;
-        var p = Read();
-        apply.IsEnabled = p != null;
-        if (p == null) return;
-        await Task.Delay(180);
-        if (id != revision || !IsVisible) return;
+        candidate = null; accept.IsChecked = false;
+        removed.IsVisible = accept.IsVisible = false;
+        EnableApply();
+        bool radial = kind is GeometryKind.Cylinder or GeometryKind.Sphere;
+        bool block = kind == GeometryKind.Block;
+        bool single = kind == GeometryKind.Bar || radial;
+        for (int i = 0; i < 5; i++)
+        {
+            shapes[i].Background = i == (int)kind ? Tint : Field;
+            shapes[i].BorderBrush = i == (int)kind ? Accent : Line;
+            shapes[i].BorderThickness = new(i == (int)kind ? 2 : 1);
+        }
+        fields[inner].IsVisible = fields[outer].IsVisible = radial;
+        fields[width].IsVisible = !radial; fields[height].IsVisible = !single;
+        ((TextBlock)fields[width].Children[0]).Text = L(single ? "lengthMm" : "widthMm");
+        fields[depth].IsVisible = block;
+        spacing.IsReadOnly = detail.SelectedIndex != 3;
+        fields[duration].IsVisible = fields[unit].IsVisible = stop.SelectedIndex != 1;
+        fields[rate].IsVisible = stop.SelectedIndex != 0;
+        bool fixedStep = mode.SelectedIndex == 1;
+        fields[scheme].IsVisible = fields[step].IsVisible = fixedStep;
+        precision.IsEnabled = !fixedStep;
+        hints[precision].Text = L(fixedStep ? "fixedAccuracy" : "precisionHint") + (fixedStep ? "" : new[] { " 0.5", " 0.1", " 0.02" }[precision.SelectedIndex] + " °C");
+        var integrator = fixedStep ? (Integrator)scheme.SelectedIndex : Integrator.BDF2;
+        hints[scheme].Text = L(new[] { "feHint", "beHint", "bdf2Hint", "bdf3Hint" }[(int)integrator]);
+        hints[mode].Text = L(fixedStep ? "manualHint" : "stepHint");
+        method.IsEnabled = integrator != Integrator.Explicit;
+        hints[method].Text = L(method.IsEnabled ? "methodHint" : "unused");
+        bool valid = true;
+        double N(TextBox box, double min, double max)
+        {
+            bool ok = double.TryParse(box.Text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v >= min && v <= max;
+            box.BorderBrush = ok ? Line : Accent;
+            if (!ok) valid = false;
+            ToolTip.SetTip(box, ok ? null : string.Format(L("invalid"), min, max));
+            return ok ? v : min;
+        }
+        hints[step].Text = L("fixedHint");
+        notice.Text = warning.Text = stats.Text = effective.Text = "";
         try
         {
-            double actual = await Task.Run(() => { using var solver = new Solver(p); return solver.StepSize; });
-            if (id == revision) preview.Text += $"\n{L("autoStep")}  {actual:G6} s";
+            double r = radial ? N(inner, 0, 100000) : 0;
+            double w = radial ? N(outer, r + 1, r + 10000) - r : N(width, 1, 10000);
+            double h = single ? original.Height : N(height, 1, 10000);
+            double d = block ? N(depth, .01, 10000) : 0;
+            double request = Mesh.Target(kind, w, h, d, (MeshLevel)detail.SelectedIndex, spacing.IsReadOnly ? 1 : N(spacing, .01, 10000));
+            if (spacing.IsReadOnly && spacing.Text != Format(request)) spacing.Text = Format(request);
+            var options = original.Options with
+            {
+                Geometry = kind,
+                Scheme = integrator,
+                Method = (LinearMethod)method.SelectedIndex,
+                Grid = grid.IsChecked == true,
+                Level = (MeshLevel)detail.SelectedIndex,
+                InnerRadius = r,
+                Accuracy = precision.SelectedIndex switch { 0 => Accuracy.Low, 2 => Accuracy.High, _ => Accuracy.Normal },
+                Dt = fixedStep ? N(step, 1e-14, 1e8) : 0,
+                FinalTime = stop.SelectedIndex == 1 ? 0 : N(duration, 1e-14, 1e10) * new[] { 1, 60, 3600 }[unit.SelectedIndex],
+                SteadyTolerance = stop.SelectedIndex == 0 ? 0 : N(rate, 1e-14, 100)
+            };
+            var temperature = N(initial, -200, 2000);
+            if (!valid) throw new InvalidDataException("fields");
+            var p = Mesh.Resize(original, options, w, h, d, request, temperature);
+            int lostShapes = original.Shapes.Length - p.Shapes.Length, lostPoints = original.Points.Length - p.Points.Length, lostProbes = original.Probes.Length - p.Probes.Length;
+            if (lostShapes + lostPoints + lostProbes > 0)
+            {
+                removed.Text = string.Format(L("removed"), lostShapes, lostPoints, lostProbes);
+                removed.IsVisible = accept.IsVisible = true;
+            }
+            stats.Text = $"{p.Nx} × {p.Ny} × {p.Nz}  ·  {p.Count:N0} {L("cells")}\n{L("actual")}  {p.SpacingText}";
+            effective.Text = L("checking");
+            await Task.Delay(130);
+            if (id != revision) return;
+            var result = await Task.Run(() =>
+            {
+                var thin = Mesh.Thin(p).ToArray();
+                var map = MeshPreview.Sample(p);
+                using var solver = new Solver(p with { Options = options with { Dt = 0 } });
+                return (solver.StepSize, thin, map);
+            });
+            if (id != revision) return;
+            drawing.Update(p, result.map);
+            var thinNames = result.thin.Select(pair => string.Format(L(pair.Wall ? "thinWall" : "thinShape"), pair.Index + 1)).ToList();
+            if (block && p.Nz < 3) thinNames.Add(L("thinDepth"));
+            if (p.Nx < 3 || (!single && p.Ny < 3)) thinNames.Add(L("thinPart"));
+            if (thinNames.Count > 0) warning.Text = string.Format(L("thin"), string.Join(", ", thinNames));
+            hints[step].Text = integrator == Integrator.Explicit ? $"{L("stableLimit")} {result.StepSize:G6} s" + (options.Dt > result.StepSize ? " " + L("splitHint") : "") : L("fixedHint");
+            effective.Text = integrator == Integrator.Explicit ?
+                $"{L("stableLimit")}  {result.StepSize:G6} s" + (options.Dt > result.StepSize ? "  " + L("splitHint") : "") :
+                $"{L("initialStep")}  {(fixedStep ? options.Dt : result.StepSize):G6} s";
+            candidate = p;
         }
-        catch (Exception e) { if (id == revision) { error.Text = e.Message; apply.IsEnabled = false; } }
+        catch (Exception e)
+        {
+            if (id != revision) return;
+            notice.Text = L(e.Message switch
+            {
+                "settings.memory" => "memory",
+                "fixed_points" => "collision",
+                "domain.size_mm" or "settings.layers" => "meshLimit",
+                "settings.final_time" => "smallTime",
+                _ => "invalidGeometry"
+            });
+            effective.Text = "";
+            drawing.Update(null, null);
+        }
+        EnableApply();
+    }
+}
+
+sealed class MeshPreview : Control
+{
+    Plate? model;
+    Material[,]? map;
+    public MeshPreview() { Height = 146; HorizontalAlignment = HorizontalAlignment.Stretch; }
+    public static Material[,] Sample(Plate p)
+    {
+        int nx = Math.Min(240, p.Nx), ny = Math.Min(130, p.Ny);
+        var cells = new Material[nx, ny];
+        for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++)
+        {
+            var c = p.Center((int)((i + .5) * p.Nx / nx) + p.Nx * (int)((j + .5) * p.Ny / ny));
+            cells[i, j] = p.At(c.X, c.Y);
+        }
+        return cells;
+    }
+    public void Update(Plate? p, Material[,]? cells) { model = p; map = cells; InvalidateVisual(); }
+    public override void Render(DrawingContext c)
+    {
+        c.DrawRectangle(Field, null, new Rect(Bounds.Size), 10, 10);
+        if (model is not { } p || map == null) return;
+        double height = p.OneDimensional ? p.Width * .12 : p.Height;
+        double scale = Math.Min((Bounds.Width - 18) / p.Width, (Bounds.Height - 18) / height);
+        if (scale <= 0) return;
+        double w = p.Width * scale, h = height * scale, x = (Bounds.Width - w) / 2, y = (Bounds.Height - h) / 2;
+        int nx = map.GetLength(0), ny = map.GetLength(1);
+        var brushes = Enum.GetValues<Material>().ToDictionary(m => m, m => m == Material.Void ? Field : new SolidColorBrush(Color.Parse(PlateView.Swatch(m))));
+        for (int j = 0; j < ny; j++) for (int i = 0; i < nx;)
+        {
+            int end = i + 1;
+            while (end < nx && map[end, j] == map[i, j]) end++;
+            c.DrawRectangle(brushes[map[i, j]], null, new Rect(x + w * i / nx, y + h * j / ny, w * (end - i) / nx, h / ny + .1));
+            i = end;
+        }
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb(95, 65, 58, 77)), .7);
+        if (w / p.Nx >= 2) for (int i = 0; i <= p.Nx; i++) c.DrawLine(pen, new(x + i * w / p.Nx, y), new(x + i * w / p.Nx, y + h));
+        if (h / p.Ny >= 2) for (int j = 0; j <= p.Ny; j++) c.DrawLine(pen, new(x, y + j * h / p.Ny), new(x + w, y + j * h / p.Ny));
     }
 }

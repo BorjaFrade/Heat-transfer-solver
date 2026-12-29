@@ -9,6 +9,7 @@ public partial class EditorWindow
     static readonly string Last = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HeatEditor", "last.json");
     static readonly FilePickerFileType Json = new("JSON") { Patterns = ["*.json"], AppleUniformTypeIdentifiers = ["public.json"] };
+    static readonly string PlaybackFile = Path.Combine(Path.GetDirectoryName(Last)!, "playback.txt");
     bool restored;
     void ConnectFiles()
     {
@@ -18,6 +19,8 @@ public partial class EditorWindow
         {
             try
             {
+                if (File.Exists(PlaybackFile) && Enum.TryParse<Playback>(File.ReadAllText(PlaybackFile), out var speed) && Enum.IsDefined(speed))
+                    vm.Speed = speed;
                 if (File.Exists(Last))
                 {
                     var p = CaseFile.Read(File.ReadAllText(Last));
@@ -34,6 +37,7 @@ public partial class EditorWindow
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Last)!);
                 WriteLocal(Last, vm.Model);
+                File.WriteAllText(PlaybackFile, vm.Speed.ToString());
             }
             catch (Exception error)
             {

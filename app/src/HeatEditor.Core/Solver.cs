@@ -25,7 +25,7 @@ internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid
     public NativeSession() : base(true) { }
     const string Library = "heat_solver_rs";
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern double hs_memory(int nx,int ny,int nz,[MarshalAs(UnmanagedType.I1)] bool qr);
+    internal static extern double hs_memory(int nx, int ny, int nz, [MarshalAs(UnmanagedType.I1)] bool qr);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern NativeSession hs_new(byte[] input, nuint length, out double step);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
@@ -90,7 +90,8 @@ public sealed class Solver : IThermalSolver
         var data = JsonSerializer.SerializeToUtf8Bytes(new
         {
             dims = new[] { plate.Nx, plate.Ny, plate.Nz },
-            dx = plate.Cell / 1000,
+            dx = plate.Dx / 1000,
+            spacing = plate.OneDimensional ? null : new[] { plate.Dx / 1000, plate.Dy / 1000, plate.Options.Geometry == GeometryKind.Block ? plate.Dz / 1000 : 1.0 },
             geometry = opt.Geometry.ToString(),
             radius = opt.InnerRadius / 1000,
             edges,

@@ -67,7 +67,7 @@ public partial class EditorWindow
             var field = new double[p.Ny, p.Nx];
             for (int j = 0; j < p.Ny; j++)
                 for (int i = 0; i < p.Nx; i++)
-                    field[j, i] = vm.Temperature(new((i + .5) * p.Cell, (j + .5) * p.Cell, vm.SliceZ)) ?? double.NaN;
+                    field[j, i] = vm.Temperature(new((i + .5) * p.Dx, (j + .5) * p.Dy, vm.SliceZ)) ?? double.NaN;
             var heat = plot.Add.Heatmap(field);
             heat.Rectangle = new SP.CoordinateRect(0, p.Width, 0, p.Height);
             heat.Colormap = new SP.Colormaps.Inferno();

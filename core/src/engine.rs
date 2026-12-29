@@ -9,7 +9,6 @@ use std::f64::consts::PI;
 struct Input {
     dims: [usize; 3],
     dx: f64,
-    #[serde(skip)]
     spacing: Option<[f64; 3]>,
     geometry: String,
     radius: f64,
@@ -50,6 +49,7 @@ pub(super) struct Session {
     order: u8,
     accuracy: f64,
     adaptive: bool,
+    max_dt: f64,
     // Last two accepted increments and step lengths. Rejected trials never
     // change this history, which also makes retries safe after CG failure.
     prev: Vec<f64>,
@@ -70,10 +70,12 @@ impl Input {
     // one metre of axial length, for a sphere use the full solid angle.
     fn metric(&self, x: usize) -> (f64, [f64; 6]) {
         if let Some([dx, dy, dz]) = self.spacing {
-            return (
-                dx * dy * dz,
-                [dy * dz, dy * dz, dx * dz, dx * dz, dx * dy, dx * dy],
-            );
+            let z = if self.geometry == "Plate" {
+                0.
+            } else {
+                dx * dy
+            };
+            return (dx * dy * dz, [dy * dz, dy * dz, dx * dz, dx * dz, z, z]);
         }
         let d = self.dx;
         let a = self.radius + x as f64 * d;
@@ -248,6 +250,7 @@ impl Input {
             order: self.order,
             accuracy: self.accuracy,
             adaptive,
+            max_dt: dt * 131072.,
             prev: vec![0.; n],
             older: vec![0.; n],
             h1: 0.,
@@ -460,7 +463,7 @@ impl Session {
                     continue;
                 }
                 self.dt = if ratio >= 2. {
-                    2. * h
+                    (2. * h).min(self.max_dt)
                 } else {
                     h * ratio.min(1.)
                 };
@@ -484,6 +487,17 @@ impl Session {
             self.time = stop;
         }
         self.rate = max / h;
+        // Large adaptive steps can hide a nonzero endpoint heat imbalance.
+        // Require both the observed increment and the physical rate to settle.
+        if self.adaptive {
+            for (i, r) in self.rows.iter().enumerate() {
+                if !r.pinned {
+                    self.rate = self
+                        .rate
+                        .max((r.source - r.sum * self.t[i] + r.off(&self.t)).abs() / r.mass);
+                }
+            }
+        }
         self.rate.is_finite()
     }
 }

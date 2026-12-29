@@ -5,13 +5,16 @@ namespace HeatEditor.Core;
 
 public enum GeometryKind { Bar, Plate, Block, Cylinder, Sphere }
 public enum Integrator { Explicit, Implicit, BDF2, BDF3 }
+public enum MeshLevel { Coarse, Normal, Fine, Custom }
 public enum Accuracy { Normal, Low, High }
 public enum LinearMethod { Automatic, Cholesky, CG, LU, QR }
 
 public record Settings
 {
     public GeometryKind Geometry { get; init; } = GeometryKind.Plate;
-    public Integrator Scheme { get; init; }
+    public Integrator Scheme { get; init; } = Integrator.BDF2;
+    public MeshLevel Level { get; init; } = MeshLevel.Custom;
+    public double DepthMm { get; init; }
     public Accuracy Accuracy { get; init; }
     public LinearMethod Method { get; init; }
     public double Dt { get; init; }
@@ -35,12 +38,12 @@ public record Settings
         Check(SteadyTolerance is >= 0 and <= 100 && (FinalTime > 0 || SteadyTolerance > 0), "settings.steady_tolerance");
         Check(Layers is >= 1 and <= 1000, "settings.layers");
         Check(InnerRadius is >= 0 and <= 100000, "settings.inner_radius");
-        Check(p.Cell >= .01 && p.Cell <= Math.Min(p.Width, p.Height) &&
-            Math.Abs(p.Width / p.Cell - p.Nx) < 1e-8 && (p.OneDimensional || Math.Abs(p.Height / p.Cell - p.Ny) < 1e-8), "domain.cell_mm");
+        Check(p.Cell is >= .01 and <= 10000, "domain.cell_mm");
+        Check(DepthMm is >= 0 and <= 10000, "settings.depth");
         long count = (long)p.Nx * p.Ny * p.Nz;
         Check(count is >= 1 and <= 250000, "domain.size_mm");
         if (Scheme != Integrator.Explicit && Method is LinearMethod.LU or LinearMethod.QR)
-            Check(NativeSession.hs_memory(p.Nx,p.Ny,p.Nz,Method == LinearMethod.QR) <= 1073741824, "settings.memory");
+            Check(NativeSession.hs_memory(p.Nx, p.Ny, p.Nz, Method == LinearMethod.QR) <= 1073741824, "settings.memory");
         Check(p.Points.Select(pt => p.Index(pt.Position)).Distinct().Count() == p.Points.Length, "fixed_points");
     }
 }

@@ -5,10 +5,14 @@ namespace HeatEditor.App;
 
 // Only the worker touches the solver. A single atomic reference publishes a
 // complete field and its boundary fluxes. Discarding a session isolates old frames.
-sealed class Session(Plate plate)
+public enum Playback { RealTime, Fast, Max }
+
+sealed class Session(Plate plate, Playback speed)
 {
     readonly CancellationTokenSource stop = new();
     public volatile Frame? Latest;
+    // Keep early samples even when Max finishes before the first UI poll.
+    public readonly System.Collections.Concurrent.ConcurrentQueue<Frame> Early = new();
     public volatile bool Paused;
     public void Cancel() => stop.Cancel();
     public void Start() => _ = Task.Run(async () =>
@@ -17,20 +21,32 @@ sealed class Session(Plate plate)
         {
             using IThermalSolver solver = new Solver(plate);
             var clock = Stopwatch.StartNew();
+            var paint = Stopwatch.StartNew();
+            int samples = 0;
             while (!stop.IsCancellationRequested)
             {
-                if (Paused) { await Task.Delay(20, stop.Token); continue; }
-                clock.Restart();
-                double until = solver.Time + (plate.Options.FinalTime > 0 ? Math.Min(.6, Math.Max(solver.StepSize, plate.Options.FinalTime / 100)) : .6);
-                do
+                if (Paused)
                 {
-                    solver.Step();
-                } while (solver.Time < until && !solver.Finished && !stop.IsCancellationRequested &&
-                    !Paused && clock.ElapsedMilliseconds < 22);
-                Latest = solver.Snapshot();
-                if (Latest.Finished) break;
-                int delay = 33 - (int)clock.ElapsedMilliseconds;
-                if (delay > 0) await Task.Delay(delay, stop.Token);
+                    clock.Stop(); await Task.Delay(20, stop.Token); clock.Start(); continue;
+                }
+                solver.Step();
+                // Wait before publication, including the final frame. A long step
+                // should not make simulated time jump ahead of the playback clock.
+                while (speed != Playback.Max && solver.Time > clock.Elapsed.TotalSeconds * (speed == Playback.Fast ? 10 : 1))
+                {
+                    if (Paused) clock.Stop(); else clock.Start();
+                    await Task.Delay(5, stop.Token);
+                }
+                if (stop.IsCancellationRequested) break;
+                bool emit = paint.Elapsed.TotalMilliseconds >= 1000.0 / 30 || solver.Finished;
+                if (emit || samples < 12)
+                {
+                    var next = solver.Snapshot();
+                    if (emit) { Latest = next; paint.Restart(); }
+                    else if (samples < 12) Early.Enqueue(next);
+                    samples++;
+                    if (next.Finished) break;
+                }
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
@@ -45,11 +61,12 @@ sealed class Session(Plate plate)
 public partial class EditorViewModel
 {
     Session? session;
+    public Playback Speed { get; set; } = Playback.Max;
     [ObservableProperty] private Frame? frame;
     public List<(double Time, double Value)>[] Traces { get; private set; } = [[], []];
     readonly FieldHistory history = new();
     public int SliceIndex { get; private set; }
-    public double SliceZ => Model.Nz == 1 ? 0 : (SliceIndex + .5) * Model.Cell;
+    public double SliceZ => Model.Nz == 1 ? 0 : (SliceIndex + .5) * Model.Dz;
     public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }
     public bool HasSession => session != null;
     public bool Running => session is { Paused: false } && Frame?.Finished != true;
@@ -103,7 +120,7 @@ public partial class EditorViewModel
             if (Frame?.Finished == true) Reset();
             if (session == null)
             {
-                session = new Session(Model);
+                session = new Session(Model, Speed);
                 RebuildTraces();
                 session.Start();
             }
@@ -115,6 +132,7 @@ public partial class EditorViewModel
     {
         var next = session?.Latest;
         if (next == null || next == Frame) return false;
+        while (session!.Early.TryDequeue(out var sample)) history.Add(sample.Time, sample.Temperature);
         Frame = next;
         history.Add(next.Time, next.Temperature);
         RebuildTraces();

@@ -11,7 +11,7 @@ public class FixedPointTests
     [Fact]
     public void FixedCellHeatsBothNeighborsWithoutExternalFlux()
     {
-        var solver = new Solver(Bar());
+        var solver = new Solver(Bar() with { Options = new() { Scheme = Integrator.Explicit } });
         Assert.Equal(80, solver.Snapshot().Temperature[1]);
         solver.Step();
         var frame = solver.Snapshot();
