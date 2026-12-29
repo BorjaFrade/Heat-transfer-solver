@@ -47,7 +47,7 @@ public partial class EditorWindow
         scale.Children.Add(Named(new Border { Background = ramp, Height = 12, CornerRadius = new(6) }, L("scale")));
         var (lo, hi) = vm.Range;
         var labels = new Grid();
-        minimum=Label("",13);labels.Children.Add(minimum);
+        minimum = Label("", 13); labels.Children.Add(minimum);
         var end = maximum = Label("", 13); end.HorizontalAlignment = HorizontalAlignment.Right;
         labels.Children.Add(end); scale.Children.Add(labels);
         var iso = Named(new CheckBox { Content = L("iso"), IsChecked = vm.Contours, Foreground = Fg }, L("iso"));
@@ -58,7 +58,7 @@ public partial class EditorWindow
         UpdateFrame();
     }
 
-    TextBlock minimum=null!, maximum=null!;
+    TextBlock minimum = null!, maximum = null!;
     void UpdateFrame()
     {
         var f = vm.Frame;
@@ -67,10 +67,10 @@ public partial class EditorWindow
         time.Text = $"{seconds:F1} s";
         status.Text = f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :
             string.Format(L(flowKey), f.Flux.Sum(x => Math.Max(0, x)) / (vm.Model.Options.Geometry == GeometryKind.Plate ? 1000 : 1));
-        var limits=vm.Range;
-        minimum.Text=$"{limits.Min:G5} °C"; maximum.Text=$"{limits.Max:G5} °C";
-        if(f?.Grid is {} gridData && vm.Running) status.Text=gridData.Unbounded?L("unbounded"):$"{f.Balance.GetValueOrDefault("Stored"):G5} W · {L("stored")}";
-        if(f?.Error!=null) status.Text=f.Error;
+        var limits = vm.Range;
+        minimum.Text = $"{limits.Min:G5} °C"; maximum.Text = $"{limits.Max:G5} °C";
+        if (f?.Grid is { } gridData && vm.Running) status.Text = gridData.Unbounded ? L("unbounded") : $"{f.Balance.GetValueOrDefault("Stored"):G5} W · {L("stored")}";
+        if (f?.Error != null) status.Text = f.Error;
         UpdateRates();
         restart.IsVisible = vm.HasSession && f?.Finished != true;
         stop.IsVisible = vm.HasSession;

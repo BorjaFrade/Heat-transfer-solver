@@ -22,12 +22,19 @@ public static class Mesh
     {
         bool block = options.Geometry == GeometryKind.Block;
         options = options with { Layers = block ? Math.Max(1, (int)Math.Round(depth / spacing)) : 1, DepthMm = block ? depth : 0 };
-        var keepShapes=Enumerable.Range(0,source.Shapes.Length).Where(i=>Intersects(source.Shapes[i],width,height)).ToArray();
-        var outline=source.Outline;
-        if(outline!=null&&(width!=source.Width||height!=source.Height)){
-            double sx=width/source.Width,sy=height/source.Height;
-            outline=outline with {X=outline.X*sx,Y=outline.Y*sy,W=outline.W*(outline.Circle?Math.Min(sx,sy):sx),H=outline.H*sy,
-              Path=outline.Path?.Select(s=>s with{Start=new(s.Start.X*sx,s.Start.Y*sy)}).ToArray()};
+        var keepShapes = Enumerable.Range(0, source.Shapes.Length).Where(i => Intersects(source.Shapes[i], width, height)).ToArray();
+        var outline = source.Outline;
+        if (outline != null && (width != source.Width || height != source.Height))
+        {
+            double sx = width / source.Width, sy = height / source.Height;
+            outline = outline with
+            {
+                X = outline.X * sx,
+                Y = outline.Y * sy,
+                W = outline.W * (outline.Circle ? Math.Min(sx, sy) : sx),
+                H = outline.H * sy,
+                Path = outline.Path?.Select(s => s with { Start = new(s.Start.X * sx, s.Start.Y * sy) }).ToArray()
+            };
         }
         var p = source with
         {
@@ -36,9 +43,10 @@ public static class Mesh
             Height = height,
             Cell = spacing,
             Initial = initial,
-            Shapes = keepShapes.Select(i=>source.Shapes[i]).ToArray(), Outline=outline,
-            Sources=source.Sources.Where(l=>l.Region==null||l.Region==-1||keepShapes.Contains(l.Region.Value))
-                .Select(l=>l.Region is int i && i>=0?l with{Region=Array.IndexOf(keepShapes,i)}:l).ToArray(),
+            Shapes = keepShapes.Select(i => source.Shapes[i]).ToArray(),
+            Outline = outline,
+            Sources = source.Sources.Where(l => l.Region == null || l.Region == -1 || keepShapes.Contains(l.Region.Value))
+                .Select(l => l.Region is int i && i >= 0 ? l with { Region = Array.IndexOf(keepShapes, i) } : l).ToArray(),
             Points = []
         };
         options.Validate(p);
@@ -48,7 +56,7 @@ public static class Mesh
         var keep = Enumerable.Range(0, source.Probes.Length).Where(i => Inside(source.Probes[i])).ToArray();
         p = p with
         {
-            Points = source.Points.Where(f => Inside(f.Position)).Select(f => f with { Position = p.OneDimensional?p.Center(p.Index(Map(f.Position))):Map(f.Position) }).ToArray(),
+            Points = source.Points.Where(f => Inside(f.Position)).Select(f => f with { Position = p.OneDimensional ? p.Center(p.Index(Map(f.Position))) : Map(f.Position) }).ToArray(),
             Probes = keep.Select(i => Map(source.Probes[i])).ToArray(),
             ProbeNames = keep.Select(i => source.ProbeNames[i]).ToArray(),
             ProbeColors = keep.Select(i => source.ProbeColors[i]).ToArray()

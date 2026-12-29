@@ -69,7 +69,7 @@ sealed partial class PlateView : Panel
     {
         zoom = vm.Magnification * Math.Max(.001, Math.Min((size.Width - 230) / p.Width, (size.Height - 110) / p.Height));
         double w = p.Width * zoom, h = p.Height * zoom;
-        area = new(vm.Pan.X+(size.Width - w + 76) / 2, vm.Pan.Y+(size.Height - h - 12) / 2, w, h);
+        area = new(vm.Pan.X + (size.Width - w + 76) / 2, vm.Pan.Y + (size.Height - h - 12) / 2, w, h);
         Point[] centres = [new(area.Left,area.Center.Y),new(area.Right,area.Center.Y),
             new(area.Center.X,area.Top),new(area.Center.X,area.Bottom)];
         for (int i = 0; i < (p.OneDimensional ? 2 : 0); i++)
@@ -87,7 +87,7 @@ sealed partial class PlateView : Panel
     static void Draw(SKCanvas c, Shape s, SKPaint paint)
     {
         if (s.Circle) c.DrawCircle((float)s.X, (float)s.Y, (float)s.W, paint);
-        else if(s.Path!=null){using var path=ShapePath(s);c.DrawPath(path,paint);}
+        else if (s.Path != null) { using var path = ShapePath(s); c.DrawPath(path, paint); }
         else c.DrawRect((float)s.X, (float)s.Y, (float)s.W, (float)s.H, paint);
     }
     void Paint(DrawingContext context)
@@ -101,7 +101,7 @@ sealed partial class PlateView : Panel
         c.Translate((float)area.X, (float)area.Y);
         c.Scale((float)zoom);
         var rect = new SKRect(0, 0, (float)p.Width, (float)p.Height);
-        if(p.Outline is {} outline && !p.OneDimensional){using var path=ShapePath(outline);c.ClipPath(path,SKClipOperation.Intersect,true);}
+        if (p.Outline is { } outline && !p.OneDimensional) { using var path = ShapePath(outline); c.ClipPath(path, SKClipOperation.Intersect, true); }
         else c.ClipRect(rect);
         c.SaveLayer();
         var shapes = preview == null ? p.Shapes : EditorViewModel.Replace(p.Shapes, target, preview);
@@ -124,10 +124,10 @@ sealed partial class PlateView : Panel
                 using var mask = new SKPaint { Color = SKColors.White };
                 for (int j = 0; j < p.Nx; j++) if (p.Solid(p.Center(j))) c.DrawRect((float)(j * p.Dx), 0, (float)p.Dx, rect.Height, mask);
             }
-            if(p.OneDimensional)PaintHeat(c, rect);
-            else if(vm.Frame?.Grid is {} gridData) PaintTriangles(c,gridData,vm.Frame.Temperature);
+            if (p.OneDimensional) PaintHeat(c, rect);
+            else if (vm.Frame?.Grid is { } gridData) PaintTriangles(c, gridData, vm.Frame.Temperature);
         }
-        if(p.Options.Grid && !p.OneDimensional && vm.Triangulation is {} mesh)DrawGrid(c,mesh);
+        if (p.Options.Grid && !p.OneDimensional && vm.Triangulation is { } mesh) DrawGrid(c, mesh);
         if (p.Options.Grid && p.OneDimensional && p.Dx * zoom >= 3)
         {
             using var grid = new SKPaint { Color = SKColors.White.WithAlpha(100), StrokeWidth = (float)(.8 / zoom), BlendMode = SKBlendMode.SrcATop };
@@ -153,9 +153,9 @@ sealed partial class PlateView : Panel
             c.DrawRoundRect(new SKRect((float)a.Left, (float)a.Top, (float)a.Right, (float)a.Bottom), 4, 4, pen);
         }
         if (p.OneDimensional && !vm.Thermal) { pen.Color = C(Accent); pen.StrokeWidth = 2; c.DrawLine(Pixel(0, p.Height / 2), Pixel(p.Width, p.Height / 2), pen); }
-        if(!p.OneDimensional)DrawSides(c);
+        if (!p.OneDimensional) DrawSides(c);
         int selected = preview == null ? vm.Selection : target;
-        if (selected >= 0 && shapes[selected].Path==null)
+        if (selected >= 0 && shapes[selected].Path == null)
         {
             var h = Handle(shapes[selected]);
             pen.Color = C(Accent); c.DrawCircle(h, 9, pen); pen.Color = C(PanelColor); c.DrawCircle(h, 6, pen);
@@ -192,17 +192,18 @@ sealed partial class PlateView : Panel
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if(e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed){panStart=e.GetPosition(this);e.Pointer.Capture(this);e.Handled=true;return;}
+        if (e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed) { panStart = e.GetPosition(this); e.Pointer.Capture(this); e.Handled = true; return; }
         if (e.Handled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var pt = e.GetPosition(this);
         if (Children.Skip(1).Any(b => b.Bounds.Contains(pt))) return;
         for (int i = 0; i < (p.OneDimensional ? 2 : 0); i++) if (Bar(i).Inflate(2).Contains(pt)) { vm.Select(-2 - i); return; }
         bool Near(SKPoint a, double r) => Math.Pow(a.X - pt.X, 2) + Math.Pow(a.Y - pt.Y, 2) <= r * r;
         start = Local(pt) with { Z = vm.SliceZ };
-        if(vm.Drawing!=null){
-            if(vm.Draft.Count>=3&&Near(Pixel(vm.Draft[0].X,vm.Draft[0].Y),10))vm.DrawKey(Key.Enter);
-            else if(area.Contains(pt))vm.DrawPoint(Snapped(start));
-            e.Handled=true;return;
+        if (vm.Drawing != null)
+        {
+            if (vm.Draft.Count >= 3 && Near(Pixel(vm.Draft[0].X, vm.Draft[0].Y), 10)) vm.DrawKey(Key.Enter);
+            else if (area.Contains(pt)) vm.DrawPoint(Snapped(start));
+            e.Handled = true; return;
         }
         if (vm.PlacingProbe)
         {
@@ -218,11 +219,12 @@ sealed partial class PlateView : Panel
         }
         int point = Array.FindLastIndex(p.Points, q => p.Slice(q.Position.Z) == vm.SliceIndex && p.Solid(q.Position) && Near(Pixel(q.Position.X, q.Position.Y), 9));
         if (point >= 0) { vm.Select(-8 - point); return; }
-        if(!p.OneDimensional && !vm.Thermal && StartVertex(pt,e))return;
-        resize = vm.Selection >= 0 && p.Shapes[vm.Selection].Path==null && Near(Handle(p.Shapes[vm.Selection]), 12);
+        if (!p.OneDimensional && !vm.Thermal && StartVertex(pt, e)) return;
+        resize = vm.Selection >= 0 && p.Shapes[vm.Selection].Path == null && Near(Handle(p.Shapes[vm.Selection]), 12);
         if (!resize && vm.Thermal) probe = Array.FindIndex(p.Probes, q => p.Slice(q.Z) == vm.SliceIndex && Near(Pixel(q.X, q.Y), 18));
-        if(probe<0&&!resize&&!p.OneDimensional&&SideAt(pt) is {} key){
-            vm.PickSide(key,(e.KeyModifiers & (KeyModifiers.Control|KeyModifiers.Meta|KeyModifiers.Shift))!=0);return;
+        if (probe < 0 && !resize && !p.OneDimensional && SideAt(pt) is { } key)
+        {
+            vm.PickSide(key, (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0); return;
         }
         if (probe < 0)
         {
@@ -235,22 +237,22 @@ sealed partial class PlateView : Panel
     {
         var pt = e.GetPosition(this);
         var q = Local(pt) with { Z = vm.SliceZ };
-        if(panStart is {} origin){vm.Pan+=pt-origin;panStart=pt;InvalidateArrange();Repaint();return;}
-        if(vertex>=0){moveTo=Snapped(q);Repaint();return;}
+        if (panStart is { } origin) { vm.Pan += pt - origin; panStart = pt; InvalidateArrange(); Repaint(); return; }
+        if (vertex >= 0) { moveTo = Snapped(q); Repaint(); return; }
         string text = "";
         if (area.Contains(pt))
         {
             text = $"{q.X:F1}, {q.Y:F1} mm   ·   " + EditorWindow.MaterialName(p, p.At(q.X, q.Y));
             Readout(q, ref text);
         }
-        hot=p.OneDimensional?null:SideAt(pt);
-        if(hot is {} k)text=$"{L("side")} {k.Index+1}.{k.Part+1} · {EditorWindow.Description(p.Get(k))}";
-        hover.Text = text;Repaint();
+        hot = p.OneDimensional ? null : SideAt(pt);
+        if (hot is { } k) text = $"{L("side")} {k.Index + 1}.{k.Part + 1} · {EditorWindow.Description(p.Get(k))}";
+        hover.Text = text; Repaint();
         if (e.Pointer.Captured != this || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if (probe >= 0) { ProbeDrag(q, false); return; }
         if (target < 0) return;
         var s = p.Shapes[target];
-        double Snap(double x, double min, double max) => Math.Clamp(p.Snap>0?Math.Round(x/p.Snap)*p.Snap:x, min, max);
+        double Snap(double x, double min, double max) => Math.Clamp(p.Snap > 0 ? Math.Round(x / p.Snap) * p.Snap : x, min, max);
         var candidate = resize ? s.Circle ? s with { W = Snap(Math.Sqrt(Math.Pow(q.X - s.X, 2) + Math.Pow(q.Y - s.Y, 2)), 1, Math.Min(p.Width, p.Height)) }
             : s with { W = Snap(q.X - s.X, 1, p.Width), H = Snap(q.Y - s.Y, 1, p.Height) }
             : s with { X = Snap(s.X + q.X - start.X, 0, p.Width - (s.Circle ? 0 : 1)), Y = Snap(s.Y + q.Y - start.Y, 0, p.Height - (s.Circle ? 0 : 1)) };
@@ -261,8 +263,8 @@ sealed partial class PlateView : Panel
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         if (e.Pointer.Captured != this) return;
-        if(panStart!=null){panStart=null;e.Pointer.Capture(null);return;}
-        if(vertex>=0){FinishVertex(e);return;}
+        if (panStart != null) { panStart = null; e.Pointer.Capture(null); return; }
+        if (vertex >= 0) { FinishVertex(e); return; }
         if (probe >= 0) ProbeDrag(Local(e.GetPosition(this)), true);
         else if (target >= 0)
         {
@@ -273,6 +275,6 @@ sealed partial class PlateView : Panel
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
-        panStart=null;vertex=-1;target = probe = -1; preview = null; Repaint();
+        panStart = null; vertex = -1; target = probe = -1; preview = null; Repaint();
     }
 }

@@ -42,7 +42,7 @@ public partial class EditorWindow
         var p = vm.Model;
         var tools = Row();
         var mode = Btn(L(p.Options.Geometry == GeometryKind.Plate ? "plate2" : p.Options.Geometry.ToString().ToLowerInvariant()) +
-            $"  ·  {p.SizeText}  ·  {L("distance")} {(p.OneDimensional?p.SpacingText:$"{p.Target:G4} mm")}  ▾", ConfigureSimulation);
+            $"  ·  {p.SizeText}  ·  {L("distance")} {(p.OneDimensional ? p.SpacingText : $"{p.Target:G4} mm")}  ▾", ConfigureSimulation);
         mode.Background = PanelColor; mode.FontSize = 12;
         tools.Children.Add(mode);
         if (p.Nz > 1)

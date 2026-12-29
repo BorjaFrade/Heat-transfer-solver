@@ -47,7 +47,7 @@ public partial record Shape
     }
     bool InsidePath(double x, double y)
     {
-        if (Circle) return Math.Pow(x-X,2)+Math.Pow(y-Y,2)<=W*W;
+        if (Circle) return Math.Pow(x - X, 2) + Math.Pow(y - Y, 2) <= W * W;
         bool inside = false;
         for (int i = 0; i < Path!.Length; i++)
         {
@@ -70,9 +70,9 @@ public partial record Plate
     public Shape Region(int index) => index >= 0 ? Shapes[index] : Outline ?? new Shape(false, 0, 0, Width, Height, Base);
     public Side[] Boundary(int shape)
     {
-        var s=Region(shape);
-        if(shape<0)return s.Sides(Edges);
-        if(s.Path!=null||s.Circle||s.Material==Material.Void||Outline!=null)return s.Sides();
+        var s = Region(shape);
+        if (shape < 0) return s.Sides(Edges);
+        if (s.Path != null || s.Circle || s.Material == Material.Void || Outline != null) return s.Sides();
         // Legacy solid patches touching the exterior inherit its boundary law.
         return s.Sides([s.X==0?Edges[0]:new(),Math.Abs(s.X+s.W-Width)<1e-8?Edges[1]:new(),
             s.Y==0?Edges[2]:new(),Math.Abs(s.Y+s.H-Height)<1e-8?Edges[3]:new()]);

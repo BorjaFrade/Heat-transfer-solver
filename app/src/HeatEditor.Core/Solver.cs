@@ -8,7 +8,7 @@ public record Frame(double Time, double Rate, double[] Temperature, double[] Flu
     bool Steady, bool AtEnd, double Dt, string? Error = null)
 {
     public GridData? Grid { get; init; }
-    public Dictionary<string,double> Balance { get; init; } = [];
+    public Dictionary<string, double> Balance { get; init; } = [];
     public bool Finished => Steady || AtEnd || Error != null;
 }
 
@@ -97,11 +97,12 @@ public sealed class Solver : IThermalSolver
             geometry = opt.Geometry.ToString(),
             radius = opt.InnerRadius / 1000,
             edges,
-            loads=plate.OneDimensional ? new {
-                regions=Enumerable.Range(0,n).Select(i=>plate.Hit(plate.Center(i).X,plate.Height/2)+1),
-                zones=plate.Sources.Where(l=>l.Region.HasValue).Select(l=>new object[]{l.Region!.Value+1,l.Power,l.Total}),
-                ends=plate.Edges.Take(2).Select(e=>new object[]{e.Heat,e.Total})
-            }:null,
+            loads = plate.OneDimensional ? new
+            {
+                regions = Enumerable.Range(0, n).Select(i => plate.Hit(plate.Center(i).X, plate.Height / 2) + 1),
+                zones = plate.Sources.Where(l => l.Region.HasValue).Select(l => new object[] { l.Region!.Value + 1, l.Power, l.Total }),
+                ends = plate.Edges.Take(2).Select(e => new object[] { e.Heat, e.Total })
+            } : null,
             k = conductivity,
             capacity,
             initial = values,

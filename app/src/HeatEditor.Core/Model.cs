@@ -44,7 +44,7 @@ public partial record Plate(double Width, double Height, double Cell, Material B
     public int Index(Position p) => Math.Clamp((int)(p.X / Dx), 0, Nx - 1)
         + Nx * Math.Clamp((int)(p.Y / Dy), 0, Ny - 1) + Plane * Slice(p.Z);
     public int Hit(double x, double y) => Array.FindLastIndex(Shapes, s => s.Contains(x, y));
-    public Material At(double x, double y) => Outline != null && !Outline.Contains(x,y) ? Material.Void : Hit(x, y) is int i && i >= 0 ? Shapes[i].Material : Base;
+    public Material At(double x, double y) => Outline != null && !Outline.Contains(x, y) ? Material.Void : Hit(x, y) is int i && i >= 0 ? Shapes[i].Material : Base;
 }
 
 // Edits use copy-on-write arrays. A complete pointer gesture commits one revision.
