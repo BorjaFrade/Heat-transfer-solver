@@ -1064,9 +1064,9 @@ Peak memory [MB] & 523 & 3\,650 & 8\,360 & 46\\
 \end{center}
 These benchmark values come from a separate implementation.
 
-\textbf{Automatic selection.} HeatSim chooses Cholesky in 1D and 2D
-and up to $24^3=13\,824$ cells in 3D. Larger 3D meshes use conjugate
-gradient. For example, the first Cholesky solve in a local test took
+\textbf{Solver selection.} The user selects the linear solver in Settings.
+Cholesky is the default. Changing the mesh leaves the selection unchanged.
+For example, the first Cholesky solve in a local test took
 38 ms at $24^3$ cells and 146 ms at $30^3$ cells. The corresponding
 iterative solves took 6.6 and 14.4 ms. Reusing the factor makes later
 direct solves faster.

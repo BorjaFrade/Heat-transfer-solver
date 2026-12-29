@@ -109,7 +109,7 @@ sealed class SettingsWindow : Window
         mode = Pick(steps[0], "stepMode", ["automatic", "fixedStep"], opt.Dt == 0 ? 0 : 1, "stepHint");
         step = Number(steps[1], "stepSec", opt.Dt > 0 ? opt.Dt : .1, "fixedHint");
         scheme = Pick(advanced, "integration", ["explicit", "implicit", "bdf2", "bdf3"], (int)opt.Scheme, "bdf2Hint");
-        method = Pick(advanced, "linear", ["automatic", "cholesky", "cg", "lu", "qr"], (int)opt.Method, "methodHint");
+        method = Pick(advanced, "linear", ["cholesky", "cg", "lu", "qr"], (int)opt.Method, "methodHint");
         rate = Number(advanced, "steadyRate", opt.SteadyTolerance > 0 ? opt.SteadyTolerance : .002, "rateHint");
         grid = new CheckBox { Content = L("grid"), IsChecked = opt.Grid, Foreground = Fg };
         advanced.Children.Add(grid); advanced.Children.Add(Wrap(L("gridHint")));

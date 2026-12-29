@@ -75,8 +75,7 @@ CG solver tests the maximum absolute residual divided by cell heat capacity
 against 10⁻¹¹ K for the three accuracy presets. A failed CG solve retries
 once at half the step. The console uses backward Euler and Cholesky.
 
-Automatic selection uses Cholesky through 13,824 cells in 3D and for all
-1D and 2D meshes. Larger 3D systems use CG. The table shows one local
+The user selects the solver. Mesh size never changes it. The table shows one local
 Apple Silicon Release run at Δt G/C = 10. Later solves average five steps.
 Run `cargo test --release --manifest-path core/Cargo.toml compare_cube_costs -- --nocapture`
 to measure on another host.
@@ -87,7 +86,7 @@ to measure on another host.
 | 24³ | 37.8 / 0.93 | 6.6 / 6.12 |
 | 30³ | 146.0 / 2.90 | 14.4 / 12.99 |
 
-The threshold balances first-step latency and repeated solve cost.
+Consider both first-step latency and repeated solve cost when choosing a solver.
 A conservative estimate in [sparse.rs](../../core/src/sparse.rs) rejects
 LU or QR above 1 GiB before factorisation. Actual fill depends on the mesh.
 The desktop grid limit is 250,000 cells.

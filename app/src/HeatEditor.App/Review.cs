@@ -43,12 +43,15 @@ public partial class EditorWindow
             var combos = settings.GetVisualDescendants().OfType<ComboBox>();
             combos.Single(c => c.Name == "stepMode").SelectedIndex = 1;
             combos.Single(c => c.Name == "integration").SelectedIndex = (int)Integrator.Implicit;
+            controls.OfType<TextBox>().Single(c => c.Name == "spacingMm").Text = "5";
+            combos.Single(c => c.Name == "linear").SelectedIndex = (int)LinearMethod.LU;
             await Task.Delay(500);
             Capture("implicit", settings);
             settings.GetVisualDescendants().OfType<Button>().Single(b => b.IsDefault)
                 .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             var configured = await pending.WaitAsync(TimeSpan.FromSeconds(2));
-            if (configured?.Options.Geometry != GeometryKind.Block || configured.Options.Scheme != Integrator.Implicit) throw new InvalidOperationException("Settings failed.");
+            if (configured?.Options.Geometry != GeometryKind.Block || configured.Options.Scheme != Integrator.Implicit ||
+                configured.Options.Method != LinearMethod.LU) throw new InvalidOperationException("Settings failed.");
             var brass = new CustomMaterial("Brass", 110, 8500, 380);
             vm.SaveMaterial(brass, false);
             var dialog = new MaterialDialog(vm, true) { FontFamily = FontFamily, RequestedThemeVariant = ActualThemeVariant };

@@ -111,10 +111,7 @@ impl Input {
             || self.end < 0.
             || self.order > 3
             || self.accuracy <= 0.
-            || !matches!(
-                self.method.as_str(),
-                "LU" | "QR" | "Automatic" | "Cholesky" | "CG"
-            )
+            || !matches!(self.method.as_str(), "LU" | "QR" | "Cholesky" | "CG")
         {
             return None;
         }
@@ -214,12 +211,7 @@ impl Input {
         if !dt.is_finite() || dt <= 0. {
             return None;
         }
-        // A 24^3 direct factor took 38 ms vs 146 ms at 30^3.
-        let method = match self.method.as_str() {
-            "Automatic" if self.dims.iter().all(|&d| d > 1) && n > 13_824 => "CG".to_string(),
-            "Automatic" => "Cholesky".to_string(),
-            _ => self.method,
-        };
+        let method = self.method;
         if self.order != 0 && sparse::estimate(self.dims, &method) > 1073741824. {
             return None;
         }

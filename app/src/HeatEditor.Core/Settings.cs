@@ -7,7 +7,7 @@ public enum GeometryKind { Bar, Plate, Block, Cylinder, Sphere }
 public enum Integrator { Explicit, Implicit, BDF2, BDF3 }
 public enum MeshLevel { Coarse, Normal, Fine, Custom }
 public enum Accuracy { Normal, Low, High }
-public enum LinearMethod { Automatic, Cholesky, CG, LU, QR }
+public enum LinearMethod { Cholesky, CG, LU, QR }
 
 public record Settings
 {
@@ -16,7 +16,7 @@ public record Settings
     public MeshLevel Level { get; init; } = MeshLevel.Custom;
     public double DepthMm { get; init; }
     public Accuracy Accuracy { get; init; }
-    public LinearMethod Method { get; init; }
+    public LinearMethod Method { get; init; } = LinearMethod.Cholesky;
     public double Dt { get; init; }
     public double FinalTime { get; init; }
     public double SteadyTolerance { get; init; } = .002;

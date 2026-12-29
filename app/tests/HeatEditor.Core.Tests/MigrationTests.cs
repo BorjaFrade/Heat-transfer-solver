@@ -5,11 +5,11 @@ public class MigrationTests
 {
     // Based on v2 files from 9509211, with unknown names to exercise fallback paths.
     [Theory]
-    [InlineData("examples/bridge.json", LinearMethod.Automatic, Integrator.BDF2, 0, false)]
+    [InlineData("examples/bridge.json", LinearMethod.Cholesky, Integrator.BDF2, 0, false)]
     [InlineData("Fixtures/v2-LU.json", LinearMethod.LU, Integrator.Implicit, .1, false)]
     [InlineData("Fixtures/v2-CG.json", LinearMethod.CG, Integrator.BDF2, 0, false)]
     [InlineData("Fixtures/v2-QR.json", LinearMethod.QR, Integrator.BDF2, .1, true)]
-    [InlineData("Fixtures/v2-unknown.json", LinearMethod.Automatic, Integrator.Explicit, .1, false)]
+    [InlineData("Fixtures/v2-unknown.json", LinearMethod.Cholesky, Integrator.Explicit, .1, false)]
     public void OpenAndSimulate(string path, LinearMethod method, Integrator scheme, double dt, bool warn)
     {
         var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, path));
@@ -28,6 +28,23 @@ public class MigrationTests
         Assert.Equal(saved, CaseFile.Write(CaseFile.Read(saved, out bool again)));
         Assert.False(again);
     }
+    [Theory]
+    [InlineData("Cholesky", LinearMethod.Cholesky)]
+    [InlineData("CG", LinearMethod.CG)]
+    [InlineData("LU", LinearMethod.LU)]
+    [InlineData("QR", LinearMethod.QR)]
+    [InlineData("Automatic", LinearMethod.Cholesky)]
+    public void AdaptiveTimeKeepsConcreteSolver(string input, LinearMethod expected)
+    {
+        var p = CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", "bridge.json")));
+        var json = JsonNode.Parse(CaseFile.Write(p))!;
+        json["settings"]!["time"]!["linear_solver"] = input;
+        var loaded = CaseFile.Read(json.ToJsonString());
+        Assert.Equal(0, loaded.Options.Dt);
+        Assert.Equal(expected, loaded.Options.Method);
+        Assert.Equal(expected.ToString(), JsonNode.Parse(CaseFile.Write(loaded))!["settings"]!["time"]!["linear_solver"]!.GetValue<string>());
+    }
+
     [Fact]
     public void V3PreservesClippedShapesAndPhysicalDepth()
     {
