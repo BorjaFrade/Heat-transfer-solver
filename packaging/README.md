@@ -1,13 +1,50 @@
 # HeatSim release packages
 
-Run `bash package.sh` from the repository root on the target architecture.
-It reads the version from `core/Cargo.toml`. Use `bash package.sh 1.2.3`
-to override it. The script runs the clean Release build and all unit tests
-through `bash run.sh --test-only`, then publishes the desktop app with
-.NET, the native Rust solver, examples and license files. A failed build
-or test stops packaging. Previous successful packages remain in `dist/`.
+## Build all six packages on Apple Silicon
 
-| Native host | Files for version 1.2.3 | How to run |
+Use a native ARM64 terminal. Install the [build prerequisites](../README.md),
+Xcode Command Line Tools and Docker Desktop for Apple Silicon with Buildx.
+Start Docker Desktop and wait for its Linux engine to be ready. If you use
+Homebrew, the installation command is `brew install --cask docker-desktop`.
+Docker needs access to the project directory for temporary file mounts.
+
+Run these commands from the repository root.
+
+```bash
+bash package.sh --check
+bash package.sh --all 1.2.3
+```
+
+Omit `1.2.3` to take the version from `core/Cargo.toml`. Versions must use
+three numeric components without a leading `v`. The check reports missing
+host tools and checks Docker connectivity. The first build needs internet
+access for the base image, Debian packages, Rust targets, crates and NuGet
+runtime packs. The check does not download these dependencies.
+
+The script runs the clean Release build and tests once on the Mac. It builds
+the macOS bundle locally and publishes the .NET application for the other
+three targets. The ARM64 Linux image in [cross.Dockerfile](cross.Dockerfile)
+builds the matching Rust libraries. It uses GCC for Linux ARM64, a GNU cross
+compiler for Linux x64 and MinGW-w64 for Windows x64. These tools, RPM and
+dpkg live inside the container. Neither a Windows VM nor an x64 emulator
+is required. The packaging container runs offline, checks the executable
+formats and writes its results to a temporary directory.
+
+The script checks all six files and four SHA-256 manifests before moving
+them into `dist/`. A failed build leaves earlier releases available.
+Building the same version again replaces the corresponding files. No command
+here creates a tag, pushes a commit or publishes a release. Test each
+package on its target OS before distribution. Cross-compilation only runs
+the unit tests on the host.
+
+## Build for the current host
+
+`bash package.sh [X.Y.Z]` builds only the current native target without Docker.
+Use `bash run.sh --test-only` for the same clean build and tests without
+packaging. Every package includes .NET, the Rust solver, examples and license
+files. The end user does not need a Rust toolchain or .NET SDK.
+
+| Target | Files for version 1.2.3 | How to run |
 |---|---|---|
 | Windows x64 | HeatSim-1.2.3-win-x64.zip | Extract the entire folder and run HeatSim.exe |
 | Linux x64 | HeatSim-1.2.3-linux-x64.deb and .rpm | Install one package and run heatsim |
@@ -24,10 +61,10 @@ Each target produces a SHA-256 manifest. From `dist/`, run
 `shasum -a 256 -c HeatSim-1.2.3-osx-arm64.sha256` on macOS or
 `sha256sum -c HeatSim-1.2.3-linux-x64.sha256` on Linux, adjusting the name.
 
-## Build every platform
+## Build every platform with GitHub Actions
 
 Run **Actions → HeatSim packages → Run workflow** on GitHub, or push a
-version tag such as `v1.2.3`. Each native runner uploads its packages and
+version tag such as `v1.2.3`. After checking the extracted files, each native runner uploads its packages and
 checksum manifest as a workflow artifact. Download and unpack the four
 workflow artifacts before attaching the six packages and four manifests
 to a GitHub Release. The workflow has read-only repository permissions

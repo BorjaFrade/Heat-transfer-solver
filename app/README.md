@@ -32,7 +32,7 @@ It then builds Rust, followed by the C# solution and
 console app in Release. It runs the Rust and C# tests in Release and
 streams the results to the terminal. Any build or test failure stops the
 script before HeatSim opens. Use `bash ../run.sh --build-only`
-to skip both tests and launch. From the repository root the equivalent
+to skip both tests and launch. Use `bash ../run.sh --test-only` to run the test suites without opening a window. From the repository root the equivalent
 commands are `bash run.sh` and `bash run.sh --build-only`. See the
 [root README](../README.md) for the Rust console examples.
 
@@ -62,7 +62,7 @@ Choose **+ Fixed point** and click a solid cell. The point starts at 100 °C.
 Change **Temperature** and press Enter to apply it. Click a marker or its
 entry in the inspector to edit or remove it. Escape cancels placement.
 The point holds a cell at the specified temperature throughout the run.
-Probes A and B only measure temperatures. If a void covers a point it becomes
+Probes only measure temperatures. If a void covers a point it becomes
 inactive until solid material covers that cell again.
 
 [Edge controls](docs/boundaries.png) · [Fixed temperature point](docs/point.png)
@@ -89,8 +89,14 @@ Choose a Z slice to inspect its field and place probes or fixed points.
 For radial models, X measures distance from the inner radius. Zero inner
 radius gives a solid with symmetry at the origin.
 
+The default scheme is **Forward Euler**. Choose **Backward Euler** or
+**Crank–Nicolson** to enable the linear solver selector. Conjugate gradient
+and Gauss–Seidel use the tolerance and iteration limit. Banded LU and
+Householder QR have [size limits](docs/numerics.md). The preview reports
+the mesh dimensions and effective step in seconds.
+
 Set initial temperature, grid visibility and time integration. A zero
-time step selects automatic sizing. A positive final time stops the run
+time step selects the explicit stability step for all schemes. Forward Euler also caps larger manual steps. A positive final time stops the run
 at that time unless the steady threshold is reached first. Set either
 stop criterion to zero to disable it. Keep at least one active.
 
@@ -105,19 +111,20 @@ the circular arrow (**Restart**) starts again at time zero. The square
 Both clear probe histories and preserve the case and probe locations.
 At steady state the main button becomes **Restart**.
 
-Choose **+ Probe** and click a solid cell. Use **Probes** to edit the
+Choose **+ Add probe** and click a solid cell. Use **Probes** to edit the
 name, colour or coordinates, or remove a probe. Up to 12 are supported.
 Moving or adding a probe resamples the retained fields, even after steady
 state. Long runs retain fewer intermediate times to limit memory.
 [Probe histories](docs/probes.png)
 
-Drag any probe in
-temperature mode to sample another cell. Select a boundary label or bar
+Drag any probe in **Temperature** mode to sample another cell. Select a boundary label or bar
 to edit it. Use Ctrl (Cmd on macOS) with O, S, Z or Shift+Z for open,
 save, undo or redo. Delete removes the selected shape. The last case is
 stored under LocalApplicationData/HeatEditor/last.json on clean close.
 
-Use **PNG** to export the temperature grid or probe histories at 1600 × 900.
+Use **PNG** to export a profile for a bar or radial model, the current
+XY slice for a block, a temperature map for a plate or the probe histories
+at 1600 × 900.
 Both files are rendered by ScottPlot from the data at the moment of selection.
 The map displays actual mesh cells, with voids in white and y increasing downward.
 The interactive canvas retains smooth Skia geometry and contours.
@@ -131,12 +138,17 @@ Materials have constant properties. STL import, radiation and phase
 change are outside the current model. The console in `cli/` uses its
 own JSON schema and the same Rust engine.
 
+## Distribution
+
+From the repository root use `bash package.sh` for one native target or
+`bash package.sh --all` on Apple Silicon with Docker for all six packages.
+See the [release guide](../packaging/README.md).
+
 ## Verification
 
 Run the optional desktop smoke test with HEAT_EDITOR_REVIEW set to the
 absolute path of an existing disposable output directory. It skips normal
-session recovery, writes geometry.png, materials.png, light.png, dark.png, map.png and traces.png, exercises
-the examples and file round-trip, then closes. The screenshots are
+session recovery, captures the settings, materials, probes and temperature views, checks the examples, file round-trip and final times, then closes. The screenshots are
 renders of the actual Avalonia content, excluding OS window chrome.
 
 [Architecture](docs/architecture.md) · [Numerics and validation](docs/numerics.md) · [File format](docs/file-format.md)

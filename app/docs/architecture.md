@@ -14,7 +14,7 @@ The compositor replays it through an ICustomDrawOperation. Drawing shapes
 in order with clear blending for voids creates a geometric alpha mask.
 The heat image uses source-in blending and the contour strokes use
 source-atop. Eleven contour levels use linearly interpolated marching
-squares on cell centres. The chart keeps independent, decimated histories.
+squares on cell centres. ScottPlot rebuilds each curve from the same retained temperature fields.
 
 ## State and concurrency
 
@@ -35,6 +35,5 @@ plus the latest frame. It halves sampling frequency when full.
 Solver implements IThermalSolver and owns a SafeHandle. It sends a
 rasterised case in SI units to hs_new once. Rust owns the assembled
 rows, time integration and factorisations. hs_step advances one step.
-hs_snapshot copies the x-fastest temperature field, time, maximum
-absolute rate and six inward boundary fluxes. hs_free releases the session.
+hs_step returns the time and maximum absolute rate. hs_snapshot copies the x-fastest temperature field and six inward boundary fluxes. hs_free releases the session.
 The CSV entry point builds a session from the console case format.

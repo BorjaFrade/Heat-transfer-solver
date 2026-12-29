@@ -1,5 +1,10 @@
 # Numerical model
 
+See [the numerical guide](../../heat-conduction.tex) for the cell balance
+(Section 2), geometry (Sections 3–4), integration (Section 6), linear systems
+(Section 7) and the [three-cell console example](../../examples/three-cell.json)
+(Section 8). Section 5 discusses proposed mesh extensions.
+
 The default plate has unit depth and square cells of side d = cell_mm / 1000 m.
 Cell p = x + nx (y + ny z), with z = 0 for plates, inherits the last shape containing
 its centre. Each solid cell stores temperature in °C with thermal mass
@@ -14,12 +19,12 @@ C = ρc d² per metre of depth.
 ## Heat balance
 
 Integrating ρc ∂T/∂t = ∇·(k∇T) gives C dT/dt = Σ G(T_other − T).
-Each internal face joins two half-cell resistances, giving G = 2k₁k₂/(k₁+k₂).
+For the unit-depth square grid, each internal face joins two half-cell resistances, giving G = 2k₁k₂/(k₁+k₂).
 A fixed surface has G = 2k. Adding film resistance 1/(hd) in series gives
 G = hd/(1 + hd/(2k)). Insulation and voids conduct no heat. Flux into the
 domain is the sum of G(T_boundary − T_cell) on each side in W/m.
 
-Forward Euler evaluates all differences on the old field. The global step
+Forward Euler evaluates all differences on the old field. The automatic step
 is 0.9 min(C/ΣG) over positive sums. This leaves nonnegative weights
 summing to one. When all sums vanish the step is 0.01 s and the field
 immediately settles. The default UI stops below max |ΔT|/Δt = 0.002 K/s.
@@ -29,7 +34,7 @@ layers into holes to smooth the image, without modifying solver values.
 ## Other geometries
 
 The same x-fastest layout supports bars (unit cross-section), plates
-(unit depth) and blocks (cubic cells). For each half-cell, resistance
+(unit depth) and blocks (cubic cells). For each Cartesian half-cell, resistance
 is distance divided by conductivity and face area. A block extrudes
 the material map along Z and has independent front and back faces.
 
@@ -43,7 +48,7 @@ of that half-cell. A face at zero radius has zero flux by symmetry.
 
 With diagonal heat capacity M, conductance matrix K and boundary load f,
 solve (M + θ Δt K) ΔT = Δt (f − K T) and add ΔT to the old field.
-Forward Euler uses θ = 0, backward Euler 1 and Crank–Nicolson 1/2.
+The desktop defaults to forward Euler with θ = 0. Backward Euler uses θ = 1 and Crank–Nicolson uses θ = 1/2.
 A positive explicit step is capped at the automatic step. Implicit
 schemes accept larger steps, which can reduce transient accuracy.
 The last step is shortened to land on the requested final time.
