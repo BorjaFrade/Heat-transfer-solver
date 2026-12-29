@@ -11,7 +11,8 @@
    drawing unit (1 for mm, 25.4 for inches, 1000 for metres). Check the
    overall dimensions in mm after scaling. The origin moves to the upper
    left and Y changes sign so the part stays upright.
-3. Disable construction layers. By nesting alternates solid, hole and solid.
+3. Layers that are off or frozen in the drawing start disabled. Disable
+   construction layers too. By nesting alternates solid, hole and solid.
    Override the material or choose void per layer. Assign insulation,
    fixed temperature or convection to its edges. Positive applied heat
    in HeatSim enters the part. Text, dimensions, hatches and other unused

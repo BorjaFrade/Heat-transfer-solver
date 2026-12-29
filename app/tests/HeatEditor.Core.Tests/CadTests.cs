@@ -201,6 +201,23 @@ public class CadTests(Xunit.Abstractions.ITestOutputHelper log)
     }
 
     [Fact]
+    public void HiddenLayersStartExcluded()
+    {
+        var cad=Drawing(d=>{
+            var off=new Layer("off") {IsOn=false}; var frozen=new Layer("frozen") {Flags=LayerFlags.Frozen};
+            d.Layers.Add(off); d.Layers.Add(frozen);
+            d.Entities.Add(Loop((0,0),(80,0),(80,40),(0,40)));
+            d.Entities.Add(new Circle(new XYZ(20,20,0),5){Layer=off});
+            d.Entities.Add(new Circle(new XYZ(60,20,0),5){Layer=frozen});
+        });
+        Assert.Equal("frozen,off",string.Join(",",cad.Hidden.Order()));
+        Assert.Equal(3200,cad.Preview(new()).Area,6);
+        // An explicit choice in the import dialog wins.
+        var chosen=new Dictionary<string,CadLayer>{{"off",new()}};
+        Assert.Equal(3200-25*PI,cad.Preview(new(Layers:chosen)).Area,6);
+    }
+
+    [Fact]
     public void SmallCurvesKeepTheirArea()
     {
         // A meshed circle loses 0.64 % of its area at this detail.

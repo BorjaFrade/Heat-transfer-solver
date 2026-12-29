@@ -17,6 +17,8 @@ public sealed partial class CadDrawing
 {
     readonly CadDocument document;
     public string[] Layers { get; }
+    /// Layers turned off or frozen in the drawing. Excluded unless requested.
+    public IReadOnlySet<string> Hidden { get; }
     public bool Experimental { get; }
     public double? Unit { get; }
     readonly string[] messages;
@@ -26,6 +28,7 @@ public sealed partial class CadDrawing
         Experimental = dwg;
         messages = warnings;
         Layers = doc.Layers.Select(l=>l.Name).ToArray();
+        Hidden = doc.Layers.Where(l=>!l.IsOn || l.Flags.HasFlag(ACadSharp.Tables.LayerFlags.Frozen)).Select(l=>l.Name).ToHashSet();
         double[] units = [0,25.4,304.8,1609344,1,10,1000,1e6,.0000254,.0254,914.4,
             1e-7,1e-6,.001,100,10000,100000,1e12,1.495978707e14,9.4607304725808e18,
             3.085677581491367e19,1200000d/3937,100000d/3937,3600000d/3937,6336000000d/3937];
@@ -90,7 +93,7 @@ public sealed partial class CadDrawing
             cancel.ThrowIfCancellationRequested();
             if (++visited>200000 || depth>32 || pieces.Count>200000) throw new InvalidDataException("Drawing is too complex or contains recursive blocks.");
             string layer=entity.Layer.Name=="0"?parent:entity.Layer.Name;
-            if (options.Layers?.GetValueOrDefault(layer)?.Include==false) return;
+            if (!(options.Layers?.GetValueOrDefault(layer)?.Include ?? !Hidden.Contains(layer))) return;
             void Add(Position a,Position b,double angle=0,int? id=null)
             {
                 if (Length(a,b)>1e-8) pieces.Add(new(a,b,angle,layer,id));

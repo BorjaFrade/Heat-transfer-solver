@@ -29,6 +29,7 @@
   "cadChord": "Chord error (mm) \u00b7 0 = automatic",
   "cadRemove": "Remove details below (mm)",
   "cadLayers": "Layers \u00b7 material and boundary",
+  "cadHidden": "hidden in drawing",
   "cadNested": "By nesting",
   "cadValue": "Check drawing values.",
   "cadMissing": "Unitless drawing. Enter millimetres per drawing unit.",

@@ -120,7 +120,7 @@ sealed class CadImport : Window
             choices=current.Materials.Select(current.Spec).Concat(MaterialLibrary.Load(libraryFile)).Distinct().ToArray();
             foreach (string name in drawing.Layers)
             {
-                var include=new CheckBox { Content=name, IsChecked=true };
+                var include=new CheckBox { Content=drawing.Hidden.Contains(name)?name+" · "+L("cadHidden"):name, IsChecked=!drawing.Hidden.Contains(name) };
                 include.IsCheckedChanged+=(_,_)=>Refresh();
                 var material=new ComboBox {Width=162,ItemsSource=new[]{L("cadNested"),L("void")}.Concat(choices.Select(m=>m.Name)).ToArray(),SelectedIndex=0};
                 material.SelectionChanged+=(_,_)=>Refresh();
