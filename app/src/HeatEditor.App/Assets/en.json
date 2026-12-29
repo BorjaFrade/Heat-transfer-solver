@@ -100,7 +100,7 @@
   "automatic": "Automatic",
   "cholesky": "Cholesky",
   "cg": "Conjugate gradient",
-  "memory": "Estimated solver memory exceeds 1 GiB. Try Cholesky or conjugate gradient.",
+  "memory": "Estimated solver memory exceeds 1 GiB. Choose Automatic or Conjugate gradient.",
   "collision": "Fixed points overlap on this grid. Refine the mesh or remove a point.",
   "front": "Lower face",
   "back": "Upper face",

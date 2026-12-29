@@ -310,6 +310,12 @@ impl Problem {
         if free.is_empty() {
             return Err("All mesh nodes have prescribed temperatures".into());
         }
+        if settings.order != 0 && !super::sparse::fits(dims, &settings.method) {
+            return Err(format!(
+                "{} needs too much memory for this mesh. Choose the Automatic or Conjugate gradient linear solver.",
+                settings.method
+            ));
+        }
         let session = settings
             .start(
                 reduced,
@@ -318,7 +324,7 @@ impl Problem {
                 limit,
                 dims,
             )
-            .ok_or("Invalid integration settings or excessive solver memory")?;
+            .ok_or("Invalid integration settings")?;
         Ok(Model {
             rows,
             fixed,
