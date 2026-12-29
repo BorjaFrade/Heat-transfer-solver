@@ -19,7 +19,7 @@ impl Default for Integration {
             dt: 0.,
             end: 0.,
             accuracy: 0.1,
-            method: "Cholesky".into(),
+            method: "Automatic".into(),
         }
     }
 }

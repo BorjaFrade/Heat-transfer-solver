@@ -168,7 +168,10 @@ impl Input {
             || self.end < 0.
             || self.order > 3
             || self.accuracy <= 0.
-            || !matches!(self.method.as_str(), "LU" | "QR" | "Cholesky" | "CG")
+            || !matches!(
+                self.method.as_str(),
+                "Automatic" | "LU" | "QR" | "Cholesky" | "CG"
+            )
         {
             return None;
         }
@@ -323,7 +326,10 @@ impl fem::Integration {
             || self.end < 0.
             || !self.accuracy.is_finite()
             || self.accuracy <= 0.
-            || !matches!(self.method.as_str(), "LU" | "QR" | "Cholesky" | "CG")
+            || !matches!(
+                self.method.as_str(),
+                "Automatic" | "LU" | "QR" | "Cholesky" | "CG"
+            )
         {
             return None;
         }
@@ -341,13 +347,8 @@ impl fem::Integration {
         if !dt.is_finite() || dt <= 0. {
             return None;
         }
-        let method = self.method;
-        let budget = if method == "Cholesky" && dims[2] == 1 {
-            3.
-        } else {
-            1.
-        };
-        if self.order != 0 && sparse::estimate(dims, &method) > budget * 1073741824. {
+        let method = sparse::select(dims, self.method, adaptive);
+        if self.order != 0 && !sparse::fits(dims, &method) {
             return None;
         }
         // Store explicit weights directly, avoiding a division on each step.

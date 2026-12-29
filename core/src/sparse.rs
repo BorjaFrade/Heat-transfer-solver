@@ -44,6 +44,29 @@ pub(super) fn estimate(dims: [usize; 3], method: &str) -> f64 {
     };
     n * (512. + fill * factor)
 }
+/// 2D fill is well below the estimate, so larger Cholesky factors are allowed.
+pub(super) fn fits(dims: [usize; 3], method: &str) -> bool {
+    let budget = if method == "Cholesky" && dims[2] == 1 {
+        3.
+    } else {
+        1.
+    };
+    estimate(dims, method) <= budget * 1073741824.
+}
+/// Resolves Automatic once per session. Bars and plates factor cheaply.
+/// In blocks adaptive steps keep changing the matrix, which favours CG,
+/// while a fixed step reuses one factor and pays off on moderate meshes.
+pub(super) fn select(dims: [usize; 3], method: String, adaptive: bool) -> String {
+    if method != "Automatic" {
+        return method;
+    }
+    let direct = dims[2] == 1 || !adaptive && dims.iter().product::<usize>() <= 50_000;
+    if direct && fits(dims, "Cholesky") {
+        "Cholesky".into()
+    } else {
+        "CG".into()
+    }
+}
 impl Cache {
     pub(super) fn solve(
         &mut self,

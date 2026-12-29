@@ -150,9 +150,10 @@ Choose Forward Euler, Backward Euler, BDF2 (default) or BDF3 with either
 Automatic or Fixed time steps. Automatic mode uses the mesh stability limit
 for Forward Euler and the accuracy target for implicit integrators.
 Forward Euler splits unsafe fixed steps and
-disables the linear solver selector. Choose Cholesky (default), conjugate
-gradient, LU or QR under Settings → Advanced → Linear solver. The choice
-stays fixed across mesh changes and works with automatic time stepping. See the [limits and measured errors](docs/numerics.md).
+disables the linear solver selector. Under Settings → Advanced → Linear
+solver, Automatic (default) picks Cholesky or conjugate gradient from the
+mesh and the time step. Choose Cholesky, conjugate gradient, LU or QR to
+keep one solver for every mesh. See the [limits and measured errors](docs/numerics.md).
 Set the steady rate in °C/s or toggle the canvas grid in this section.
 
 ### Simulation

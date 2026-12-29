@@ -29,7 +29,7 @@ the centreline. The solver stops after 60 seconds.
     "mesh": {"level":"Custom","spacing_mm":1},
     "time": {
       "mode":"Automatic","accuracy":"Normal","dt":0,
-      "integrator":"BDF2","linear_solver":"Cholesky","end":60,"steady_rate":0
+      "integrator":"BDF2","linear_solver":"Automatic","end":60,"steady_rate":0
     },
     "view": {"grid":false}
   },
@@ -64,7 +64,7 @@ Include all four groups and their fields. Unknown settings are rejected.
 - `time.mode` is Automatic with `dt` zero, or Fixed with a
   positive `dt`. Both modes accept Explicit, Implicit, BDF2 and BDF3.
   `accuracy` accepts Low, Normal or High. `linear_solver` accepts
-  Cholesky, CG, LU or QR. Early v3 files with Automatic load as Cholesky. Explicit steps skip the linear solve.
+  Automatic (default), Cholesky, CG, LU or QR. Explicit steps skip the linear solve.
 - `end` and `steady_rate` each use zero to disable the condition. Enable
   at least one. With both enabled the first reached stops the run.
 - `view.grid` toggles the canvas grid. Playback speed stays in the local
@@ -136,7 +136,7 @@ use the layout from `9509211` and include unknown names to test migration.
 Both versions preserve `cell_mm` as Custom spacing. A zero or absent
 step uses automatic BDF2. Positive steps keep the previous explicit or
 implicit scheme. Unknown schemes fall back to BDF2 with a warning.
-LU, QR and CG are preserved. Other v2 solver names load as Cholesky.
+LU, QR and CG are preserved. Other v2 solver names load as Automatic.
 The old linear tolerance and iteration count are discarded. Version 3 keeps its grouped settings.
 Versions 1–3 inherit the four outer boundaries and insulated holes,
 use 1000 mm plate thickness and start with no heat sources. Saving writes

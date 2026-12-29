@@ -250,6 +250,25 @@ fn reuse_factors() {
     assert_eq!(bdf.factor.builds, 2);
 }
 #[test]
+fn automatic_linear_solver() {
+    use super::sparse::{fits, select};
+    let pick = |dims, adaptive| select(dims, "Automatic".into(), adaptive);
+    assert_eq!(pick([1000, 1, 1], true), "Cholesky");
+    assert_eq!(pick([50_000, 2, 1], true), "Cholesky");
+    assert_eq!(pick([500, 2, 5], true), "CG");
+    assert_eq!(pick([5_000, 2, 5], false), "Cholesky");
+    assert_eq!(pick([5_001, 2, 5], false), "CG");
+    // The factor would not fit, so Automatic still finds a usable solver.
+    assert!(!fits([12_000, 2, 10], "Cholesky"));
+    assert_eq!(pick([12_000, 2, 10], false), "CG");
+    for method in ["Cholesky", "CG", "LU", "QR"] {
+        assert_eq!(select([12_000, 2, 10], method.into(), true), method);
+    }
+    let mut s = cube(5, "Automatic");
+    assert_eq!(s.method, "Cholesky");
+    assert!(s.step());
+}
+#[test]
 fn compare_cube_costs() {
     use std::time::Instant;
     for side in [10, 16, 20, 24, 30] {

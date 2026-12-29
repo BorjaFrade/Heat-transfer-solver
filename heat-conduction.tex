@@ -1101,8 +1101,11 @@ Peak memory [MB] & 523 & 3\,650 & 8\,360 & 46\\
 \end{center}
 These benchmark values come from a separate implementation.
 
-\textbf{Solver selection.} The user selects the linear solver in Settings.
-Cholesky is the default. Changing the mesh leaves the selection unchanged.
+\textbf{Solver selection.} The default is Automatic. Bars and plates use
+Cholesky. Blocks with several layers use conjugate gradient when the time step
+adapts, because every new step needs a new factor. With a fixed step they use
+Cholesky up to 50\,000 free nodes and conjugate gradient above. A solver chosen
+by name in Settings is never replaced.
 For example, the first Cholesky solve in a local test took
 38 ms at $24^3$ cells and 146 ms at $30^3$ cells. The corresponding
 iterative solves took 6.6 and 14.4 ms. Reusing the factor makes later

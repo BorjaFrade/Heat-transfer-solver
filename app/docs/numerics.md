@@ -82,7 +82,25 @@ CG solver tests the maximum absolute residual divided by cell heat capacity
 against 10⁻¹¹ K for the three accuracy presets. A failed CG solve retries
 once at half the step. Both clients use the case settings.
 
-The user selects the solver. Mesh size never changes it. The table shows one local
+Automatic (the default) picks a solver when a run starts. Bars and plates
+use Cholesky. Blocks with several layers use CG with automatic time steps,
+because each new step needs a new factor. With a fixed step they use
+Cholesky up to 50,000 free nodes and CG above. Automatic also uses CG when
+the estimated factor exceeds the memory limit. A solver chosen by name is
+never replaced. The table compares 20 s runs of the
+[block](../../examples/block.json) on a two-core Linux x64 machine, in
+seconds of total wall time including meshing.
+
+| Layers | Nodes | Automatic steps, Cholesky / CG | Fixed steps, Cholesky / CG |
+|---:|---:|---:|---:|
+| 1 | 33,473 | 2.28 / 3.76 | 0.78 / 4.39 |
+| 5 | 21,285 | 2.66 / 1.22 | 0.73 / 1.26 |
+| 12 | 26,700 | 4.92 / 1.31 | 0.80 / 1.29 |
+| 30 | 33,150 | 13.67 / 1.42 | 1.56 / 1.58 |
+| 30 | 66,750 | | 4.29 / 3.21 |
+
+With fixed steps and few layers Cholesky stays faster on larger meshes, so
+select it by name for long runs of thin blocks. The next table shows one local
 Apple Silicon Release run at Δt G/C = 10. Later solves average five steps.
 Run `cargo test --release --manifest-path core/Cargo.toml compare_cube_costs -- --nocapture`
 to measure on another host.
@@ -95,7 +113,7 @@ to measure on another host.
 
 Consider both first-step latency and repeated solve cost when choosing a solver.
 A conservative estimate in [sparse.rs](../../core/src/sparse.rs) rejects
-LU or QR above 1 GiB before factorisation. Actual fill depends on the mesh.
+direct solvers above 1 GiB before factorisation (3 GiB for Cholesky in 2D). Actual fill depends on the mesh.
 The desktop grid limit is 1,000,000 cells.
 
 ## Time accuracy on a 40-cell wall
