@@ -5,7 +5,7 @@ use spade::{
     Triangulation,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
@@ -77,14 +77,188 @@ pub fn distance(p: Point, a: Point, b: Point) -> f64 {
         ),
     )
 }
-fn region(rings: &[Vec<Segment>], p: Point) -> Option<usize> {
-    if !contains(&rings[0], p) {
+#[derive(Clone, Copy)]
+struct Bounds {
+    low: Point,
+    high: Point,
+}
+impl Bounds {
+    fn new(a: Point, b: Point) -> Self {
+        Self {
+            low: [a[0].min(b[0]), a[1].min(b[1])],
+            high: [a[0].max(b[0]), a[1].max(b[1])],
+        }
+    }
+    fn join(self, o: Self) -> Self {
+        Self {
+            low: [self.low[0].min(o.low[0]), self.low[1].min(o.low[1])],
+            high: [self.high[0].max(o.high[0]), self.high[1].max(o.high[1])],
+        }
+    }
+    fn distance(&self, p: Point) -> f64 {
+        let gap = |i: usize| (self.low[i] - p[i]).max(p[i] - self.high[i]).max(0.);
+        gap(0).hypot(gap(1))
+    }
+}
+/// Balanced bounding-box tree over (a, b, value) segments. Leaves hold up to
+/// eight items and each node keeps the smallest value below it.
+struct Tree {
+    items: Vec<(Point, Point, f64, usize)>,
+    nodes: Vec<Node>,
+}
+struct Node {
+    bounds: Bounds,
+    least: f64,
+    first: usize,
+    count: usize,
+    /// Second child. The first child follows its parent directly.
+    right: usize,
+}
+impl Tree {
+    fn new(segments: impl Iterator<Item = (Point, Point, f64)>) -> Self {
+        let mut tree = Self {
+            items: segments
+                .enumerate()
+                .map(|(i, (a, b, v))| (a, b, v, i))
+                .collect(),
+            nodes: vec![],
+        };
+        if !tree.items.is_empty() {
+            tree.build(0, tree.items.len());
+        }
+        tree
+    }
+    fn build(&mut self, first: usize, count: usize) -> usize {
+        let items = &mut self.items[first..first + count];
+        let bounds = items
+            .iter()
+            .map(|e| Bounds::new(e.0, e.1))
+            .reduce(Bounds::join)
+            .unwrap();
+        let least = items.iter().map(|e| e.2).fold(f64::INFINITY, f64::min);
+        let id = self.nodes.len();
+        self.nodes.push(Node {
+            bounds,
+            least,
+            first,
+            count,
+            right: 0,
+        });
+        if count > 8 {
+            let wide = |i: usize| bounds.high[i] - bounds.low[i];
+            let axis = usize::from(wide(1) > wide(0));
+            let half = count / 2;
+            items.select_nth_unstable_by(half, |a, b| {
+                (a.0[axis] + a.1[axis])
+                    .total_cmp(&(b.0[axis] + b.1[axis]))
+                    .then(a.3.cmp(&b.3))
+            });
+            self.build(first, half);
+            let right = self.build(first + half, count - half);
+            self.nodes[id].right = right;
+        }
+        id
+    }
+    /// Exact minimum of `cap` and value + growth * distance over all items.
+    fn least(&self, p: Point, growth: f64, cap: f64) -> f64 {
+        // Allow for rounding so pruning cannot change the result.
+        let bound = |n: &Node| (n.least + growth * n.bounds.distance(p)) * (1. - 1e-12);
+        let mut best = cap;
+        let mut stack = vec![];
+        if let Some(root) = self.nodes.first() {
+            stack.push((bound(root), 0));
+        }
+        while let Some((low, i)) = stack.pop() {
+            if low > best {
+                continue;
+            }
+            let n = &self.nodes[i];
+            if n.right == 0 {
+                for &(a, b, r, _) in &self.items[n.first..n.first + n.count] {
+                    best = best.min(r + growth * distance(p, a, b));
+                }
+                continue;
+            }
+            let near = (bound(&self.nodes[i + 1]), i + 1);
+            let far = (bound(&self.nodes[n.right]), n.right);
+            let (near, far) = if near.0 <= far.0 {
+                (near, far)
+            } else {
+                (far, near)
+            };
+            stack.push(far);
+            stack.push(near);
+        }
+        best
+    }
+    /// Highest original index within reach of `p` that passes `accept`.
+    fn last(&self, p: Point, reach: f64, accept: impl Fn(Point, Point) -> bool) -> Option<usize> {
+        let mut found = None;
+        let mut stack = if self.nodes.is_empty() {
+            vec![]
+        } else {
+            vec![0]
+        };
+        while let Some(i) = stack.pop() {
+            let n = &self.nodes[i];
+            if n.bounds.distance(p) > reach {
+                continue;
+            }
+            if n.right != 0 {
+                stack.extend([i + 1, n.right]);
+                continue;
+            }
+            for &(a, b, _, id) in &self.items[n.first..n.first + n.count] {
+                if found.is_none_or(|f| id > f) && accept(a, b) {
+                    found = Some(id)
+                }
+            }
+        }
+        found
+    }
+}
+/// Closed ring with its edges listed by horizontal band. A point only needs
+/// the edges of its own band for the crossing test in `contains`.
+struct Ring {
+    bounds: Bounds,
+    bands: Vec<Vec<Segment>>,
+}
+impl Ring {
+    fn new(edges: &[Segment]) -> Self {
+        let bounds = edges
+            .iter()
+            .map(|e| Bounds::new(e.a, e.b))
+            .reduce(Bounds::join)
+            .unwrap();
+        let mut ring = Self {
+            bounds,
+            bands: vec![vec![]; (edges.len() / 4).clamp(1, 4096)],
+        };
+        for e in edges {
+            let y = Bounds::new(e.a, e.b);
+            for i in ring.band(y.low[1])..=ring.band(y.high[1]) {
+                ring.bands[i].push(*e)
+            }
+        }
+        ring
+    }
+    fn band(&self, y: f64) -> usize {
+        let t = (y - self.bounds.low[1]) / (self.bounds.high[1] - self.bounds.low[1]);
+        ((t * self.bands.len() as f64) as usize).min(self.bands.len() - 1)
+    }
+    fn contains(&self, p: Point) -> bool {
+        (0..2).all(|i| self.bounds.low[i] <= p[i] && p[i] <= self.bounds.high[i])
+            && contains(&self.bands[self.band(p[1])], p)
+    }
+}
+fn region(rings: &[Ring], p: Point) -> Option<usize> {
+    if !rings[0].contains(p) {
         return None;
     }
     Some(
         (1..rings.len())
             .rev()
-            .find(|&i| contains(&rings[i], p))
+            .find(|&i| rings[i].contains(p))
             .unwrap_or(0),
     )
 }
@@ -168,11 +342,24 @@ pub fn generate(
         .map(|e| (e.a, e.b, e.size))
         .collect();
     // Samples of opposing walls constrain both banks of narrow channels.
-    for (i, e) in segments.iter().enumerate() {
+    // Sorting by x skips pairs that are farther apart than any such channel.
+    let reach = s.max * s.across as f64;
+    let mut sorted: Vec<_> = segments
+        .iter()
+        .map(|e| (Bounds::new(e.a, e.b), e))
+        .collect();
+    sorted.sort_by(|a, b| a.0.low[0].total_cmp(&b.0.low[0]));
+    for (i, (box_e, e)) in sorted.iter().enumerate() {
         if i % 64 == 0 {
             check(0)?
         }
-        for f in &segments[i + 1..] {
+        for (box_f, f) in &sorted[i + 1..] {
+            if box_f.low[0] > box_e.high[0] + reach {
+                break;
+            }
+            if box_f.low[1] > box_e.high[1] + reach || box_e.low[1] > box_f.high[1] + reach {
+                continue;
+            }
             if e.side == f.side || e.a == f.b || e.b == f.a || e.a == f.a || e.b == f.b {
                 continue;
             }
@@ -184,10 +371,7 @@ pub fn generate(
             for (a, b) in [(e, f), (f, e)] {
                 for p in [a.a, a.b] {
                     let d = distance(p, b.a, b.b);
-                    if d > EPS * 4.
-                        && d < s.max * s.across as f64
-                        && d < dist(a.a, a.b).max(dist(b.a, b.b)) * 2.
-                    {
+                    if d > EPS * 4. && d < reach && d < dist(a.a, a.b).max(dist(b.a, b.b)) * 2. {
                         let normal = cross(b.a, b.b, p).abs() / dist(b.a, b.b);
                         if normal > d * 0.999 {
                             let end = if p == a.a { a.b } else { a.a };
@@ -211,14 +395,10 @@ pub fn generate(
     for &p in spots {
         details.push((p, p, s.max / 8.))
     }
-    let size = |p: Point| {
-        details
-            .iter()
-            .fold(s.max, |h, &(a, b, r)| {
-                h.min(r + s.growth * distance(p, a, b))
-            })
-            .max(EPS)
-    };
+    let plain = details.is_empty();
+    let details = Tree::new(details.into_iter());
+    let size = |p: Point| details.least(p, s.growth, s.max).max(EPS);
+    let rings: Vec<_> = rings.iter().map(|r| Ring::new(r)).collect();
     let mut c = Cdt::<Point2<f64>>::new();
     let mut grid = Grid::new();
     let mut merged = 0;
@@ -272,7 +452,7 @@ pub fn generate(
     }
     // Stagger rows on plain boxes to avoid ambiguous diagonals on square grids.
     if segments.len() == 4
-        && details.is_empty()
+        && plain
         && lines.is_empty()
         && segments
             .iter()
@@ -301,6 +481,8 @@ pub fn generate(
     }
     // Subdivide long unconstrained edges in deterministic batches. Each
     // midpoint is inside the same material as its parent edge.
+    // Most edges survive from one pass to the next, so keep their target size.
+    let mut known = HashMap::new();
     loop {
         check(c.num_vertices())?;
         let mut batch = vec![];
@@ -312,7 +494,8 @@ pub fn generate(
                 continue;
             }
             let p = xy(e.center());
-            if e.length_2() > 1.24 * size(p).powi(2)
+            let target = *known.entry(p.map(f64::to_bits)).or_insert_with(|| size(p));
+            if e.length_2() > 1.24 * target.powi(2)
                 && region(&rings, p).is_some_and(|r| contours[r].material.is_some())
             {
                 batch.push(p)
@@ -422,16 +605,15 @@ pub fn generate(
     if mesh.triangles.is_empty() {
         return Err("No solid triangles in part".into());
     }
+    let walls = Tree::new(segments.iter().map(|e| (e.a, e.b, 0.)));
     for (edge, count) in edges {
         let [p, q] = edge.map(|i| mesh.points[i]);
         let on = |a, b| distance(p, a, b) < 2. * EPS && distance(q, a, b) < 2. * EPS;
         if count == 1 {
-            let e = segments
-                .iter()
-                .rev()
-                .find(|e| on(e.a, e.b))
+            let e = walls
+                .last(p, 2. * EPS, on)
                 .ok_or_else(|| format!("Unmatched boundary at {p:?}"))?;
-            mesh.boundary.push((edge, e.tag))
+            mesh.boundary.push((edge, segments[e].tag))
         }
         for &(a, b, tag) in lines {
             if on(a, b) {
@@ -592,4 +774,50 @@ fn layered_node_budget() {
     )
     .unwrap();
     assert_eq!(m.points.len() * 904, 998_920);
+}
+
+#[test]
+fn indexes_match_full_scans() {
+    let contours = [
+        Contour::rectangle(0, [0., 0.], 0.1, 0.05, Some(0)),
+        Contour::circle(4, [0.03, 0.02], 0.008, None),
+        Contour::polygon(5, &[[0.05, 0.01], [0.09, 0.02], [0.06, 0.04]], Some(1)),
+    ];
+    let rings = contours.map(|c| c.segments(64).unwrap());
+    let edges: Vec<_> = rings.iter().flatten().copied().collect();
+    let tree = Tree::new(edges.iter().map(|e| (e.a, e.b, e.size.min(0.001))));
+    let indexed: Vec<_> = rings.iter().map(|r| Ring::new(r)).collect();
+    for i in 0..=60 {
+        for j in 0..=40 {
+            let p = [i as f64 * 0.002 - 0.01, j as f64 * 0.002 - 0.01];
+            let full = edges.iter().fold(0.004, |h: f64, e| {
+                h.min(e.size.min(0.001) + 0.2 * distance(p, e.a, e.b))
+            });
+            assert_eq!(tree.least(p, 0.2, 0.004), full);
+            for (r, e) in indexed.iter().zip(&rings) {
+                assert_eq!(r.contains(p), contains(e, p));
+            }
+            let near = |a, b| distance(p, a, b) < 0.001;
+            assert_eq!(
+                tree.last(p, 0.001, near),
+                edges.iter().rposition(|e| near(e.a, e.b))
+            );
+        }
+    }
+}
+
+#[test]
+fn hundred_holes() {
+    let mut shapes = vec![Contour::rectangle(0, [0., 0.], 0.1, 0.1, Some(0))];
+    for i in 0..100 {
+        let p = [i % 10, i / 10].map(|k| 0.005 + 0.01 * k as f64);
+        shapes.push(Contour::circle(4 + i, p, 0.0025, None));
+    }
+    let start = Instant::now();
+    let s = Sizing::new(0.1, Level::Normal);
+    let m = generate(&shapes, &[], &[], &s, &AtomicBool::new(false)).unwrap();
+    eprintln!("100 holes {} in {:?}", m.points.len(), start.elapsed());
+    assert!(m.points.len() > 20000 && m.min_angle >= 19.999);
+    let walls: std::collections::BTreeSet<_> = m.boundary.iter().map(|b| b.1).collect();
+    assert_eq!(walls.len(), 104);
 }
