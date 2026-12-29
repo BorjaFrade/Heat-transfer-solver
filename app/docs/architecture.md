@@ -36,3 +36,26 @@ rasterised case in SI units to hs_new once. Rust owns the assembled
 rows, time integration and factorisations. hs_step advances one accepted step and reports its duration.
 hs_step returns the time and maximum absolute rate. hs_snapshot copies the x-fastest temperature field and six inward boundary fluxes. hs_free releases the session.
 The CSV entry point builds a session from the console case format.
+
+## Planar Rust library
+
+The first three geometry milestones are independent of Avalonia and the
+desktop ABI. [geometry.rs](../../core/src/geometry.rs) represents a closed
+contour by the starts of its sides. A side has a stable ID, signed sweep
+in radians, optional target size and a sorted list of fraction/tag pairs.
+A span ends at the next fraction or at 1. Each contour needs unique side
+IDs across the part. Boundary tags can be shared deliberately.
+
+[mesh.rs](../../core/src/mesh.rs) triangulates constraints and discards
+exterior and void triangles. The first contour clips the part. Within
+that envelope the last containing contour sets the region and material.
+The last coincident segment labels an exposed edge. Internal material
+interfaces have no external boundary condition. The mesh contains no
+temperature history. Mesh generation checks an atomic cancellation flag
+between batches. A single library operation can delay cancellation.
+
+[fem.rs](../../core/src/fem.rs) assembles the sparse free-node graph.
+It keeps the original rows for reactions, maps free indices to the full
+nodal field and shares the existing Rust session, factor cache and time
+controller. No mesh pointers cross the desktop ABI. The v3 reader, 1D
+models and desktop finite-volume sessions are unchanged at this checkpoint.

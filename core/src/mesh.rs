@@ -245,6 +245,9 @@ pub fn generate(
             check(c.num_vertices())?;
             let m = interpolate(a, b, 0.5);
             if dist(a, b) > 1.1 * size(m) {
+                if m == a || m == b {
+                    return Err(format!("Detail below numerical resolution near {m:?}"));
+                }
                 stack.push((m, b));
                 stack.push((a, m));
                 continue;
@@ -266,6 +269,35 @@ pub fn generate(
     for (v, w) in constraints {
         check(c.num_vertices())?;
         c.add_constraint_and_split(v, w, |p| p);
+    }
+    // Stagger rows on plain boxes to avoid ambiguous diagonals on square grids.
+    if segments.len() == 4
+        && details.is_empty()
+        && lines.is_empty()
+        && segments
+            .iter()
+            .all(|e| e.a[0] == e.b[0] || e.a[1] == e.b[1])
+    {
+        let a = segments[0].a;
+        let b = segments[2].a;
+        let counts = [0, 1]
+            .map(|i| (((b[i] - a[i]).abs() / (1.1 * s.max)).log2().ceil().max(0.)).exp2() as usize);
+        let [nx, ny] = counts;
+        check(nx.saturating_mul(ny).saturating_mul(2))?;
+        for j in 1..ny {
+            check(c.num_vertices())?;
+            let shift = 0.5 * (j % 2) as f64;
+            for i in 0..nx {
+                if shift == 0. && i == 0 {
+                    continue;
+                }
+                let p = [
+                    a[0] + (b[0] - a[0]) * (i as f64 + shift) / nx as f64,
+                    a[1] + (b[1] - a[1]) * j as f64 / ny as f64,
+                ];
+                insert(&mut c, &mut grid, p, &mut merged)?;
+            }
+        }
     }
     // Subdivide long unconstrained edges in deterministic batches. Each
     // midpoint is inside the same material as its parent edge.
@@ -291,7 +323,10 @@ pub fn generate(
         }
         check(c.num_vertices() + batch.len())?;
         let before = c.num_vertices();
-        for p in batch {
+        for (i, p) in batch.into_iter().enumerate() {
+            if i % 256 == 0 {
+                check(c.num_vertices())?
+            }
             // Adjacent long edges can have almost identical midpoints.
             // Recheck the containing face after earlier insertions.
             use spade::PositionInTriangulation::*;
@@ -314,17 +349,18 @@ pub fn generate(
     loop {
         check(c.num_vertices())?;
         let budget = (s.limit - c.num_vertices()).min(1024);
+        if budget == 0 {
+            return Err("Mesh node limit reached during angle refinement".into());
+        }
         let result = c.refine(
             RefinementParameters::new()
+                .exclude_outer_faces(true)
                 .with_angle_limit(AngleLimit::from_deg(20.))
                 .with_min_required_area(EPS * EPS)
                 .with_max_additional_vertices(budget),
         );
         if result.refinement_complete {
             break;
-        }
-        if budget == 0 {
-            return Err("Mesh node limit reached during angle refinement".into());
         }
     }
     check(c.num_vertices())?;
@@ -343,6 +379,10 @@ pub fn generate(
     for (i, f) in c.inner_faces().enumerate() {
         if i % 512 == 0 {
             check(c.num_vertices())?
+        }
+        let [a, b, d] = f.positions().map(xy);
+        if cross(a, b, d).abs() <= EPS * EPS {
+            continue;
         }
         let Some(r) = region(&rings, xy(f.center())) else {
             continue;
@@ -510,4 +550,23 @@ mod tests {
         s.timeout = Duration::ZERO;
         assert!(run(&s, false).contains("time"));
     }
+}
+
+#[test]
+fn large_mesh_and_near_duplicate() {
+    let s = Sizing {
+        max: 0.00055,
+        ..Sizing::new(0.05, Level::Normal)
+    };
+    let start = Instant::now();
+    let m = generate(
+        &[Contour::rectangle(0, [0., 0.], 0.1, 0.05, Some(0))],
+        &[[0., 0.], [EPS / 2., 0.]],
+        &[],
+        &s,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    eprintln!("mesh {} nodes in {:?}", m.points.len(), start.elapsed());
+    assert!(m.merged > 0 && m.points.len() > 20000);
 }

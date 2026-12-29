@@ -29,10 +29,9 @@ constant properties within each material, constant boundary data and
 zero internal generation. The console uses a homogeneous Cartesian grid
 with prescribed temperatures or insulation.
 
-The derivations also cover proposed extensions. These include angular
-grids, unstructured meshes, nonzero prescribed
-fluxes and nonlinear physics. Extensions marked as planned are design
-decisions: they will replace parts of the current program.
+The Rust library also implements nodal triangles and extruded layers
+with prescribed flux and generation. These features are separate from
+the desktop case format. Angular grids and nonlinear physics remain planned.
 
 See \texttt{app/docs/numerics.md} for
 implementation limits and Section~8 for a reproducible example.
@@ -705,7 +704,7 @@ opposite the edge $ij$ give its conductance.}
 \label{fig:tri}
 \end{figure}
 
-\subsection*{Triangles with the unknown at the node (planned method)}
+\subsection*{Triangles with the unknown at the node (Rust library)}
 Put the temperatures at the vertices and let $T$ vary linearly inside each
 triangle. The control volume of node $i$ takes one third of the area $A_t$ of
 every triangle that touches it. Adding the heat that crosses its border
@@ -725,6 +724,24 @@ $k_2$. An edge on the boundary has a single triangle and a single term. The
 sides $s$ are the boundary edges that end at $i$, of length $\ell_s$, with
 applied heat $q_s$ in $\mathrm{W/m^2}$, positive into the solid. A node on a
 fixed-temperature side is not an unknown: set $T_i=T_b$.
+
+For local vertices $i,j,k$ in cyclic order define $b_i=y_j-y_k$ and
+$c_i=x_k-x_j$. The element stiffness is
+\[
+ K_{ij}^{(t)}=\frac{e k_t}{4A_t}(b_i b_j+c_i c_j).
+\]
+After assembly, eliminate prescribed rows and columns together. At a
+corner, a fixed temperature takes priority over a natural boundary.
+Average the values of distinct fixed tags that meet there and divide
+the reaction equally among those tags. At a prescribed node the inward
+reaction is $(K T-f)_i$ using the original row, including known loads.
+This is the power required to hold the node fixed.
+
+Each plate face contributes $h A_t/3$ to each local diagonal and
+$h T_\infty A_t/3$ to the corresponding load. The default thickness
+is one metre. For a layered block use $e=\Delta z$ in each layer and
+connect homologous nodes by $k_t A_t/(3\Delta z)$ per triangle.
+At a block end the half-layer resistance is in series with the film.
 
 Three properties make this the method of choice.
 \begin{itemize}
@@ -753,7 +770,7 @@ Mesh & Conductance & Use\\\midrule
 Squares, cubes & $kA_f/d_{PN}$, exact normal & Rectangular parts; imported 3D
 parts, with a corrected area on curved surfaces\\
 Triangles, node unknowns & $\frac{e}{2}(k_1\cot\alpha+k_2\cot\beta)$ & Any 2D shape;
-\textbf{planned for plates}\\
+\textbf{implemented in Rust}\\
 Prisms & In plane, as triangles with $e=\Delta z$; vertically
 $kA_i/\Delta z$ & Extruded blocks; $A_i$ is the area of the node\\
 Voronoi polygons & $kA_f/d_{PN}$, exact normal & Same $G_{ij}$ as Delaunay
@@ -775,7 +792,7 @@ $\delta$ to the nearest detail,
 \]
 $\eta_0$ is the general size, $\eta_s$ the size on the detail and $g$ the
 growth. A circle of diameter $d$ divided into $n$ segments has
-$\eta_s\approx\pi d/n$; the proposed values are $n=32$ and $g=0.20$. Also keep at least
+$\eta_s\approx\pi d/n$; the Normal defaults are $n=32$ and $g=0.20$. Also keep at least
 three elements across narrow walls.
 
 A $100\times50\,\mathrm{mm}$ plate with an insulated $4\,\mathrm{mm}$ hole shows

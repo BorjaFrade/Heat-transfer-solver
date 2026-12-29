@@ -1,0 +1,389 @@
+//! §5 nodal triangles and extruded layers. Lengths are metres, rates
+//! are watts into the solid. Only free unknowns enter the shared session.
+use super::{Cell, Session};
+use crate::{geometry::*, mesh::Mesh};
+use std::collections::BTreeMap;
+#[derive(Clone, Debug)]
+pub struct Integration {
+    pub order: u8,
+    pub dt: f64,
+    pub end: f64,
+    pub accuracy: f64,
+    pub method: String,
+}
+impl Default for Integration {
+    fn default() -> Self {
+        Self {
+            order: 2,
+            dt: 0.,
+            end: 0.,
+            accuracy: 0.1,
+            method: "Cholesky".into(),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Boundary {
+    pub fixed: Option<f64>,
+    pub h: f64,
+    pub air: f64,
+    pub flux: f64,
+}
+impl Boundary {
+    pub fn fixed(t: f64) -> Self {
+        Self {
+            fixed: Some(t),
+            ..Self::default()
+        }
+    }
+    pub fn air(h: f64, air: f64) -> Self {
+        Self {
+            h,
+            air,
+            ..Self::default()
+        }
+    }
+    pub fn flux(flux: f64) -> Self {
+        Self {
+            flux,
+            ..Self::default()
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Port {
+    Side(Tag),
+    Face(usize),
+    FixedPoint(usize),
+    Region(usize),
+    Line(Tag),
+    Point(usize),
+}
+#[derive(Clone, Debug)]
+pub struct Problem {
+    /// Total thickness. The legacy unit-depth plate is one metre thick.
+    pub thickness: f64,
+    pub layers: usize,
+    pub initial: f64,
+    /// Conductivity and volumetric heat capacity for each material.
+    pub materials: Vec<(f64, f64)>,
+    pub sides: BTreeMap<Tag, Boundary>,
+    pub faces: [Boundary; 2],
+    /// Volumetric load by region, surface flux by line, watts by layer node.
+    pub volume: BTreeMap<usize, f64>,
+    pub lines: BTreeMap<Tag, f64>,
+    pub watts: BTreeMap<usize, f64>,
+    pub fixed: BTreeMap<usize, f64>,
+}
+impl Default for Problem {
+    fn default() -> Self {
+        Self {
+            thickness: 1.,
+            layers: 1,
+            initial: 20.,
+            materials: vec![(45., 3.75e6)],
+            sides: Default::default(),
+            faces: Default::default(),
+            volume: Default::default(),
+            lines: Default::default(),
+            watts: Default::default(),
+            fixed: Default::default(),
+        }
+    }
+}
+#[derive(Default, Debug)]
+pub struct Balance {
+    pub stored: f64,
+    pub inward: BTreeMap<Port, f64>,
+}
+pub struct Model {
+    rows: Vec<Cell>,
+    fixed: BTreeMap<usize, BTreeMap<Port, f64>>,
+    loads: Vec<(Port, usize, f64, f64)>,
+    free: Vec<usize>,
+    temperature: Vec<f64>,
+    session: Session,
+    pub explicit_limit: f64,
+}
+fn connect(rows: &mut [Cell], a: usize, b: usize, g: f64) {
+    for (i, j) in [(a, b), (b, a)] {
+        rows[i].sum += g;
+        if let Some(pair) = rows[i].neighbors.iter_mut().find(|p| p.0 == j) {
+            pair.1 += g
+        } else {
+            rows[i].neighbors.push((j, g))
+        }
+    }
+}
+// Off-diagonal conductances opposite each local vertex.
+fn element(p: [Point; 3], ke: f64) -> (f64, [f64; 3]) {
+    let area = cross(p[0], p[1], p[2]).abs() / 2.;
+    let g = std::array::from_fn(|i| {
+        let j = (i + 1) % 3;
+        let k = (i + 2) % 3;
+        let b = |j: usize| p[(j + 1) % 3][1] - p[(j + 2) % 3][1];
+        let c = |j: usize| p[(j + 2) % 3][0] - p[(j + 1) % 3][0];
+        -ke * (b(j) * b(k) + c(j) * c(k)) / (4. * area)
+    });
+    (area, g)
+}
+impl Problem {
+    pub fn assemble(&self, m: &Mesh, settings: Integration) -> Result<Model, String> {
+        let n = m.points.len();
+        let count = n.checked_mul(self.layers).ok_or("Too many nodes")?;
+        if count == 0
+            || count > 250000
+            || !self.thickness.is_finite()
+            || self.thickness <= 0.
+            || !self.initial.is_finite()
+        {
+            return Err("Invalid thickness, initial temperature or layer count".into());
+        }
+        for bc in self.sides.values().chain(self.faces.iter()) {
+            if !bc.h.is_finite()
+                || bc.h < 0.
+                || !bc.air.is_finite()
+                || !bc.flux.is_finite()
+                || bc
+                    .fixed
+                    .is_some_and(|t| !t.is_finite() || bc.h != 0. || bc.flux != 0.)
+            {
+                return Err("Invalid or conflicting boundary data".into());
+            }
+        }
+        let dz = self.thickness / self.layers as f64;
+        let mut rows = vec![Cell::default(); count];
+        let mut temp = vec![self.initial; count];
+        let mut fixed: BTreeMap<usize, BTreeMap<Port, f64>> = BTreeMap::new();
+        let mut loads = vec![];
+        for (&i, &q) in &self.watts {
+            loads.push((Port::Point(i), i, q, 0.))
+        }
+        for (&i, &t) in &self.fixed {
+            fixed.entry(i).or_default().insert(Port::FixedPoint(i), t);
+        }
+        for z in 0..self.layers {
+            let off = n * z;
+            for tri in &m.triangles {
+                let &(k, cap) = self.materials.get(tri.material).ok_or("Missing material")?;
+                if tri.nodes.iter().any(|&i| i >= n)
+                    || !k.is_finite()
+                    || !cap.is_finite()
+                    || k <= 0.
+                    || cap <= 0.
+                {
+                    return Err("Invalid element or material".into());
+                }
+                let (area, g) = element(tri.nodes.map(|i| m.points[i]), k * dz);
+                if !area.is_finite() || area <= 0. {
+                    return Err("Degenerate triangle".into());
+                }
+                let share = area / 3.;
+                let nodes = tri.nodes.map(|i| i + off);
+                for a in 0..3 {
+                    let i = nodes[a];
+                    rows[i].mass += cap * share * dz;
+                    connect(&mut rows, nodes[(a + 1) % 3], nodes[(a + 2) % 3], g[a]);
+                    if z > 0 {
+                        connect(&mut rows, i, i - n, k * share / dz)
+                    }
+                    if let Some(q) = self.volume.get(&tri.region) {
+                        loads.push((Port::Region(tri.region), i, q * share * dz, 0.))
+                    }
+                    for (face, b) in self.faces.iter().enumerate() {
+                        if (face == 0 && z == 0) || (face == 1 && z + 1 == self.layers) {
+                            // Layer centres are half a spacing from each exterior face.
+                            let (h, t) = if let Some(t) = b.fixed {
+                                (2. * k / dz, t)
+                            } else if self.layers > 1 && b.h > 0. {
+                                (1. / (1. / b.h + 0.5 * dz / k), b.air)
+                            } else {
+                                (b.h, b.air)
+                            };
+                            if h != 0. || b.flux != 0. {
+                                loads.push((
+                                    Port::Face(face),
+                                    i,
+                                    share * (b.flux + h * t),
+                                    share * h,
+                                ))
+                            }
+                        }
+                    }
+                }
+            }
+            for &(edge, _) in m.boundary.iter().chain(&m.lines) {
+                if edge.iter().any(|&i| i >= n) {
+                    return Err("Invalid edge".into());
+                }
+            }
+            for &([a, b], tag) in &m.boundary {
+                let bc = self.sides.get(&tag).copied().unwrap_or_default();
+                let area = dist(m.points[a], m.points[b]) * dz / 2.;
+                for i in [a + off, b + off] {
+                    let port = Port::Side(tag);
+                    if let Some(t) = bc.fixed {
+                        fixed.entry(i).or_default().insert(port, t);
+                    } else {
+                        loads.push((port, i, area * (bc.flux + bc.h * bc.air), area * bc.h))
+                    }
+                }
+            }
+            for &([a, b], tag) in &m.lines {
+                if let Some(q) = self.lines.get(&tag) {
+                    for i in [a + off, b + off] {
+                        loads.push((
+                            Port::Line(tag),
+                            i,
+                            q * dist(m.points[a], m.points[b]) * dz / 2.,
+                            0.,
+                        ))
+                    }
+                }
+            }
+        }
+        for &(_, i, q, h) in &loads {
+            if i >= count || h < 0. || !q.is_finite() || !h.is_finite() {
+                return Err("Invalid thermal load".into());
+            }
+            rows[i].source += q;
+            rows[i].sum += h;
+        }
+        for (&i, ports) in &fixed {
+            if i >= count || ports.values().any(|t| !t.is_finite()) {
+                return Err("Invalid prescribed node".into());
+            }
+            temp[i] = ports.values().sum::<f64>() / ports.len() as f64;
+        }
+        // Eliminate Dirichlet columns as well as rows. faer's sparse symbolic
+        // Cholesky applies fill-reducing AMD ordering to this reduced graph.
+        let free: Vec<_> = (0..count).filter(|i| !fixed.contains_key(i)).collect();
+        let mut map = vec![usize::MAX; count];
+        for (j, &i) in free.iter().enumerate() {
+            map[i] = j
+        }
+        let mut limit = f64::INFINITY;
+        let mut reduced = vec![];
+        for &i in &free {
+            let mut r = rows[i].clone();
+            if !r.sum.is_finite() || !r.mass.is_finite() || r.mass <= 0. {
+                return Err(format!("Invalid element at node {i}"));
+            }
+            if r.sum > 0. {
+                limit = limit.min(r.mass / r.sum)
+            }
+            r.neighbors.retain_mut(|(j, g)| {
+                if map[*j] == usize::MAX {
+                    r.source += *g * temp[*j];
+                    false
+                } else {
+                    *j = map[*j];
+                    true
+                }
+            });
+            reduced.push(r)
+        }
+        // Only the dimension count and total size enter the fill estimate.
+        let dims = [n.div_ceil(2), 2, self.layers];
+        if free.is_empty() {
+            return Err("All mesh nodes have prescribed temperatures".into());
+        }
+        let session = settings
+            .start(
+                reduced,
+                free.iter().map(|&i| temp[i]).collect(),
+                vec![],
+                limit,
+                dims,
+            )
+            .ok_or("Invalid integration settings or excessive solver memory")?;
+        Ok(Model {
+            rows,
+            fixed,
+            loads,
+            free,
+            temperature: temp,
+            session,
+            explicit_limit: 0.9 * limit,
+        })
+    }
+}
+impl Model {
+    /// In-plane mesh order, followed by successive depth layers.
+    pub fn temperatures(&self) -> &[f64] {
+        &self.temperature
+    }
+
+    /// The proposed step can shrink on rejection or at the final time.
+    pub fn proposed_step(&self) -> f64 {
+        self.session.dt
+    }
+
+    pub fn time(&self) -> f64 {
+        self.session.time
+    }
+    pub fn rate(&self) -> f64 {
+        self.session.rate
+    }
+    pub fn step(&mut self) -> Result<Balance, String> {
+        let s = &mut self.session;
+        if s.end > 0. && s.time >= s.end {
+            return Err("Final time reached".into());
+        }
+        if !s.step() {
+            return Err("Time integration failed".into());
+        }
+        // After the accepted history rotation, work holds the third oldest increment.
+        let (gamma, a, b) = s.weights;
+        let mut stored = 0.;
+        let mut field = self.temperature.clone();
+        for (j, &i) in self.free.iter().enumerate() {
+            let delta = gamma * s.prev[j] - a * s.older[j] - b * s.work[j];
+            stored += self.rows[i].mass * delta / s.h1;
+            self.temperature[i] = s.t[j];
+            // Explicit loads use the old field. Richardson startup combines
+            // two half-step loads minus the full-step load for affine systems.
+            if s.order != 0 {
+                field[i] = s.t[j] - if s.extrapolated { s.rhs[j] } else { 0. }
+            }
+        }
+        Ok(self.balance(&field, stored))
+    }
+    fn balance(&self, t: &[f64], stored: f64) -> Balance {
+        let mut inward = BTreeMap::new();
+        for &(port, i, q, h) in &self.loads {
+            *inward.entry(port).or_default() += q - h * t[i]
+        }
+        for (&i, ports) in &self.fixed {
+            let r = &self.rows[i];
+            let residual = r.sum * t[i] - r.off(t) - r.source;
+            for &port in ports.keys() {
+                *inward.entry(port).or_default() += residual / ports.len() as f64
+            }
+        }
+        Balance { stored, inward }
+    }
+}
+impl Mesh {
+    pub fn sample(&self, t: &[f64], p: Point) -> Option<f64> {
+        if t.len() != self.points.len() {
+            return None;
+        }
+        for tri in &self.triangles {
+            let [a, b, c] = tri.nodes.map(|i| self.points[i]);
+            let area = cross(a, b, c);
+            let weights = [
+                cross(p, b, c) / area,
+                cross(p, c, a) / area,
+                cross(p, a, b) / area,
+            ];
+            if weights.iter().all(|&w| w >= -1e-10) {
+                return Some(weights.iter().zip(tri.nodes).map(|(w, i)| w * t[i]).sum());
+            }
+        }
+        None
+    }
+}
+#[cfg(test)]
+#[path = "fem_tests.rs"]
+mod tests;

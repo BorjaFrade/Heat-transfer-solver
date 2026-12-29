@@ -3,7 +3,7 @@
 See [the numerical guide](../../heat-conduction.tex) for the cell balance
 (Section 2), geometry (Sections 3–4), integration (Section 6), linear systems
 (Section 7) and the [three-cell console example](../../examples/three-cell.json)
-(Section 8). Section 5 discusses proposed mesh extensions.
+(Section 8). Section 5 describes the nodal Rust backend.
 
 The default plate has unit depth and nominally square cells. For equal X and Y spacings let d be the actual spacing in metres.
 Cell p = x + nx (y + ny z), with z = 0 for plates, inherits the last shape containing
@@ -157,3 +157,65 @@ principle, symmetry and isolation across a void.
 SimulationTests compares implicit solvers and checks radial conduction.
 The desktop review moves probes after steady state, adds another probe
 and checks that saved fields still supply historical samples.
+
+## Nodal triangles in the Rust library
+
+The desktop still uses the cell solver described above. The new library
+uses metres, seconds, °C and W. A plate defaults to 1 m thickness to
+preserve the numerical value of historical W/m results. Divide power by
+thickness in metres for W/m. A block uses identical meshes in layers of
+thickness dz. Node i in layer z has index i + z times the in-plane node count.
+
+The Normal target is the short side divided by 12, growth 0.20 and
+32 chords per full turn. Coarse doubles spacing and halves the chord
+count. Fine halves spacing and doubles the chord count. Target spacing
+is a local scale, not a hard bound on the longest triangle edge. Narrow
+opposing segments and point constraints further reduce spacing.
+Coordinates within 1e-10 m are merged at insertion and counted.
+Validation approximates arcs with chords. Inspect very close tangencies
+and the returned minimum angle, especially around sharp corners and
+interfaces. The angle target is 20 degrees. The default limits are
+250,000 nodes and 10 seconds. These are cooperative limits.
+
+Linear shape gradients give the symmetric stiffness in Section 5.
+Each triangle contributes one third of its volume to each node.
+Fixed temperatures remove both rows and columns. Distinct fixed tags
+meeting at a node contribute equally to its temperature and share its
+reaction equally. A single prescribed temperature prevails over a flux
+or film condition. Applied heat is positive inward. Side and line
+fluxes use W/m², region generation uses W/m³ and nodal loads use W.
+Plate faces exchange heat over the nodal areas. Block faces include
+the half-layer conduction resistance. There is no contact resistance.
+
+Model::step returns watts by port and the time-discrete storage rate.
+Prescribed-node power comes from the full row residual. Forward Euler
+uses the previous field. BDF storage uses the accepted history weights.
+Extrapolated startup combines the two half-step loads minus the full-step
+load. Model::explicit_limit is 0.9 times the smallest free-node C/D.
+Prefer BDF2 when local refinement makes that global step too small.
+
+### Release checks at the backend checkpoint
+
+The static tests solve the reduced equations directly. The transient
+tests advance the normal Rust session. The examples below reconstruct
+the reference geometry in Rust independently of the desktop file reader.
+
+| Quantity | Normal | Fine |
+|---|---:|---:|
+| Eccentric circles, W | 12330.74 | 12283.82 |
+| Convective annulus, W | 494.282 | 494.843 |
+| Insulated hole peak, W/m² | 72858.69 | 72093.65 |
+| Insulated hole nodes | 1294 | 3362 |
+| Heat sink base, W | 27153.47 | 27126.56 |
+| Heat sink A / B, °C | 78.993 / 37.499 | 79.012 / 37.486 |
+| Disk maximum absolute error at 4 mm, °C | 0.04533 | 0.02282 |
+| Hole A / B at 40 s, °C | 76.723 / 20.833 | 76.770 / 20.811 |
+| Hole A / B at 90 s, °C | 85.123 / 27.520 | 85.181 / 27.457 |
+
+For the uniformly heated wall, peak temperature errors were 0.018079,
+0.004521 and 0.001130 °C from Coarse through Fine. The rotated linear
+field and total heat rate had relative errors below 5e-15. The largest
+relative energy imbalance in the mixed-load test was 2.93e-12 across
+four integrators, fixed and automatic steps, and four solver settings.
+These measurements do not guarantee a discrete maximum principle for
+arbitrary constrained triangles or discontinuous material coefficients.

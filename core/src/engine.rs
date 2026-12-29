@@ -1,5 +1,7 @@
 //! HeatSim session ABI. All lengths are SI, with x varying fastest.
 //! The client supplies cell-centred material properties and prescribed cells.
+#[path = "fem.rs"]
+pub mod fem;
 #[path = "sparse.rs"]
 mod sparse;
 use serde::Deserialize;
@@ -49,6 +51,8 @@ pub(super) struct Session {
     order: u8,
     accuracy: f64,
     adaptive: bool,
+    weights: (f64, f64, f64),
+    extrapolated: bool,
     max_dt: f64,
     // Last two accepted increments and step lengths. Rejected trials never
     // change this history, which also makes retries safe after CG failure.
@@ -199,6 +203,37 @@ impl Input {
                 limit = limit.min(row.mass / row.sum);
             }
         }
+        fem::Integration {
+            order: self.order,
+            dt: self.dt,
+            end: self.end,
+            accuracy: self.accuracy,
+            method: self.method,
+        }
+        .start(rows, self.initial, faces, limit, self.dims)
+    }
+}
+impl fem::Integration {
+    fn start(
+        self,
+        mut rows: Vec<Cell>,
+        initial: Vec<f64>,
+        faces: Vec<(usize, usize, f64, f64)>,
+        limit: f64,
+        dims: [usize; 3],
+    ) -> Option<Session> {
+        let n = rows.len();
+        if self.order > 3
+            || !self.dt.is_finite()
+            || self.dt < 0.
+            || !self.end.is_finite()
+            || self.end < 0.
+            || !self.accuracy.is_finite()
+            || self.accuracy <= 0.
+            || !matches!(self.method.as_str(), "LU" | "QR" | "Cholesky" | "CG")
+        {
+            return None;
+        }
         let stable = if limit.is_finite() { 0.9 * limit } else { 0.01 };
         let adaptive = self.order != 0 && self.dt == 0.;
         let dt = if adaptive && limit.is_finite() {
@@ -214,7 +249,7 @@ impl Input {
             return None;
         }
         let method = self.method;
-        if self.order != 0 && sparse::estimate(self.dims, &method) > 1073741824. {
+        if self.order != 0 && sparse::estimate(dims, &method) > 1073741824. {
             return None;
         }
         // Store explicit weights directly, avoiding a division on each step.
@@ -234,7 +269,7 @@ impl Input {
         Some(Session {
             rows,
             faces,
-            t: self.initial,
+            t: initial,
             work: vec![0.; n],
             rhs: vec![0.; n],
             dt,
@@ -244,6 +279,8 @@ impl Input {
             order: self.order,
             accuracy: self.accuracy,
             adaptive,
+            weights: (1., 0., 0.),
+            extrapolated: false,
             max_dt: dt * 131072.,
             prev: vec![0.; n],
             older: vec![0.; n],
@@ -335,6 +372,7 @@ impl Session {
             3 => (11. / 6., 7. / 6., -1. / 3.),
             _ => (1., 0., 0.),
         };
+        self.weights = (gamma, a, b);
         let alpha = dt / gamma;
         let x = &mut self.work;
         for (i, r) in self.rows.iter().enumerate() {
@@ -391,6 +429,7 @@ impl Session {
 
     // Two extrapolated BE levels preserve third-order accuracy at startup.
     fn trial(&mut self, h: f64) -> bool {
+        self.extrapolated = false;
         if self.order == 0 {
             for (i, r) in self.rows.iter().enumerate() {
                 self.work[i] = (h / self.dt) * (r.source - r.sum * self.t[i] + r.off(&self.t));
@@ -412,6 +451,9 @@ impl Session {
             }
             let ok = self.implicit(h / 2., 1);
             self.t = original;
+            // Preserve the second half increment for the extrapolated heat balance.
+            self.extrapolated = true;
+            self.rhs.copy_from_slice(&self.work);
             for i in 0..self.work.len() {
                 self.work[i] = 2. * (half[i] + self.work[i]) - full[i];
             }

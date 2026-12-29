@@ -161,3 +161,9 @@ The Rust geometry backend uses `spade` 2.15.1 (MIT OR Apache-2.0) for
 constrained Delaunay triangulation, intersection splitting and angle
 refinement. HeatSim supplies its own spatial sizing field and material
 classification. No external meshing executable is required.
+
+The phase 1 Rust library exposes `geometry::Contour`, `mesh::generate` and
+`fem::Problem::assemble`. The desktop still uses the structured solver and
+v3 case files. See [the backend notes](app/docs/numerics.md#nodal-triangles-in-the-rust-library)
+for units, validation results and limitations. Run the planar benchmarks with
+`cargo test --release --manifest-path core/Cargo.toml fem:: -- --nocapture`.
