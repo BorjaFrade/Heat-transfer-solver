@@ -144,7 +144,7 @@ sealed partial class PlateView
     {
         var q = Points(g); var (lo, hi) = vm.Range;
         int offset = vm.SliceIndex * q.Length;
-        var flux = new SKPoint[g.Triangles.Length]; double peak = 1e-12;
+        var flux = vm.Flux ? new SKPoint[g.Triangles.Length] : Array.Empty<SKPoint>(); double peak = 1e-12;
         if (vm.Flux) for (int i = 0; i < flux.Length; i++)
         {
             var f = g.Triangles[i]; var u = q[f[1]] - q[f[0]]; var v = q[f[2]] - q[f[0]];
@@ -193,7 +193,11 @@ sealed partial class PlateView
         if (!vm.Contours) return;
         foreach (var f in g.Triangles)
         {
-            for (int k = 1; k < 12; k++)
+            double a0 = values[offset+f[0]], a1 = values[offset+f[1]], a2 = values[offset+f[2]];
+            int Band(double t) => (int)Math.Floor(12 * (t-lo) / (hi-lo));
+            int firstBand = Math.Max(1, Band(Math.Min(a0,Math.Min(a1,a2)))+1);
+            int lastBand = Math.Min(11, Band(Math.Max(a0,Math.Max(a1,a2))));
+            for (int k = firstBand; k <= lastBand; k++)
             {
                 double level = lo + (hi - lo) * k / 12; SKPoint? first = null;
                 for (int j = 0; j < 3; j++)

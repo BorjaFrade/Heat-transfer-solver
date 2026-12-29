@@ -42,7 +42,7 @@ public record Settings
         Check(p.Cell is >= .01 and <= 10000, "settings.mesh.spacing_mm");
         Check(DepthMm is >= 0 and <= 10000, "settings.depth");
         long count = (long)p.Nx * p.Ny * p.Nz;
-        Check(count is >= 1 and <= 250000, "domain.size_mm");
+        Check(count is >= 1 and <= 1000000, "domain.size_mm");
         if (Scheme != Integrator.Explicit && Method is LinearMethod.LU or LinearMethod.QR)
             Check(NativeSession.hs_memory(p.Nx, p.Ny, p.Nz, Method == LinearMethod.QR) <= 1073741824, "settings.memory");
         Check(p.Points.Select(pt => p.Index(pt.Position)).Distinct().Count() == p.Points.Length, "fixed_points");

@@ -36,7 +36,7 @@ impl Sizing {
             growth: 0.2,
             segments,
             across: 3,
-            limit: 250000,
+            limit: 1000000,
             timeout: Duration::from_secs(10),
         }
     }

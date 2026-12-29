@@ -96,7 +96,7 @@ to measure on another host.
 Consider both first-step latency and repeated solve cost when choosing a solver.
 A conservative estimate in [sparse.rs](../../core/src/sparse.rs) rejects
 LU or QR above 1 GiB before factorisation. Actual fill depends on the mesh.
-The desktop grid limit is 250,000 cells.
+The desktop grid limit is 1,000,000 cells.
 
 ## Time accuracy on a 40-cell wall
 
@@ -175,7 +175,7 @@ Coordinates within 1e-10 m are merged at insertion and counted.
 Validation approximates arcs with chords. Inspect very close tangencies
 and the returned minimum angle, especially around sharp corners and
 interfaces. The angle target is 20 degrees. The default limits are
-250,000 nodes and 10 seconds. These are cooperative limits.
+1,000,000 nodes and 10 seconds. These are cooperative limits.
 
 Linear shape gradients give the symmetric stiffness in Section 5.
 Each triangle contributes one third of its volume to each node.

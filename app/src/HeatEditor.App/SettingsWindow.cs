@@ -413,7 +413,12 @@ sealed class MeshPreview : Control
         {
             var coords = data.Points.Select(a => new Point(x + a[0] * 1000 * scale, y + a[1] * 1000 * scale)).ToArray();
             var meshPen = new Pen(Soft, .5);
-            foreach (var tri in data.Triangles) for (int j = 0; j < 3; j++) c.DrawLine(meshPen, coords[tri[j]], coords[tri[(j + 1) % 3]]);
+            int stride = Math.Max(1, data.Triangles.Length / 12000);
+            for (int i=0; i<data.Triangles.Length; i+=stride)
+            {
+                var tri = data.Triangles[i];
+                for (int j = 0; j < 3; j++) c.DrawLine(meshPen, coords[tri[j]], coords[tri[(j + 1) % 3]]);
+            }
             return;
         }
         int nx = map.GetLength(0), ny = map.GetLength(1);

@@ -25,10 +25,11 @@ sealed class Session(Plate plate, Playback speed, bool direct)
                 Latest = Equilibrium.Solve(plate, stop.Token, n => Stage = n);
                 return;
             }
-            using IThermalSolver solver = plate.OneDimensional ? new Solver(plate) : new PlanarSolver(plate, stop.Token);
+            using IThermalSolver solver = plate.OneDimensional ? new Solver(plate, cancel: stop.Token) : new PlanarSolver(plate, stop.Token);
             var clock = Stopwatch.StartNew();
             var paint = Stopwatch.StartNew();
             int samples = 0;
+            int earlyLimit = Math.Min(12, 4_000_000 / Math.Max(1, (solver as PlanarSolver)?.Grid.Points.Length * plate.Nz ?? plate.Count));
             while (!stop.IsCancellationRequested)
             {
                 if (Paused)
@@ -45,11 +46,11 @@ sealed class Session(Plate plate, Playback speed, bool direct)
                 }
                 if (stop.IsCancellationRequested) break;
                 bool emit = paint.Elapsed.TotalMilliseconds >= 1000.0 / 30 || solver.Finished;
-                if (emit || samples < 12)
+                if (emit || samples < earlyLimit)
                 {
                     var next = solver.Snapshot();
                     if (emit) { Latest = next; paint.Restart(); }
-                    else if (samples < 12) Early.Enqueue(next);
+                    else if (samples < earlyLimit) Early.Enqueue(next);
                     samples++;
                     if (next.Finished) break;
                 }
@@ -149,11 +150,26 @@ public partial class EditorViewModel
     {
         var next = session?.Latest;
         if (next == null || next == Frame) return false;
-        while (session!.Early.TryDequeue(out var sample)) history.Add(sample.Time, sample.Temperature);
+        while (session!.Early.TryDequeue(out var sample)) Record(sample);
         Frame = next;
-        history.Add(next.Time, next.Temperature);
-        RebuildTraces();
+        Record(next);
         return true;
+    }
+    // FieldHistory may discard frames. Existing probes keep every sample
+    // consumed by the chart, including the early worker frames.
+    void Record(Frame sample)
+    {
+        if (Direct || sample.Error != null) return;
+        history.Add(sample.Time, sample.Temperature);
+        for (int i=0; i<Traces.Length; i++)
+        {
+            var point = Model.Probes[i];
+            if (!Model.Solid(point)) continue;
+            double? t = sample.Grid == null ? sample.Temperature[Model.Index(point)]
+                : sample.Grid.Probe(point, Model.Slice(point.Z))?.Invoke(sample.Temperature);
+            if (t.HasValue) Traces[i].Add((sample.Time,t.Value));
+            else Traces[i].Clear();
+        }
     }
     void RebuildTraces()
     {
@@ -180,8 +196,16 @@ public partial class EditorViewModel
 
     public void ChangeProbes(Position[] positions, string[] names, string[] colors)
     {
+        var old = Model.Probes;
+        var saved = Traces;
+        Traces = [];
         History.UpdateProbes(positions, names, colors);
         RebuildTraces();
+        for (int i=0; i<positions.Length; i++)
+        {
+            int index=Array.IndexOf(old,positions[i]);
+            if (index >= 0 && index < saved.Length) Traces[i] = saved[index];
+        }
         Changed?.Invoke();
     }
 

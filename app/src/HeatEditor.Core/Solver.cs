@@ -33,7 +33,8 @@ internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern double hs_memory(int nx, int ny, int nz, [MarshalAs(UnmanagedType.I1)] bool qr);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern NativeSession hs_new(byte[] input, nuint length, out double step);
+    internal static extern NativeSession hs_cells(byte[] input, nuint length, out double step,
+        nuint n, double[] k, double[] capacity, double[] t, byte[] pinned, int[] regions, PlanarHandle.Flag flag);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool hs_step(NativeSession session, out double time, out double rate, out double actual);
@@ -51,6 +52,8 @@ public sealed class Solver : IThermalSolver
     public static double K(Material m, CustomMaterial? custom = null) => m switch { Material.Steel => 45, Material.Copper => 400, Material.Aluminum => 205, Material.Custom => Require(custom).Conductivity, _ => 0 };
     public static double Capacity(Material m, CustomMaterial? custom = null) => m switch { Material.Steel => 3.75e6, Material.Copper => 3.45e6, Material.Aluminum => 2.42e6, Material.Custom => Require(custom).VolumetricCapacity, _ => 0 };
     static CustomMaterial Require(CustomMaterial? custom) => custom ?? throw new InvalidDataException("custom_material");
+    readonly PlanarHandle.Flag flag;
+    readonly CancellationTokenRegistration registration;
     readonly NativeSession session;
     internal NativeSession Handle => session;
     readonly Plate plate;
@@ -61,7 +64,7 @@ public sealed class Solver : IThermalSolver
     bool AtEnd => plate.Options.FinalTime > 0 && Time >= plate.Options.FinalTime;
     public bool Finished => Steady || AtEnd;
 
-    public Solver(Plate plate, double[]? initial = null)
+    public Solver(Plate plate, double[]? initial = null, CancellationToken cancel = default)
     {
         this.plate = plate;
         var opt = plate.Options;
@@ -71,7 +74,7 @@ public sealed class Solver : IThermalSolver
         if (values.Length != n) throw new ArgumentException(nameof(initial));
         var conductivity = new double[n];
         var capacity = new double[n];
-        var pinned = new bool[n];
+        var pinned = new byte[n];
         for (int i = 0; i < plate.Plane; i++)
         {
             var center = plate.Center(i);
@@ -87,7 +90,7 @@ public sealed class Solver : IThermalSolver
             int index = plate.Index(point.Position);
             if (conductivity[index] == 0) continue;
             values[index] = point.Temperature;
-            pinned[index] = true;
+            pinned[index] = 1;
         }
         var edges = Enumerable.Range(0, 6).Select(i =>
         {
@@ -104,22 +107,23 @@ public sealed class Solver : IThermalSolver
             edges,
             loads = plate.OneDimensional ? new
             {
-                regions = Enumerable.Range(0, n).Select(i => plate.Hit(plate.Center(i).X, plate.Height / 2) + 1),
+
                 zones = plate.Sources.Where(l => l.Region.HasValue).Select(l => new object[] { l.Region!.Value + 1, l.Power, l.Total }),
                 ends = plate.Edges.Take(2).Select(e => new object[] { e.Heat, e.Total })
             } : null,
-            k = conductivity,
-            capacity,
-            initial = values,
-            @fixed = pinned,
             dt = opt.Dt,
             end = opt.FinalTime,
             order = (int)opt.Scheme,
             accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 },
             method = opt.Method.ToString()
         });
-        session = NativeSession.hs_new(data, (nuint)data.Length, out double step);
-        if (session.IsInvalid) throw new InvalidDataException("Invalid solver configuration.");
+        int[] regions = plate.OneDimensional
+            ? Enumerable.Range(0,n).Select(i => plate.Hit(plate.Center(i).X, plate.Height/2)+1).ToArray() : [];
+        flag = PlanarHandle.hs_flag();
+        session = NativeSession.hs_cells(data, (nuint)data.Length, out double step, (nuint)n, conductivity,
+            capacity, values, pinned, regions, flag);
+        registration = cancel.Register(() => PlanarHandle.hs_cancel(flag));
+        if (session.IsInvalid) { Dispose(); throw new InvalidDataException("Invalid solver configuration."); }
         StepSize = step;
     }
     public void Step()
@@ -137,7 +141,7 @@ public sealed class Solver : IThermalSolver
         NativeSession.hs_extrema(session, stats);
         return new(Time, Rate, values, flux, Steady, AtEnd, StepSize) { OutsideRange = plate.OutsideRange(stats) };
     }
-    public void Dispose() => session.Dispose();
+    public void Dispose() { registration.Dispose(); flag.Dispose(); session.Dispose(); }
 }
 
 public partial record Plate

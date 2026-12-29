@@ -294,3 +294,33 @@ fn automatic_steps_use_selected_integrator() {
         }
     }
 }
+
+#[test]
+#[ignore = "timing benchmark"]
+fn large_cube_costs() {
+    for side in [30, 50, 62] {
+        let mut s = cube(side, "CG");
+        assert!(s.step());
+        let start = std::time::Instant::now();
+        for _ in 0..5 {
+            assert!(s.step());
+        }
+        eprintln!("{side} mean {:?}", start.elapsed() / 5);
+    }
+}
+
+#[test]
+fn reproducible_parallel_cg() {
+    let solve = |threads| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut s = cube(33, "CG");
+                assert!(s.step());
+                s.t.into_iter().map(f64::to_bits).collect::<Vec<_>>()
+            })
+    };
+    assert_eq!(solve(1), solve(4));
+}

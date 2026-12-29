@@ -2,6 +2,7 @@
 //! are watts into the solid. Only free unknowns enter the shared session.
 use super::{Cell, Session};
 use crate::{geometry::*, mesh::Mesh};
+use rayon::prelude::*;
 use std::collections::BTreeMap;
 #[derive(Clone, Debug, serde::Deserialize)]
 pub struct Integration {
@@ -134,7 +135,7 @@ impl Problem {
         let n = m.points.len();
         let count = n.checked_mul(self.layers).ok_or("Too many nodes")?;
         if count == 0
-            || count > 250000
+            || count > 1000000
             || !self.thickness.is_finite()
             || self.thickness <= 0.
             || !self.initial.is_finite()
@@ -164,23 +165,36 @@ impl Problem {
         for (&i, &t) in &self.fixed {
             fixed.entry(i).or_default().insert(Port::FixedPoint(i), t);
         }
+        // Compute independent element matrices concurrently. Scatter them
+        // in mesh order to preserve rounding at shared vertices.
+        let evaluate = |tri: &crate::mesh::Triangle| -> Result<_, String> {
+            let &(k, cap) = self.materials.get(tri.material).ok_or("Missing material")?;
+            if tri.nodes.iter().any(|&i| i >= n)
+                || !k.is_finite()
+                || !cap.is_finite()
+                || k <= 0.
+                || cap <= 0.
+            {
+                return Err("Invalid element or material".into());
+            }
+            let (area, g) = element(tri.nodes.map(|i| m.points[i]), k * dz);
+            if !area.is_finite() || area <= 0. {
+                return Err("Degenerate triangle".into());
+            }
+            let share = area / 3.;
+            Ok((share, g, k, cap))
+        };
+        let elements: Vec<_> = if m.triangles.len() >= super::PARALLEL {
+            m.triangles
+                .par_iter()
+                .map(evaluate)
+                .collect::<Result<_, _>>()?
+        } else {
+            m.triangles.iter().map(evaluate).collect::<Result<_, _>>()?
+        };
         for z in 0..self.layers {
             let off = n * z;
-            for tri in &m.triangles {
-                let &(k, cap) = self.materials.get(tri.material).ok_or("Missing material")?;
-                if tri.nodes.iter().any(|&i| i >= n)
-                    || !k.is_finite()
-                    || !cap.is_finite()
-                    || k <= 0.
-                    || cap <= 0.
-                {
-                    return Err("Invalid element or material".into());
-                }
-                let (area, g) = element(tri.nodes.map(|i| m.points[i]), k * dz);
-                if !area.is_finite() || area <= 0. {
-                    return Err("Degenerate triangle".into());
-                }
-                let share = area / 3.;
+            for (tri, &(share, g, k, cap)) in m.triangles.iter().zip(&elements) {
                 let nodes = tri.nodes.map(|i| i + off);
                 for a in 0..3 {
                     let i = nodes[a];
@@ -476,5 +490,11 @@ impl Model {
             s.factor.builds as f64,
             s.peak_error,
         ]
+    }
+}
+
+impl Model {
+    pub(crate) fn set_cancel(&mut self, flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.session.cancel = flag;
     }
 }

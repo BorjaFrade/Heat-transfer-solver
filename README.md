@@ -165,3 +165,6 @@ The phase 1 Rust library exposes `geometry::Contour`, `mesh::generate` and
 `fem::Problem::assemble`. The desktop uses this API for plates and blocks and writes v4 case files. See [the backend notes](app/docs/numerics.md#nodal-triangles-in-the-rust-library)
 for units, validation results and limitations. Run the planar benchmarks with
 `cargo test --release --manifest-path core/Cargo.toml fem:: -- --nocapture`.
+
+Rayon (MIT OR Apache-2.0) distributes large element and vector operations
+across CPU cores. Fixed-size reductions preserve the order of sums.

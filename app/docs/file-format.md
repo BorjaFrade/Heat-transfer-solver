@@ -55,7 +55,7 @@ Include all four groups and their fields. Unknown settings are rejected.
 - `mesh.level` accepts Coarse, Normal, Fine or Custom. `spacing_mm` is
   the requested size for Custom. The 1D engine rounds its count and fits
   the spacing to the length. The planar engine grades a triangular mesh.
-  The desktop limit is 250,000 nodes across all layers.
+  The desktop limit is 1,000,000 nodes across all layers.
 - `time.mode` is Automatic with `dt` zero, or Fixed with a
   positive `dt`. Both modes accept Explicit, Implicit, BDF2 and BDF3.
   `accuracy` accepts Low, Normal or High. `linear_solver` accepts

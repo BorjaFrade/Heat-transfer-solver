@@ -50,3 +50,29 @@ the original plate thickness. FE and BE denote forward and backward Euler.
 BDF2 met the 0.02 °C local target after startup in these tests and the
 largest final error was 0.007571 °C. Keep its growth policy. BDF3 gave
 smaller final errors but required more factorizations and wall time.
+
+## Parallel CG
+
+Apple M5, 10 cores, 32 GB RAM, macOS arm64. Run the ignored
+large_cube_costs benchmark in Release. One warm-up followed by five
+backward Euler steps with diagonal CG on a Cartesian cube.
+
+| Nodes | Before s/step | Before steps/s | After s/step | After steps/s |
+|---:|---:|---:|---:|---:|
+|27000|.014921|67.02|.016370|61.09|
+|125000|.070370|14.21|.055184|18.12|
+|238328|.140729|7.11|.115452|8.66|
+
+Below 32768 entries the kernels stay serial. The smaller case shows
+some overhead from the new kernels. The larger cases benefit from
+parallelism. Matrix products keep each row in its original order.
+Dot products sum blocks of 2048 entries and combine partial sums in
+index order. No reordering was applied to the already structured cube.
+The mesh assembles independent element contributions in parallel and
+scatters them serially for reproducibility.
+
+With HEATSIM_LARGE=1 the LargePlate test solved 529995 nodes in 2.226 s
+including meshing, Cholesky and field transfer. The 2D Cholesky allocation
+estimate allows 3 GiB. Other direct solvers retain the 1 GiB estimate.
+Cancelling CG during its fourth iteration took 1.17 ms on the smaller
+test plate. Native Cholesky has no interruption point during factorization.
