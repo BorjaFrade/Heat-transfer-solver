@@ -26,10 +26,10 @@ public static class MaterialLibrary
     // 300 K corresponds to 26.85 °C. For constant model data without a stated
     // test temperature, 20 °C is a nominal reference, not a measurement.
     public static readonly IReadOnlyList<MaterialSpec> Defaults=Array.AsReadOnly<MaterialSpec>([
-        new("Steel",45,7854,3750000d/7854,"#A9A6B0",26.85,Legacy+"AISI 1010"),
+        new("Steel",45,7854,3750000d/7854,"#A9A6B0",26.85,Legacy+"plain carbon steel"),
         new("Copper",400,8933,3450000d/8933,"#E39A72",26.85,Legacy+"pure copper"),
         new("Aluminum",205,2702,2420000d/2702,"#DFE1E8",26.85,Legacy+"pure aluminum"),
-        new("Carbon steel AISI 1010",60.5,7854,434,"#8992A1",26.85,A+"1"),
+        new("Carbon steel, plain",60.5,7854,434,"#8992A1",26.85,A+"1"),
         new("Stainless steel AISI 302",15.1,8060,480,"#B7C7D1",26.85,"Moran et al., Engineering Thermodynamics, 9th ed., Table A-19"),
         new("Aluminum 2024-T6",177,2770,875,"#BECAD9",26.85,A+"1"),
         new("Aluminum, pure",237,2702,903,"#D4DEE3",26.85,A+"1"),

@@ -27,7 +27,7 @@ your supplier's data before using them for a particular part.
 ## Sources consulted
 
 - [Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., Appendix A](https://ndl.ethernet.edu.et/bitstream/123456789/88011/48/Frank%20P%20Incropera%20Fundamentals%20of%20heat%20and%20mass%20transfer%20%202007.pdf).
-  A.1 supplies the metal data for AISI 1010, aluminum, 2024-T6, copper,
+  A.1 supplies the metal data for plain carbon steel, aluminum, 2024-T6, copper,
   brass and phosphor bronze. A.3 supplies both glasses, softwood,
   hardwood, cork, expanded polystyrene and glass fiber. Reference
   temperature 300 K (26.85 °C).
@@ -50,7 +50,7 @@ your supplier's data before using them for a particular part.
 The first three entries retain [HeatSim's original constants](../src/HeatEditor.Core/Solver.cs).
 Steel, Copper and Aluminum have k of 45, 400 and 205 W/(m·K) and
 volumetric capacities of 3.75, 3.45 and 2.42 MJ/(m³·K), respectively.
-The density is from A.1 (AISI 1010 and pure metals). The displayed
+The density is from A.1 (plain carbon steel and pure metals). The displayed
 specific heat is the historical volumetric capacity divided by this
 density. The solver keeps the exact historical capacity. A legacy
 user-defined material retains the supplied properties with a nominal

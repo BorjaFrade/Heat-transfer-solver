@@ -172,7 +172,8 @@ public static class CaseFile
             while(specs.TryGetValue("slot"+(5+extra.Count),out var next)) extra.Add(next);
             plate=plate with {Extra=extra.ToArray()};
             var expected=Snapshot(plate);
-            if(extra.Count>4096 || specs.Count!=expected.Count || expected.Any(e=>specs.GetValueOrDefault(e.Key)!=e.Value))
+            if(extra.Count>4096 || specs.Count!=expected.Count || expected.Any(e=>!specs.TryGetValue(e.Key,out var v) ||
+                (v.Conductivity,v.Density,v.SpecificHeat)!=(e.Value.Conductivity,e.Value.Density,e.Value.SpecificHeat)))
                 throw new InvalidDataException("materials");
         }
         foreach(var m in plate.Used) _=plate.Spec(m);

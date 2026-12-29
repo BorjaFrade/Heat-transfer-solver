@@ -12,6 +12,9 @@ public class LibraryTests
         var items=MaterialLibrary.Defaults;
         Assert.Equal(25,items.Select(m=>m.Name).Distinct().Count());
         Assert.Equal(items.ToArray(),MaterialLibrary.Parse(MaterialLibrary.Export(items)));
+        // Table A.1 lists plain carbon steel at 60.5 W/(m·K), AISI 1010 at 63.9.
+        var carbon=items.Single(m=>m.Name=="Carbon steel, plain");
+        Assert.Equal((60.5,7854d,434d),(carbon.Conductivity,carbon.Density,carbon.SpecificHeat));
         var p=Wall();
         Assert.Equal(new[]{45d,400,205},p.Materials.Select(p.Conductivity));
         Assert.Equal(new[]{3750000d,3450000,2420000},p.Materials.Select(p.Capacity));
@@ -45,6 +48,17 @@ public class LibraryTests
             Assert.Throws<InvalidDataException>(()=>CaseFile.Read(root.ToJsonString()));
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void BuiltInDescriptionsCanChange()
+    {
+        // Cases embed the wording of their time. Only the properties must match.
+        var root=JsonNode.Parse(CaseFile.Write(Wall() with {Embedded=true}))!;
+        root["materials"]!["steel"]!["source"]="Earlier wording";
+        Assert.Equal(45,CaseFile.Read(root.ToJsonString()).Conductivity(Material.Steel));
+        root["materials"]!["steel"]!["density"]=7000;
+        Assert.Throws<InvalidDataException>(()=>CaseFile.Read(root.ToJsonString()));
     }
 
     [Fact]
