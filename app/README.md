@@ -228,3 +228,7 @@ Use the arrow by **Simulate** to start **Transient** or **Steady state**.
 Steady state shows current probe values without a time history. Stop
 discards the session. A direct factorization already in progress may
 finish before its worker exits.
+
+For transient cases without sources or applied heat, a warning records
+excursions beyond the initial and boundary range by over 0.1% of its
+width. It persists even if later steps return within bounds.

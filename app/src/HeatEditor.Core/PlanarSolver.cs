@@ -85,6 +85,7 @@ internal sealed class PlanarHandle : SafeHandleZeroOrMinusOneIsInvalid
     [DllImport(Lib)] internal static extern void hs_cancel(Flag flag);
     [DllImport(Lib)] static extern void hs_drop_flag(IntPtr flag);
     [DllImport(Lib)] internal static extern PlanarHandle hs_planar(byte[] input, nuint len, Flag flag, [Out] byte[] error, nuint cap);
+    [DllImport(Lib)] internal static extern void hs_planar_stats(PlanarHandle run, [Out] double[] stats);
     [DllImport(Lib)] static extern nuint hs_planar_info(PlanarHandle run, [MarshalAs(UnmanagedType.I1)] bool report, [Out] byte[]? buffer, nuint capacity);
     [DllImport(Lib)][return: MarshalAs(UnmanagedType.I1)] internal static extern bool hs_planar_step(PlanarHandle run, [Out] double[] state);
     [DllImport(Lib)][return: MarshalAs(UnmanagedType.I1)] internal static extern bool hs_planar_field(PlanarHandle run, [Out] double[] field, nuint count);
@@ -186,7 +187,9 @@ public sealed class PlanarSolver : IThermalSolver
     {
         var values = new double[Grid.Points.Length * plate.Nz];
         if (!PlanarHandle.hs_planar_field(handle, values, (nuint)values.Length)) throw new InvalidDataException("Invalid field size.");
+        double[] stats = new double[4];
+        PlanarHandle.hs_planar_stats(handle, stats);
         var rates = Time == 0 ? new Dictionary<string, double>() : handle.Read<Dictionary<string, double>>(true);
-        return new(Time, Rate, values, new double[6], Steady, End, StepSize) { Grid = Grid, Balance = rates };
+        return new(Time, Rate, values, new double[6], Steady, End, StepSize) { Grid = Grid, Balance = rates, OutsideRange = plate.OutsideRange(stats), Factorizations = (int)stats[2], PeakLocalError = stats[3] };
     }
 }

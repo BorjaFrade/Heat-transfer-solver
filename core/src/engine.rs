@@ -76,6 +76,8 @@ pub(super) struct Session {
     method: String,
     tolerance: f64,
     iterations: usize,
+    extrema: [f64; 2],
+    peak_error: f64,
     factor: sparse::Cache,
     cg: Vec<f64>,
 }
@@ -348,6 +350,8 @@ impl fem::Integration {
             method,
             tolerance: (self.accuracy * 1e-9).min(1e-11),
             iterations: 10000,
+            extrema: [f64::INFINITY, f64::NEG_INFINITY],
+            peak_error: 0.,
             factor: Default::default(),
             cg: vec![0.; 3 * n],
         })
@@ -519,6 +523,8 @@ impl Session {
             let original = self.t.clone();
             for (v, d) in self.t.iter_mut().zip(&half) {
                 *v += d;
+                self.extrema[0] = self.extrema[0].min(*v);
+                self.extrema[1] = self.extrema[1].max(*v);
             }
             let ok = self.implicit(h / 2., 1);
             self.t = original;
@@ -624,6 +630,7 @@ impl Session {
                     h *= ratio;
                     continue;
                 }
+                self.peak_error = self.peak_error.max(error);
                 self.dt = if ratio >= cap {
                     (cap * h).min(self.max_dt)
                 } else {
@@ -644,6 +651,8 @@ impl Session {
                 return false;
             }
             *v += d;
+            self.extrema[0] = self.extrema[0].min(*v);
+            self.extrema[1] = self.extrema[1].max(*v);
             max = max.max(d.abs());
         }
         std::mem::swap(&mut self.older, &mut self.prev);
@@ -821,4 +830,9 @@ unsafe extern "C" fn hs_steady(
         .unwrap_or(0)
     })
     .unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_extrema(s: *const Session, out: *mut f64) {
+    unsafe { std::ptr::copy_nonoverlapping((*s).extrema.as_ptr(), out, 2) }
 }

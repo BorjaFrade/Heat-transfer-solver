@@ -466,3 +466,15 @@ impl Model {
         Ok(self.balance(&self.temperature, 0.))
     }
 }
+
+impl Model {
+    pub(crate) fn stats(&self) -> [f64; 4] {
+        let s = &self.session;
+        [
+            s.extrema[0],
+            s.extrema[1],
+            s.factor.builds as f64,
+            s.peak_error,
+        ]
+    }
+}

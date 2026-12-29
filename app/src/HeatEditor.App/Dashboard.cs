@@ -71,6 +71,7 @@ public partial class EditorWindow
         var limits = vm.Range;
         minimum.Text = $"{limits.Min:G5} °C"; maximum.Text = $"{limits.Max:G5} °C";
         if (f?.Grid is { } gridData && vm.Running) status.Text = gridData.Unbounded ? L("unbounded") : $"{f.Balance.GetValueOrDefault("Stored"):G5} W · {L("stored")}";
+        if (f?.OutsideRange == true) status.Text = L("rangeWarning");
         if (f?.Error != null) status.Text = f.Error;
         UpdateRates();
         restart.IsVisible = vm.HasSession && f?.Finished != true;

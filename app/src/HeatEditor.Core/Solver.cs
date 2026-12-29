@@ -7,6 +7,9 @@ namespace HeatEditor.Core;
 public record Frame(double Time, double Rate, double[] Temperature, double[] Flux,
     bool Steady, bool AtEnd, double Dt, string? Error = null)
 {
+    public bool OutsideRange { get; init; }
+    public int Factorizations { get; init; }
+    public double PeakLocalError { get; init; }
     public GridData? Grid { get; init; }
     public Dictionary<string, double> Balance { get; init; } = [];
     public bool Finished => Steady || AtEnd || Error != null;
@@ -25,6 +28,7 @@ public interface IThermalSolver : IDisposable
 internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid
 {
     public NativeSession() : base(true) { }
+    [DllImport(Library)] internal static extern void hs_extrema(NativeSession session, [Out] double[] values);
     const string Library = "heat_solver_rs";
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern double hs_memory(int nx, int ny, int nz, [MarshalAs(UnmanagedType.I1)] bool qr);
@@ -129,7 +133,30 @@ public sealed class Solver : IThermalSolver
     {
         var values = new double[plate.Count]; var flux = new double[6];
         NativeSession.hs_snapshot(session, values, flux);
-        return new(Time, Rate, values, flux, Steady, AtEnd, StepSize);
+        double[] stats = new double[2];
+        NativeSession.hs_extrema(session, stats);
+        return new(Time, Rate, values, flux, Steady, AtEnd, StepSize) { OutsideRange = plate.OutsideRange(stats) };
     }
     public void Dispose() => session.Dispose();
+}
+
+public partial record Plate
+{
+    internal bool OutsideRange(double[] extrema)
+    {
+        if (Sources.Length != 0) return false;
+        IEnumerable<Edge> boundaries = OneDimensional ? Edges.Take(2).Skip(Radial && Options.InnerRadius == 0 ? 1 : 0)
+            : Enumerable.Range(-1, Shapes.Length+1).SelectMany(Keys).Select(Get).Concat(Edges.Skip(4));
+        double lo = Initial, hi = Initial;
+        void Include(double t) { lo = Math.Min(lo,t); hi = Math.Max(hi,t); }
+        foreach (var edge in boundaries)
+        {
+            if (edge.Heat != 0) return false;
+            if (edge.Type != Kind.Insulated) Include(edge.Value);
+        }
+        foreach (var point in Points) Include(point.Temperature);
+        foreach (var shape in Shapes) if (shape.FixedTemperature is double t) Include(t);
+        double margin = .001 * (hi-lo);
+        return extrema[0] < lo-margin || extrema[1] > hi+margin;
+    }
 }

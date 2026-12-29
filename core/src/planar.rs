@@ -332,3 +332,8 @@ unsafe extern "C" fn hs_planar_steady(
     })
     .unwrap_or(-1)
 }
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_planar_stats(run: *const Run, out: *mut f64) {
+    unsafe { std::ptr::copy_nonoverlapping((*run).model.stats().as_ptr(), out, 4) }
+}
