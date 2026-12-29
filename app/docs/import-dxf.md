@@ -41,6 +41,8 @@ Keep the join distance smaller than the shortest segment. Tight curves,
 near tangencies and intersections deserve visual inspection because
 validation and display sample arcs. A mixed-layer chain takes its material
 from the first traversed edge and keeps individual edge conditions.
+A contour that crosses the outline is clipped by it, so a circle on an edge
+makes a notch. Overlapping holes merge. Both cases show a warning.
 Only one outer part is supported, 1–10000 mm per dimension, up to 10000
 sides per loop. External references should be bound before export.
 

@@ -241,6 +241,65 @@ public class CadTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.Contains(broken.Warnings,w=>w.Contains("surrounds the part"));
     }
 
+    static double Meshed(Plate p)
+    {
+        using var solver=new PlanarSolver(CaseFile.Read(CaseFile.Write(p)),default);
+        var q=solver.Grid.Points;
+        return solver.Grid.Triangles.Sum(t=>Abs((q[t[1]][0]-q[t[0]][0])*(q[t[2]][1]-q[t[0]][1])
+            -(q[t[1]][1]-q[t[0]][1])*(q[t[2]][0]-q[t[0]][0]))/2)*1e6;
+    }
+
+    [Theory]
+    [InlineData(0,30,.5)]
+    [InlineData(100,30,.5)]
+    [InlineData(50,0,.5)]
+    [InlineData(50,60,.5)]
+    [InlineData(100,60,.25)]
+    public void HoleOnTheOutlineMakesANotch(double x,double y,double fraction)
+    {
+        var r=Drawing(d=>{
+            d.Entities.Add(Loop((0,0),(100,0),(100,60),(0,60)));
+            d.Entities.Add(new Circle(new XYZ(x,y,0),10));
+        }).Preview(new());
+        Assert.Equal(100,r.Width,9); Assert.Equal(60,r.Height,9);
+        Assert.Contains(r.Warnings,w=>w.Contains("crosses the outline"));
+        Assert.InRange(Meshed(r.Model!),6000-fraction*100*PI,6000-fraction*100*PI+2.5);
+    }
+
+    [Fact]
+    public void OverlappingHolesMergeInAnyOrder()
+    {
+        double union=200*PI-(2*100*Acos(.5)-5*Sqrt(300));
+        foreach (var centres in new[]{new[]{40,50},[50,40]})
+        {
+            var r=Drawing(d=>{
+                d.Entities.Add(Loop((0,0),(100,0),(100,60),(0,60)));
+                foreach (int x in centres) d.Entities.Add(new Circle(new XYZ(x,30,0),10));
+            }).Preview(new());
+            Assert.All(r.Model!.Shapes,s=>Assert.Equal(Material.Void,s.Material));
+            Assert.InRange(Meshed(r.Model),6000-union,6000-union+4);
+        }
+    }
+
+    [Fact]
+    public void SeparatePartsAndTouchingIslands()
+    {
+        var parts=Drawing(d=>{
+            d.Entities.Add(Loop((0,0),(100,0),(100,60),(0,60)));
+            d.Entities.Add(new Circle(new XYZ(130,30,0),10));
+        }).Preview(new());
+        Assert.Null(parts.Model);
+        Assert.Contains(parts.Warnings,w=>w.Contains("2 separate parts"));
+        // An island sharing an edge with its hole is still nested in it.
+        var island=Drawing(d=>{
+            d.Entities.Add(Loop((0,0),(100,0),(100,60),(0,60)));
+            d.Entities.Add(Loop((40,20),(60,20),(60,40),(40,40)));
+            d.Entities.Add(Loop((40,25),(50,25),(50,35),(40,35)));
+        }).Preview(new()).Model!;
+        Assert.Equal("Void,Steel",string.Join(",",island.Shapes.Select(s=>s.Material)));
+        Assert.Equal(5700,Meshed(island),6);
+    }
+
     [Fact]
     public void SmallCurvesKeepTheirArea()
     {

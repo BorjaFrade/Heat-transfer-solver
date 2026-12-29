@@ -40,6 +40,47 @@ public sealed partial class CadDrawing
         return false;
     }
 
+    enum Relation { Outside, Inside, Crossing }
+    sealed class Loop(Position[] points)
+    {
+        readonly double left=points.Min(p=>p.X),right=points.Max(p=>p.X),top=points.Min(p=>p.Y),bottom=points.Max(p=>p.Y);
+        // Straight sides only list their ends, so probe along them as well.
+        readonly Position[] probes=points.Length>200?points:points.SelectMany((a,i)=>{
+            var b=points[(i+1)%points.Length];
+            return Enumerable.Range(0,8).Select(k=>new Position(a.X+(b.X-a.X)*k/8,a.Y+(b.Y-a.Y)*k/8));
+        }).ToArray();
+        // 1 inside, -1 outside, 0 on the boundary within a nanometre.
+        int Locate(Position p)
+        {
+            const double near=1e-6;
+            if (p.X<left-near || p.X>right+near || p.Y<top-near || p.Y>bottom+near) return -1;
+            bool inside=false;
+            var a=points[^1];
+            foreach (var b in points)
+            {
+                double u=b.X-a.X,v=b.Y-a.Y,t=Clamp(((p.X-a.X)*u+(p.Y-a.Y)*v)/Max(1e-30,u*u+v*v),0,1);
+                if (Length(p,new(a.X+t*u,a.Y+t*v))<=near) return 0;
+                if ((a.Y>p.Y)!=(b.Y>p.Y) && p.X<u*(p.Y-a.Y)/v+a.X) inside=!inside;
+                a=b;
+            }
+            return inside?1:-1;
+        }
+        /// Position of this loop relative to a larger one. Touching is not crossing.
+        public Relation To(Loop other)
+        {
+            if (right<other.left || left>other.right || bottom<other.top || top>other.bottom) return Relation.Outside;
+            bool inside=false,outside=false;
+            foreach (var p in probes)
+            {
+                int side=other.Locate(p);
+                inside|=side>0; outside|=side<0;
+                if (inside && outside) return Relation.Crossing;
+            }
+            if (!outside) return Relation.Inside;
+            return other.probes.Any(p=>Locate(p)>0)?Relation.Crossing:Relation.Outside;
+        }
+    }
+
     public CadPreview Preview(CadOptions o,CancellationToken cancel=default)
     {
         double factor=(o.Millimeters??Unit??throw new InvalidDataException("Choose drawing units."))*o.Scale;
@@ -186,27 +227,44 @@ public sealed partial class CadDrawing
         // Lines left out may extend past the part and must not change its size.
         var all=(gaps.Count==0 && paths.Count>0?paths:paths.Concat(gaps).Concat(removed)).SelectMany(a=>a).ToArray();
         if (all.Length==0) throw new InvalidDataException("No measurable contours.");
+        // The largest contour is the part. Others may cross it and stick out.
+        var sorted=rings.OrderByDescending(r=>r.Area).ToArray();
+        var loops=sorted.Select(r=>new Loop(Sample(r.Shape))).ToArray();
+        if (gaps.Count==0 && !invalid && sorted.Length>0 && Enumerable.Range(1,loops.Length-1).All(i=>loops[i].To(loops[0])!=Relation.Outside))
+            all=Sample(sorted[0].Shape);
         double left=all.Min(q=>q.X),top=all.Min(q=>q.Y),w=all.Max(q=>q.X)-left,h=all.Max(q=>q.Y)-top;
         CadPreview Result(Plate? p,double area)=>new(p,paths.ToArray(),gaps.ToArray(),removed.ToArray(),warnings.ToArray(),w,h,area);
         if (invalid || gaps.Count>0 || rings.Count==0) return Result(null,0);
         if (w<1 || h<1 || w>10000 || h>10000)
         { warnings.Add("Part dimensions must be 1–10000 mm. Check scale."); return Result(null,0); }
-        var sorted=rings.OrderByDescending(r=>r.Area).ToArray();
         var output=new List<Shape>();
         double total=0; int outside=0;
+        var crossings=new SortedSet<string>();
         for (int i=0;i<sorted.Length;i++)
         {
             var (s,layer,area)=sorted[i];
-            var q=s.Along(0,0);
-            var parents=Enumerable.Range(0,i).Where(j=>sorted[j].Shape.Contains(q.X,q.Y)).ToArray();
-            if (parents.Length==0) outside++;
-            var material=Rule(layer).Material??(parents.Length%2==0?Material.Steel:Material.Void);
-            bool before=parents.Length>0 && output[parents[^1]].Material!=Material.Void;
+            cancel.ThrowIfCancellationRequested();
+            var parents=new List<int>();
+            for (int j=0;j<i;j++)
+            {
+                var relation=loops[i].To(loops[j]);
+                // Contours that cut the outline belong to the part. Those that
+                // cut each other stay at the same level, so two holes merge.
+                if (relation==Relation.Inside || relation==Relation.Crossing && j==0) parents.Add(j);
+                if (relation==Relation.Crossing) crossings.Add(j==0?$"A contour on {layer} crosses the outline. Only the part inside it counts."
+                    :$"Contours on {layer} and {sorted[j].Layer} overlap. The smaller one is drawn on top.");
+            }
+            if (parents.Count==0) outside++;
+            var material=Rule(layer).Material??(parents.Count%2==0?Material.Steel:Material.Void);
+            bool before=parents.Count>0 && output[parents[^1]].Material!=Material.Void;
             total+=area*((material==Material.Void?0:1)-(before?1:0));
             output.Add(s with { X=s.X-left,Y=s.Y-top,Material=material });
         }
-        if (outside!=1 || output[0].Material==Material.Void)
-        { warnings.Add("Select one solid outer contour and its nested regions."); return Result(null,0); }
+        warnings.AddRange(crossings);
+        if (outside!=1)
+        { warnings.Add($"The drawing has {outside} separate parts. Keep the layers of only one."); return Result(null,0); }
+        if (output[0].Material==Material.Void)
+        { warnings.Add($"The outer contour on {sorted[0].Layer} is set to void. Choose a material."); return Result(null,0); }
         var model=new Plate(w,h,Min(w,h)/12,output[0].Material,20,output.Skip(1).ToArray(),Enumerable.Repeat(new Edge(),6).ToArray(),[])
         {
             Outline=output[0], Options=new() { Level=o.Detail, Geometry=o.DepthLayers>1?GeometryKind.Block:GeometryKind.Plate,

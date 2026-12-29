@@ -11,6 +11,7 @@ public record CadOptions(double? Millimeters = null, double Scale = 1, double Jo
     double? Chord = null, double RemoveBelow = 0, MeshLevel Detail = MeshLevel.Normal,
     IReadOnlyDictionary<string,CadLayer>? Layers = null, int DepthLayers = 1, double Depth = 10,
     bool SkipOpen = false);
+/// Area ignores overlaps between contours that cross, which are listed in Warnings.
 public record CadPreview(Plate? Model, Position[][] Paths, Position[][] Open, Position[][] Removed,
     string[] Warnings, double Width, double Height, double Area);
 
