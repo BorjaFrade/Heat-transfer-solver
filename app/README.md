@@ -215,3 +215,11 @@ printf '%s\n' "$review_dir"
 
 The review includes the reopened L bracket, flux vectors and mesh preview.
 Keep the rendered files outside the source tree.
+
+### Checking mesh sensitivity
+
+In Settings → Mesh select **Check mesh** after the preview loads. Close
+the results window to cancel. Compare peak temperature, numbered probes
+and inward heat by boundary tag across three resolutions. The estimated
+fine error is indicative and can underestimate the actual error. Use a
+common final time for transient comparisons.

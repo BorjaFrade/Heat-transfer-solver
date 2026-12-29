@@ -220,3 +220,25 @@ relative energy imbalance in the mixed-load test was 2.93e-12 across
 four integrators, fixed and automatic steps, and four solver settings.
 These measurements do not guarantee a discrete maximum principle for
 arbitrary constrained triangles or discontinuous material coefficients.
+
+## Desktop validation through the planar ABI
+
+Run the Validation tests with detailed console logging. For an 80 mm
+square and cube with one hot side, relative centre errors on Coarse,
+Normal and Fine were 0.08459%, 0.02520%, 0.00658% and 1.336%, 0.379%,
+0.101% respectively. Effective orders over two nominal halvings were
+1.842 and 1.863 (7, 13 and 25 layers for the cube). The maximum difference
+from the 28 rounded ISO 10211 case 1 temperatures was 0.005953 °C on Fine.
+At 32 s, centre and off-axis errors against the product of sine series
+were 0.000084 and 0.001597 °C in 2D and 0.001503 and 0.000125 °C in 3D.
+Uniform generation across 9 and 19 layers gave spatial order 2.000.
+Uniform film cooling with 64 and 128 steps gave temporal orders 0.9953,
+2.0074 and 2.9836 for backward Euler, BDF2 and BDF3.
+
+Check mesh compares three presets, doubling layer count with refinement
+and halving 1D spacing. For successive differences a and b it estimates
+fine error as |b²/(a−b)| for monotone contraction, otherwise the larger
+absolute change. The estimate includes time and sampling effects.
+For eccentric circles with 10 s backward Euler steps and a 1e-10 K/s
+stop, inward power was 12494.64, 12330.38 and 12283.21 W. The estimate
+of 19.00 W underestimates the actual 38.24 W error against 12244.97 W.

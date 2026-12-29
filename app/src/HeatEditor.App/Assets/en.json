@@ -1,4 +1,7 @@
 {
+  "checkMesh": "Check mesh",
+  "checkFirst": "Wait for a valid preview and confirm any removals.",
+  "meshColumns": "Temperature (°C) and inward heat (W)\nQuantity    Coarse    Normal    Fine    Estimated fine error",
   "polygon": "Polygon",
   "fit": "Fit",
   "L": "L",
