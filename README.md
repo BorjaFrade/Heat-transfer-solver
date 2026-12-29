@@ -101,3 +101,11 @@ Tests also cover the three-cell example and insulated energy conservation.
 ## License
 
 [MIT](LICENSE)
+
+## Release packages
+
+Run `bash package.sh` to build self-contained packages for the current host
+in `dist/`. Use `bash package.sh 1.2.3` to specify a version.
+The [packaging guide](packaging/README.md) covers Windows x64, Linux x64
+and ARM64 (DEB and RPM), macOS Apple Silicon and the GitHub Actions matrix.
+Use `bash run.sh --test-only` for a clean build and tests without launching.
