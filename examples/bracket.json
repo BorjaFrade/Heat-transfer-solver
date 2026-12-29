@@ -173,7 +173,7 @@
       "accuracy": "Normal",
       "dt": 0,
       "integrator": "BDF2",
-      "linear_solver": "Cholesky",
+      "linear_solver": "Automatic",
       "end": 0,
       "steady_rate": 0.002
     },

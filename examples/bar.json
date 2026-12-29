@@ -30,7 +30,7 @@
       "accuracy": "Normal",
       "dt": 0.05,
       "integrator": "Implicit",
-      "linear_solver": "Cholesky",
+      "linear_solver": "Automatic",
       "end": 10.0,
       "steady_rate": 0
     },
