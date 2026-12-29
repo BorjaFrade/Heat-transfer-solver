@@ -37,6 +37,7 @@
   "dwgHint": "Experimental DWG. Export to DXF if anything is missing. Orange details will be removed.",
   "cadDwg": "DWG (experimental)",
   "cadDxf": "DXF drawing",
+  "supportedFiles": "Cases and drawings",
   "previousSides": "Previous sides",
   "nextSides": "More sides",
   "nodes": "nodes",

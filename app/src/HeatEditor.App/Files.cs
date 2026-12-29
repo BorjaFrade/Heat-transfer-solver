@@ -9,6 +9,8 @@ public partial class EditorWindow
     static readonly string Last = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HeatEditor", "last.json");
     static readonly FilePickerFileType Json = new("JSON") { Patterns = ["*.json"], AppleUniformTypeIdentifiers = ["public.json"] };
+    // The first filter is active when the dialog opens, so list every readable type.
+    static readonly FilePickerFileType Supported = new(L("supportedFiles")) { Patterns = ["*.json", "*.dxf", "*.DXF", "*.dwg", "*.DWG"] };
     static readonly string PlaybackFile = Path.Combine(Path.GetDirectoryName(Last)!, "playback.txt");
     bool restored;
     void ConnectFiles()
@@ -94,7 +96,7 @@ public partial class EditorWindow
         {
             if (key == "open")
             {
-                var files = await StorageProvider.OpenFilePickerAsync(new() { Title = L("open"), FileTypeFilter = [Json, new(L("cadDxf")) { Patterns=["*.dxf","*.DXF"] }, new(L("cadDwg")) { Patterns=["*.dwg","*.DWG"] }] });
+                var files = await StorageProvider.OpenFilePickerAsync(new() { Title = L("open"), FileTypeFilter = [Supported, Json, new(L("cadDxf")) { Patterns=["*.dxf","*.DXF"] }, new(L("cadDwg")) { Patterns=["*.dwg","*.DWG"] }] });
                 if (files.Count == 0) return;
                 using var file = files[0];
                 string ext=Path.GetExtension(file.Name).ToLowerInvariant();
