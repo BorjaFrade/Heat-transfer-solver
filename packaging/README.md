@@ -4,7 +4,8 @@
 
 Use a native ARM64 terminal. Install the [build prerequisites](../README.md),
 Xcode Command Line Tools and Docker Desktop for Apple Silicon with Buildx.
-Start Docker Desktop and wait for its Linux engine to be ready. If you use
+The script opens Docker Desktop if it is not running and waits up to three
+minutes for its engine. Open it yourself the first time to accept its terms. If you use
 Homebrew, the installation command is `brew install --cask docker-desktop`.
 Docker needs access to the project directory for temporary file mounts.
 
@@ -29,6 +30,15 @@ compiler for Linux x64 and MinGW-w64 for Windows x64. These tools, RPM and
 dpkg live inside the container. Neither a Windows VM nor an x64 emulator
 is required. The packaging container runs offline, checks the executable
 formats and writes its results to a temporary directory.
+
+A large banner numbers each of the ten packaging steps and names its platform.
+Set `NO_COLOR=1` to omit the colours. The `[1/6]` stages inside step 1
+come from `run.sh`. If a step fails, the last line says which one.
+Docker Desktop shows the build image as `heatsim-builder:linux-and-windows`.
+While they work, the containers are `heatsim-linux-x64`, `heatsim-linux-arm64`
+and `heatsim-windows-x64`. All three run Debian Linux and are removed when they finish.
+Each run first deletes temporary `dist/.build.*` folders left by an interrupted
+one. Finished packages in `dist/` are kept.
 
 The script checks all six files and four SHA-256 manifests before moving
 them into `dist/`. A failed build leaves earlier releases available.
