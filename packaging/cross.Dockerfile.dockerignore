@@ -6,4 +6,4 @@
 !packaging/linux.sh
 !packaging/heatsim.spec
 !packaging/heatsim.desktop
-!app/src/HeatEditor.App/Assets/HeatSim.png
+!packaging/icons/*.png

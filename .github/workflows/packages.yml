@@ -80,6 +80,9 @@ jobs:
                 test -s "$root/opt/heatsim/libheat_solver_rs.so"
                 test -s "$root/opt/heatsim/libcoreclr.so"
                 test -s "$root/usr/share/applications/heatsim.desktop"
+                for size in 16x16 48x48 256x256 512x512; do
+                  test -s "$root/usr/share/icons/hicolor/$size/apps/heatsim.png"
+                done
               done
               ;;
           esac

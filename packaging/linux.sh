@@ -12,7 +12,11 @@ mkdir -p "$root/opt" "$root/usr/bin"
 mv "$work/HeatSim" "$root/opt/heatsim"
 chmod 755 "$root/opt/heatsim/HeatSim"
 ln -s /opt/heatsim/HeatSim "$root/usr/bin/heatsim"
-install -Dm644 app/src/HeatEditor.App/Assets/HeatSim.png "$root/usr/share/icons/hicolor/1024x1024/apps/heatsim.png"
+# Desktops only search the sizes listed by the hicolor theme, up to 512x512.
+for icon in packaging/icons/*.png; do
+    size=$(basename "$icon" .png)
+    install -Dm644 "$icon" "$root/usr/share/icons/hicolor/$size/apps/heatsim.png"
+done
 install -Dm644 packaging/heatsim.desktop "$root/usr/share/applications/heatsim.desktop"
 
 # Use the same payload for both formats. Keep the .NET runtime binaries intact.
