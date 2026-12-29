@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HeatSim
+Comment=Simulate transient heat conduction
+Exec=/opt/heatsim/HeatSim
+Icon=heatsim
+Terminal=false
+Categories=Science;Engineering;

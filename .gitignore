@@ -27,3 +27,5 @@ rustc-ice-*.txt
 /app/obj/
 /results/
 __pycache__/
+
+/dist/
