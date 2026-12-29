@@ -28,7 +28,7 @@ public record Settings
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+        Converters = { new MaterialKey(), new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
     public void Validate(Plate p)
@@ -41,6 +41,9 @@ public record Settings
         Check(InnerRadius is >= 0 and <= 100000, "settings.inner_radius");
         Check(p.Cell is >= .01 and <= 10000, "settings.mesh.spacing_mm");
         Check(DepthMm is >= 0 and <= 10000, "settings.depth");
+        if (Geometry == GeometryKind.Block)
+            foreach (var shape in p.Shapes)
+                Check((shape.FromZ??0)>=0 && (shape.ToZ??p.Depth)<=p.Depth && (shape.FromZ??0)<(shape.ToZ??p.Depth), "shape.depth");
         long count = (long)p.Nx * p.Ny * p.Nz;
         Check(count is >= 1 and <= 1000000, "domain.size_mm");
         if (Scheme != Integrator.Explicit && Method is LinearMethod.LU or LinearMethod.QR)

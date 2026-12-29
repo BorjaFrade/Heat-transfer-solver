@@ -35,6 +35,7 @@ sealed partial class PlateView
     {
         for (int i = p.Shapes.Length - 1; i >= -1; i--)
         {
+            if (i>=0 && p.Layered && !p.Shapes[i].Active(vm.SliceZ)) continue;
             var s = p.Region(i); var sides = p.Boundary(i);
             foreach (var k in p.Keys(i))
             {
@@ -96,6 +97,8 @@ sealed partial class PlateView
         using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke };
         using var font = new SKFont(Face, 12);
         using var ink = new SKPaint { IsAntialias = true, Color = C(Fg) };
+        using var insulated=SKPathEffect.CreateDash([5,4],0);
+        using var convection=SKPathEffect.CreateDash([9,3,2,3],0);
         foreach (var (k, curve) in Curves())
         {
             bool selected = vm.Sides.Contains(k);
@@ -104,8 +107,7 @@ sealed partial class PlateView
             if (!active && !selected && hot != k) continue;
             paint.Color = selected || hot == k ? C(Accent) : e.Type switch { Kind.Convection => SKColor.Parse("#2EAFA3"), Kind.Temperature => SKColor.Parse("#EE785B"), _ => C(Soft) };
             paint.StrokeWidth = selected || hot == k ? 4 : 2;
-            using var dash = e.Type == Kind.Insulated ? SKPathEffect.CreateDash([5, 4], 0) : e.Type == Kind.Convection ? SKPathEffect.CreateDash([9, 3, 2, 3], 0) : null;
-            paint.PathEffect = dash;
+            paint.PathEffect=e.Type switch { Kind.Insulated=>insulated, Kind.Convection=>convection, _=>null };
             c.DrawPoints(SKPointMode.Polygon, curve, paint);
             paint.PathEffect = null;
             var a = curve[0]; var b = curve[^1];
@@ -138,7 +140,7 @@ sealed partial class PlateView
     {
         using var pen = new SKPaint { Color = C(Soft).WithAlpha(140), StrokeWidth = (float)(.65 / zoom) };
         var q = Points(m);
-        foreach (var f in m.Triangles) for (int j = 0; j < 3; j++) c.DrawLine(q[f[j]], q[f[(j + 1) % 3]], pen);
+        foreach (var f in m.Triangles) if (m.MaterialAt(f,vm.SliceIndex)>=0) for (int j = 0; j < 3; j++) c.DrawLine(q[f[j]], q[f[(j + 1) % 3]], pen);
     }
     void PaintTriangles(SKCanvas c, GridData g, double[] values)
     {
@@ -147,9 +149,9 @@ sealed partial class PlateView
         var flux = vm.Flux ? new SKPoint[g.Triangles.Length] : Array.Empty<SKPoint>(); double peak = 1e-12;
         if (vm.Flux) for (int i = 0; i < flux.Length; i++)
         {
-            var f = g.Triangles[i]; var u = q[f[1]] - q[f[0]]; var v = q[f[2]] - q[f[0]];
+            var f = g.Triangles[i]; if (g.MaterialAt(f,vm.SliceIndex)<0) continue; var u = q[f[1]] - q[f[0]]; var v = q[f[2]] - q[f[0]];
             double a = values[offset + f[1]] - values[offset + f[0]], b = values[offset + f[2]] - values[offset + f[0]];
-            double factor = -1000 * Solver.K((Material)f[3], p.Custom) / (u.X * v.Y - u.Y * v.X);
+            double factor = -1000 * p.Conductivity((Material)g.MaterialAt(f,vm.SliceIndex)) / (u.X * v.Y - u.Y * v.X);
             flux[i] = new((float)(factor * (a * v.Y - b * u.Y)), (float)(factor * (b * u.X - a * v.X)));
             peak = Math.Max(peak, flux[i].Length);
         }
@@ -164,6 +166,7 @@ sealed partial class PlateView
             for (int i = 0; i < count; i++)
             {
                 var f = g.Triangles[first + i];
+                if (g.MaterialAt(f,vm.SliceIndex)<0) continue;
                 for (int j = 0; j < 3; j++)
                 {
                     vertices[3 * i + j] = q[f[j]];
@@ -193,6 +196,7 @@ sealed partial class PlateView
         if (!vm.Contours) return;
         foreach (var f in g.Triangles)
         {
+            if (g.MaterialAt(f,vm.SliceIndex)<0) continue;
             double a0 = values[offset+f[0]], a1 = values[offset+f[1]], a2 = values[offset+f[2]];
             int Band(double t) => (int)Math.Floor(12 * (t-lo) / (hi-lo));
             int firstBand = Math.Max(1, Band(Math.Min(a0,Math.Min(a1,a2)))+1);

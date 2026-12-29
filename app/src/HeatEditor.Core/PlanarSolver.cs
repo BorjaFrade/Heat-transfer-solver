@@ -24,6 +24,8 @@ public partial record Plate
 public record GridData(double[][] Points, int[][] Triangles, Dictionary<int, double> Lengths,
     double Angle, double Min, double Max, int Merged, double Step, double? Limit, bool Unbounded)
 {
+    public int[]? SliceMaterials { get; internal set; }
+    public int MaterialAt(int[] f,int z) => SliceMaterials==null ? f[3] : SliceMaterials[z*Triangles.Length+f[4]];
     public SideKey[] Keys { get; private set; } = [];
     readonly Dictionary<SideKey, int> tags = [];
     readonly Dictionary<(int, int), List<int[]>> buckets = [];
@@ -62,6 +64,7 @@ public record GridData(double[][] Points, int[][] Triangles, Dictionary<int, dou
         if (!buckets.TryGetValue((Bin(x, width), Bin(y, height)), out var candidates)) return null;
         foreach (var f in candidates)
         {
+            if (MaterialAt(f,layer)<0) continue;
             var a = Points[f[0]]; var b = Points[f[1]]; var c = Points[f[2]];
             double det = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
             double u = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / det;
@@ -83,6 +86,8 @@ internal sealed class PlanarHandle : SafeHandleZeroOrMinusOneIsInvalid
         protected override bool ReleaseHandle() { hs_drop_flag(handle); return true; }
     }
     [DllImport(Lib)] internal static extern Flag hs_flag();
+    [DllImport(Lib)][return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool hs_slices(PlanarHandle run,[Out] int[] ids,nuint n);
     [DllImport(Lib)][return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool hs_grid(PlanarHandle run, [Out] double[] xy, nuint n, [Out] int[] tri, nuint m);
     [DllImport(Lib)] internal static extern void hs_cancel(Flag flag);
@@ -126,6 +131,7 @@ public sealed class PlanarSolver : IThermalSolver
         plate = p;
         var opt = p.Options;
         var sizes = p.Effective;
+        bool layered = p.Layered;
         var keys = new List<SideKey>();
         double[] XY(Position q) => [q.X / 1000, q.Y / 1000];
         object Condition(Edge e) => new
@@ -146,7 +152,8 @@ public sealed class PlanarSolver : IThermalSolver
                 size = (side.Spacing ?? s.Spacing ?? (mat == Material.Void ? sizes.Hole : sizes.Edge)) / 1000,
                 spans = side.Parts.Select((part, k) => { keys.Add(new(i, j, k)); return new[] { part.Start, keys.Count - 1 }; }).ToArray()
             }).ToArray();
-            return new { radius = s.Circle ? s.W / 1000 : (double?)null, material = mat == Material.Void ? null : (int?)mat, sides };
+            return new { range = layered && i>=0 ? new[] { (s.FromZ??0)/1000,(s.ToZ??p.Depth)/1000 } : null,
+                radius = s.Circle ? s.W / 1000 : (double?)null, material = mat == Material.Void ? null : (int?)mat, sides };
         }
         var rings = Enumerable.Range(-1, p.Shapes.Length + 1).Select(Ring).ToArray();
         var input = JsonSerializer.SerializeToUtf8Bytes(new
@@ -170,7 +177,7 @@ public sealed class PlanarSolver : IThermalSolver
             thickness = p.ThicknessMm / 1000,
             layers = p.Nz,
             initial = p.Initial,
-            materials = Enum.GetValues<Material>().Select(m => m == Material.Custom && p.Custom == null ? new double[] { 0, 0 } : new[] { Solver.K(m, p.Custom), Solver.Capacity(m, p.Custom) }),
+            materials = Enumerable.Range(0,5+p.Extra.Length).Select(i=>(Material)i).Select(m => m == Material.Custom && p.Custom == null ? new double[] { 0, 0 } : new[] { p.Conductivity(m), p.Capacity(m) }),
             sides = keys.Select(k => new object[] { Condition(p.Get(k)), p.Get(k).Total }),
             faces = new[] { 4, 5 }.Select(i => Condition(p.Edges.ElementAtOrDefault(i) ?? new Edge())),
             settings = new { order = (int)opt.Scheme, dt = opt.Dt, end = opt.FinalTime, method = opt.Method.ToString(), accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 } }
@@ -195,6 +202,13 @@ public sealed class PlanarSolver : IThermalSolver
             for (int i=0; i<points.Length; i++) points[i] = [xy[2*i], xy[2*i+1]];
             for (int i=0; i<triangles.Length; i++) triangles[i] = tri.AsSpan(4*i,4).ToArray();
             Grid = new(points, triangles, meta.Lengths, meta.Angle, meta.Min, meta.Max, meta.Merged, meta.Step, meta.Limit, meta.Unbounded);
+            if (layered)
+            {
+                var ids=new int[checked(meta.Elements*p.Nz)];
+                if (!PlanarHandle.hs_slices(handle,ids,(nuint)ids.Length)) throw new InvalidDataException("Layer size mismatch.");
+                Grid.SliceMaterials=ids;
+                for (int i=0;i<triangles.Length;i++) triangles[i]=[.. triangles[i],i];
+            }
             Grid.Index(keys.ToArray(), p, cancel);
             StepSize = Grid.Step;
         }

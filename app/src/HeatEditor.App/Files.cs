@@ -9,6 +9,8 @@ public partial class EditorWindow
     static readonly string Last = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HeatEditor", "last.json");
     static readonly FilePickerFileType Json = new("JSON") { Patterns = ["*.json"], AppleUniformTypeIdentifiers = ["public.json"] };
+    // The first filter is active when the dialog opens, so list every readable type.
+    static readonly FilePickerFileType Supported = new(L("supportedFiles")) { Patterns = ["*.json", "*.dxf", "*.DXF", "*.dwg", "*.DWG"] };
     static readonly string PlaybackFile = Path.Combine(Path.GetDirectoryName(Last)!, "playback.txt");
     bool restored;
     void ConnectFiles()
@@ -51,7 +53,7 @@ public partial class EditorWindow
     static void WriteLocal(string path, Plate plate)
     {
         string temp = path + "." + Guid.NewGuid() + ".tmp";
-        File.WriteAllText(temp, CaseFile.Write(plate));
+        File.WriteAllText(temp, CaseFile.Write(plate with {Embedded=true}));
         File.Move(temp, path, true);
     }
     Task MigrationNotice() => Message(L("migrationTitle"), L("migrationInfo"));
@@ -94,9 +96,24 @@ public partial class EditorWindow
         {
             if (key == "open")
             {
-                var files = await StorageProvider.OpenFilePickerAsync(new() { Title = L("open"), FileTypeFilter = [Json] });
+                var files = await StorageProvider.OpenFilePickerAsync(new() { Title = L("open"), FileTypeFilter = [Supported, Json, new(L("cadDxf")) { Patterns=["*.dxf","*.DXF"] }, new(L("cadDwg")) { Patterns=["*.dwg","*.DWG"] }] });
                 if (files.Count == 0) return;
                 using var file = files[0];
+                string ext=Path.GetExtension(file.Name).ToLowerInvariant();
+                if (ext is ".dxf" or ".dwg")
+                {
+                    await using var input=await file.OpenReadAsync();
+                    using var data=new MemoryStream();
+                    await input.CopyToAsync(data);
+                    var dialog=new CadImport(vm.Model,()=>new MemoryStream(data.GetBuffer(),0,(int)data.Length,false),ext==".dwg")
+                        { FontFamily=FontFamily, RequestedThemeVariant=ActualThemeVariant };
+                    if (await dialog.ShowDialog<Plate?>(this) is { } imported)
+                    {
+                        vm.Thermal=false; vm.Magnification=1; vm.Pan=default;
+                        vm.Edit(imported); restored=true;
+                    }
+                    return;
+                }
                 using var reader = new StreamReader(await file.OpenReadAsync());
                 var model = CaseFile.Read(await reader.ReadToEndAsync(), out var replaced);
                 vm.Edit(model);
@@ -119,7 +136,7 @@ public partial class EditorWindow
                     await using var stream = await file.OpenWriteAsync();
                     stream.SetLength(0);
                     await using var writer = new StreamWriter(stream);
-                    await writer.WriteAsync(CaseFile.Write(vm.Model));
+                    await writer.WriteAsync(CaseFile.Write(vm.Model with {Embedded=true}));
                 }
             }
         }

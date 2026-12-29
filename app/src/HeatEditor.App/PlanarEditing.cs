@@ -71,7 +71,11 @@ public partial class EditorViewModel
     {
         if (!multi || Selection != key.Shape) Sides.Clear();
         Selection = key.Shape;
-        if (!Sides.Add(key)) Sides.Remove(key);
+        var path = Model.Boundary(key.Shape);
+        bool add = !Sides.Contains(key);
+        var selection = path[key.Index].Group is int group
+            ? Model.Keys(key.Shape).Where(k=>path[k.Index].Group==group) : new[] {key};
+        foreach (var k in selection) { if (add) Sides.Add(k); else Sides.Remove(k); }
         Changed?.Invoke();
     }
     public void ApplySides(Func<SideKey, Edge, Edge> apply)
@@ -210,8 +214,18 @@ public partial class EditorWindow
                 }
             }
         }
+        if (i>=0 && p.Options.Geometry==GeometryKind.Block && !vm.Thermal)
+        {
+            Add(ValueBox("fromZ",shape.FromZ??0,"mm",z=>vm.Edit(p.ChangeRegion(i,shape with { FromZ=z==0?null:z }),i),0,(shape.ToZ??p.Depth)-.000001));
+            Add(ValueBox("toZ",shape.ToZ??p.Depth,"mm",z=>vm.Edit(p.ChangeRegion(i,shape with { ToZ=z==p.Depth?null:z }),i),(shape.FromZ??0)+.000001,p.Depth));
+        }
+        var keys=p.Keys(i).DistinctBy(k=>path[k.Index].Group is int id ? (id,-1,-1) : (-1,k.Index,k.Part)).ToArray();
         var list = Stack();
-        foreach (var k in p.Keys(i))
+        void Page(int offset)
+        {
+            list.Children.Clear();
+            if (offset>0) list.Children.Add(Btn(L("previousSides"),()=>Page(offset-50)));
+            foreach (var k in keys.Skip(offset).Take(50))
         {
             var e = p.Get(k);
             string label = $"{k.Index + 1}.{k.Part + 1}  {Description(e)}";
@@ -219,6 +233,9 @@ public partial class EditorWindow
             var b = Choice(label, () => vm.PickSide(k, true), vm.Sides.Contains(k)); b.Padding = new(5, 3);
             list.Children.Add(b);
         }
+            if (offset+50<keys.Length) list.Children.Add(Btn(L("nextSides"),()=>Page(offset+50)));
+        }
+        Page(0);
         Add(new ScrollViewer { MaxHeight = 145, Content = list });
         if (!vm.Thermal)
         {

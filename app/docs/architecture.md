@@ -69,3 +69,17 @@ It keeps the original rows for reactions, maps free indices to the full
 nodal field and shares the existing Rust session, factor cache and time
 controller. The v4 codec stores contours and loads independently of the generated mesh.
 The managed application receives copied vertex and temperature arrays.
+
+## Drawings and materials
+
+HeatEditor.Core uses ACadSharp for CAD documents. The import preview
+converts model-space geometry to normal contours, then validates and
+meshes the proposed case on a worker. The editor commits it once.
+Depth-limited blocks share XY nodes. Rust supplies per-layer triangle
+material indices with negative entries for voids. The client copies
+the data into GridData for slices, probes and exports.
+
+Case material IDs index a local table of conductivity and volumetric
+heat capacity. The library is an independent JSON collection in local
+application data. The solver and console read the embedded case data.
+See [sources](materials.md) and [case versions](file-format.md).

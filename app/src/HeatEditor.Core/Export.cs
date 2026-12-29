@@ -44,6 +44,7 @@ public static class Export
         {
             var a = g.Points[i%g.Points.Length];
             double z = p.Options.Geometry == GeometryKind.Block ? (i/g.Points.Length+.5)*p.Dz : 0;
+            if (g.SliceMaterials!=null && g.Probe(new(a[0]*1000,a[1]*1000),i/g.Points.Length)==null) continue;
             w.WriteLine(Invariant($"{a[0]*1000},{a[1]*1000},{z},{f.Temperature[i]}"));
         }
     }
@@ -107,25 +108,40 @@ public static class Export
         var g = frame.Grid ?? throw new InvalidDataException("A triangular mesh is required.");
         int n=g.Points.Length;
         bool block = p.Options.Geometry == GeometryKind.Block;
-        int planes=block?p.Nz+2:1, slabs=block?planes-1:1, size=block?6:3;
-        double Z(int z) => block ? Math.Clamp(z-.5,0,p.Nz)*p.Dz/1000 : 0;
+        bool layered=g.SliceMaterials!=null;
+        int planes=layered?2*p.Nz+1:block?p.Nz+2:1, slabs=block?planes-1:1, size=block?6:3;
+        double Z(int z) => layered ? z*p.Dz/2000 : block ? Math.Clamp(z-.5,0,p.Nz)*p.Dz/1000 : 0;
+        int MaterialId(int[] tri,int z)=>g.MaterialAt(tri,z/2);
+        int count=layered?2*g.SliceMaterials!.Count(m=>m>=0):g.Triangles.Length*slabs;
+        double[]? conductivity=layered?new double[n*p.Nz]:null;
+        if (layered) for(int layer=0;layer<p.Nz;layer++) foreach(var tri in g.Triangles)
+        {
+            int m=g.MaterialAt(tri,layer);
+            if(m>=0) for(int j=0;j<3;j++) conductivity![layer*n+tri[j]]+=p.Conductivity((Material)m);
+        }
         // Preserve the actual unknowns. Extend each end to the physical face
         // using the prescribed value or the half-layer film resistance.
         double T(int z,int i)
         {
-            double t = frame.Temperature[Math.Clamp(z-1,0,p.Nz-1)*n+i];
-            if (!block || z>0 && z<=p.Nz) return t;
+            int layer=Math.Clamp(layered?z/2:z-1,0,p.Nz-1);
+            double t = frame.Temperature[layer*n+i];
+            if (!block || z>0 && z<planes-1 && (!layered || z%2==1)) return t;
+            if (layered && z>0 && z<planes-1)
+            {
+                double a=conductivity![(layer-1)*n+i],b=conductivity[layer*n+i];
+                return a+b>0?(a*frame.Temperature[(layer-1)*n+i]+b*t)/(a+b):t;
+            }
             var edge=p.Edges[z==0?4:5];
             if (edge.Type==Kind.Temperature) return edge.Value;
             double h=edge.Type==Kind.Convection?edge.H:0;
             var q=g.Points[i];
-            var mat=p.At(q[0]*1000,q[1]*1000);
+            var mat=p.At(q[0]*1000,q[1]*1000,(layer+.5)*p.Dz);
             if (mat==Material.Void) return t;
-            return t+(edge.Heat+h*(edge.Value-t))/(2000*Solver.K(mat,p.Custom)/p.Dz+h);
+            return t+(edge.Heat+h*(edge.Value-t))/(2000*p.Conductivity(mat)/p.Dz+h);
         }
         using var w=new StreamWriter(path);
         w.WriteLine("<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\"><UnstructuredGrid>");
-        w.WriteLine($"<Piece NumberOfPoints=\"{n*planes}\" NumberOfCells=\"{g.Triangles.Length*slabs}\">");
+        w.WriteLine($"<Piece NumberOfPoints=\"{n*planes}\" NumberOfCells=\"{count}\">");
         void Start(string name,string type="Float64",int components=1) =>
             w.WriteLine($"<DataArray Name=\"{name}\" type=\"{type}\" NumberOfComponents=\"{components}\" format=\"ascii\">");
         void End() => w.WriteLine("</DataArray>");
@@ -142,30 +158,32 @@ public static class Export
         Start("connectivity","Int32");
         for (int z=0;z<slabs;z++) foreach (var tri in g.Triangles)
         {
+            if (MaterialId(tri,z)<0) continue;
             int a=tri[0]+z*n,b=tri[1]+z*n,c=tri[2]+z*n;
             w.WriteLine(block?$"{a} {b} {c} {a+n} {b+n} {c+n}":$"{a} {b} {c}");
         }
         End();
         Start("offsets","Int32");
-        for (int i=1;i<=g.Triangles.Length*slabs;i++) w.WriteLine(i*size);
+        for (int i=1;i<=count;i++) w.WriteLine(i*size);
         End();
         Start("types","UInt8");
-        for (int i=0;i<g.Triangles.Length*slabs;i++) w.WriteLine(block?13:5);
+        for (int i=0;i<count;i++) w.WriteLine(block?13:5);
         End();
         w.WriteLine("</Cells><CellData Scalars=\"Material\" Vectors=\"HeatFlux_W_m2\">");
         Start("Material","Int32");
-        for (int z=0;z<slabs;z++) foreach (var tri in g.Triangles) w.WriteLine(tri[3]);
+        for (int z=0;z<slabs;z++) foreach (var tri in g.Triangles) if (MaterialId(tri,z)>=0) w.WriteLine(MaterialId(tri,z));
         End();
         Start("HeatFlux_W_m2","Float64",3);
         for (int z=0;z<slabs;z++) foreach (var tri in g.Triangles)
         {
+            if (MaterialId(tri,z)<0) continue;
             var a=g.Points[tri[0]]; var b=g.Points[tri[1]]; var c=g.Points[tri[2]];
             double u=b[0]-a[0],v=b[1]-a[1],r=c[0]-a[0],s=c[1]-a[1],det=u*s-v*r;
             double Mid(int i)=>block ? .5*(T(z,i)+T(z+1,i)):T(z,i);
             double ta=Mid(tri[0]),tb=Mid(tri[1])-ta,tc=Mid(tri[2])-ta;
             double dz=0;
             if (block) for (int j=0;j<3;j++) dz+=(T(z+1,tri[j])-T(z,tri[j]))/(3*(Z(z+1)-Z(z)));
-            double k=-Solver.K((Material)tri[3],p.Custom);
+            double k=-p.Conductivity((Material)MaterialId(tri,z));
             w.WriteLine(Invariant($"{k*(tb*s-tc*v)/det} {k*(u*tc-r*tb)/det} {k*dz}"));
         }
         End();

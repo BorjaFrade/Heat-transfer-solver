@@ -71,6 +71,19 @@ index order. No reordering was applied to the already structured cube.
 The mesh assembles independent element contributions in parallel and
 scatters them serially for reproducibility.
 
+Meshing looks up nearby walls in bounding-box trees instead of scanning every
+segment. The meshes are identical to those of a full scan. A 100 mm square with
+an n × n grid of holes took these times on a two-core Linux x64 machine, with
+the Normal preset.
+
+| Holes | Nodes | Full scan s | Trees s |
+|---:|---:|---:|---:|
+| 9 | 2675 | 0.25 | 0.03 |
+| 25 | 7338 | 1.69 | 0.09 |
+| 49 | 14260 | 7.41 | 0.20 |
+| 100 | 29202 | over 10 (rejected) | 0.51 |
+| 400 | 116593 | over 10 (rejected) | 3.06 |
+
 With HEATSIM_LARGE=1 the LargePlate test solved 529995 nodes in 2.226 s
 including meshing, Cholesky and field transfer. The 2D Cholesky allocation
 estimate allows 3 GiB. Other direct solvers retain the 1 GiB estimate.

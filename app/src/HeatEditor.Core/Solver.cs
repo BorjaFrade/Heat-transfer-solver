@@ -81,8 +81,8 @@ public sealed class Solver : IThermalSolver
             var material = plate.At(center.X, center.Y);
             for (int j = i; j < n; j += plate.Plane)
             {
-                conductivity[j] = K(material, plate.Custom);
-                capacity[j] = Capacity(material, plate.Custom);
+                conductivity[j] = plate.Conductivity(material);
+                capacity[j] = plate.Capacity(material);
             }
         }
         foreach (var point in plate.Points)
