@@ -19,7 +19,7 @@ sealed class Session(Plate plate, Playback speed)
     {
         try
         {
-            using IThermalSolver solver = new Solver(plate);
+            using IThermalSolver solver = plate.OneDimensional ? new Solver(plate) : new PlanarSolver(plate, stop.Token);
             var clock = Stopwatch.StartNew();
             var paint = Stopwatch.StartNew();
             int samples = 0;
@@ -83,11 +83,13 @@ public partial class EditorViewModel
             {
                 lo = Math.Min(lo, point.Temperature); hi = Math.Max(hi, point.Temperature);
             }
+            if (Frame is { Error: null } activeFrame) { lo = Math.Min(lo, activeFrame.Temperature.Min()); hi = Math.Max(hi, activeFrame.Temperature.Max()); }
             return (lo, Math.Max(lo + 1, hi));
         }
     }
     public double? Temperature(Position pos)
     {
+        if (Frame?.Grid is { } grid) return grid.Probe(pos, Model.Slice(pos.Z))?.Invoke(Frame.Temperature);
         int index = Model.Index(pos);
         if (!Model.Solid(pos)) return null;
         return Frame?.Temperature[index] ??
@@ -96,6 +98,7 @@ public partial class EditorViewModel
     public void Reset()
     {
         session?.Cancel(); session = null; Frame = null;
+        InvalidateGrid();
         history.Clear(); SliceIndex = Math.Min(SliceIndex, Model.Nz - 1);
         Traces = Model.Probes.Select(_ => new List<(double Time, double Value)>()).ToArray();
     }
@@ -112,7 +115,7 @@ public partial class EditorViewModel
     }
     public void Toggle()
     {
-        PlacingPoint = false;
+        CancelDrawing(); PlacingPoint = false;
         if (Running) Pause();
         else
         {
@@ -152,7 +155,12 @@ public partial class EditorViewModel
             int cell = Model.Index(point);
             double initial = Model.Points.FirstOrDefault(q => Model.Index(q.Position) == cell)?.Temperature ?? Model.Initial;
             trace.Add((0, initial));
-            history.Sample(cell, trace);
+            if (Frame?.Grid is { } grid)
+            {
+                if (grid.Probe(point, Model.Slice(point.Z)) is { } sample) history.Sample(sample, trace);
+                else trace.Clear();
+            }
+            else history.Sample(cell, trace);
         }
     }
 

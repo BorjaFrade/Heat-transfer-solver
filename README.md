@@ -2,13 +2,13 @@
 
 HeatSim models transient conduction in bars, plates, blocks and radial
 cylindrical or spherical shells. The Avalonia desktop app and C# console
-share a Rust finite-volume engine via P/Invoke. ScottPlot renders results.
+share a Rust engine via P/Invoke. Plates use triangular elements and blocks use extruded layers. ScottPlot renders results.
 The console uses backward Euler with sparse Cholesky.
 
 | Task | Guide |
 |---|---|
 | Set up a simulation and inspect probes | [Desktop guide](app/README.md) |
-| Write or migrate a desktop case | [JSON v3](app/docs/file-format.md) |
+| Write or migrate a desktop case | [JSON v4](app/docs/file-format.md) |
 | Check equations and numerical limits | [Theory](heat-conduction.tex) · [Implemented methods](app/docs/numerics.md) |
 | Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
 | Generate the six release files | [Packaging](packaging/README.md) |
@@ -78,8 +78,7 @@ dotnet run -c Release --no-build --project app/cli -- examples/three-cell.json r
 | 2 s | 72.25 °C | 34 °C | 9.75 °C |
 
 Run `tectonic heat-conduction.tex` to build the PDF. The guide distinguishes
-implemented algorithms from proposed extensions such as triangular grids
-and nonlinear radiation.
+implemented algorithms from proposed extensions such as nonlinear radiation.
 
 ## Plot existing results
 
@@ -154,3 +153,15 @@ and numerical factorisation in Rust. This keeps the solver portable without
 linking to a C sparse solver. The in-house conjugate gradient implementation
 uses diagonal preconditioning. See [numerical limits](app/docs/numerics.md)
 for the automatic selection rule.
+
+## Planar meshing dependency
+
+The Rust geometry backend uses `spade` 2.15.1 (MIT OR Apache-2.0) for
+constrained Delaunay triangulation, intersection splitting and angle
+refinement. HeatSim supplies its own spatial sizing field and material
+classification. No external meshing executable is required.
+
+The phase 1 Rust library exposes `geometry::Contour`, `mesh::generate` and
+`fem::Problem::assemble`. The desktop uses this API for plates and blocks and writes v4 case files. See [the backend notes](app/docs/numerics.md#nodal-triangles-in-the-rust-library)
+for units, validation results and limitations. Run the planar benchmarks with
+`cargo test --release --manifest-path core/Cargo.toml fem:: -- --nocapture`.

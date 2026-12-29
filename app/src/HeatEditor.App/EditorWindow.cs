@@ -12,7 +12,7 @@ public partial class EditorWindow : Window
     TextBlock appName = null!;
     Button restart = null!, stop = null!;
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
-    readonly string[] presets = ["hole", "sink", "bridge"];
+    readonly string[] presets = ["hole", "sink", "bridge", "bracket", "heater", "chip"];
     readonly string[] edges = ["left", "right", "top", "bottom", "front", "back"];
     public EditorWindow()
     {
@@ -39,6 +39,7 @@ public partial class EditorWindow : Window
         Closed += (_, _) => { timer.Stop(); vm.Reset(); logo.Dispose(); };
         ActualThemeVariantChanged += (_, _) => Refresh();
         Refresh();
+        vm.InvalidateGrid();
     }
 
     void Refresh()
@@ -116,7 +117,7 @@ public partial class EditorWindow : Window
         Place(top, right, 2); header.Content = top;
         var work = new Grid();
         var dock = new StackPanel { Spacing = 3 };
-        foreach (var (key, icon) in new[] { ("rect", "▭"), ("circle", "○"), ("copy", "⧉"), ("delete", "×") })
+        foreach (var (key, icon) in new[] { ("rect", "▭"), ("circle", "○"), ("polygon", "⬠"), ("fit", "⊡"), ("copy", "⧉"), ("delete", "×") })
         {
             var b = Btn(L(key), () => vm.Tool(key), new StackPanel
             {
@@ -124,7 +125,7 @@ public partial class EditorWindow : Window
                 new TextBlock{Text=icon,FontSize=22,HorizontalAlignment=HorizontalAlignment.Center},Label(L(key=="rect"?"short":key),12)}
             });
             b.Background = Brushes.Transparent; b.Width = 64; b.Padding = new(1, 5);
-            b.IsEnabled = key is "rect" or "circle" || vm.Selection >= 0 || (key == "delete" && vm.PointIndex >= 0);
+            b.IsEnabled = key == "polygon" ? !vm.Model.OneDimensional : key is "rect" or "circle" or "fit" || vm.Selection >= 0 || (key == "delete" && vm.PointIndex >= 0);
             dock.Children.Add(b);
         }
         var tools = Card(dock, 5, 16); tools.HorizontalAlignment = HorizontalAlignment.Left; tools.VerticalAlignment = VerticalAlignment.Center;

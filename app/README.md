@@ -7,10 +7,6 @@ by Avalonia) for the canvas and ScottPlot.Avalonia for probe histories.
 Onest is bundled under the [SIL Open Font License](src/HeatEditor.App/Assets/OFL.txt).
 The test project uses xUnit, its Visual Studio adapter and Microsoft.NET.Test.Sdk.
 
-![Temperature map in light mode](docs/light.png)
-
-[Geometry view](docs/geometry.png) · [Dark mode](docs/dark.png)
-
 ## Build and run
 
 On macOS, use the launcher below to build and start the application
@@ -51,25 +47,58 @@ insulated steel plate. Select a side and choose **Fixed temperature** or
 handle, then select a material. Use the layer arrows to change precedence.
 Press Enter or leave a numeric field to apply a valid edit.
 
+### Drawing a part
+
+Select **Geometry** and click empty canvas space to select the base.
+Choose a rectangle, circle, L, T or **Draw part** in the inspector.
+The **Polygon** tool adds a material or void layer. Click the vertices,
+then press Enter or click the first vertex. Backspace removes the last
+vertex and Escape cancels. Set the material of a cutout to Void.
+
+Select a side to see its handles. Drag the starting vertex to reshape
+it or the midpoint to bend it into an arc. Enter a chord length, direction
+or signed sweep for numeric control. Add or remove a vertex in the same
+panel. Open Geometry in the inspector to rotate the selection or set
+snap spacing. A spacing of zero disables snapping. Roll the wheel to
+zoom at the cursor, drag with the middle button to pan and use Fit to reset.
+
 ### Boundary conditions and fixed temperatures
 
-The right panel lists the active faces under **Boundary conditions**.
-Choose an edge there or click its label on the canvas. Select **Insulated**
-to block heat flow, **Fixed temperature** to prescribe a surface temperature,
-or **Convection** to specify the air temperature and film coefficient.
+Click an edge or choose a numbered portion in the inspector. Use Shift,
+Ctrl or Cmd for multiple selection on a contour, or choose **All sides**.
+Use **Split side** to halve a portion, including on circles. Choose
+insulation, temperature or convection. Copy and paste transfer the
+condition between selections. A covered or internal edge has no exposed
+area. Heat flows through material interfaces without an external film.
 
-Choose **+ Fixed point** and click a solid cell. The point starts at 100 °C.
-Change **Temperature** and press Enter to apply it. Click a marker or its
-entry in the inspector to edit or remove it. Escape cancels placement.
-The point holds a cell at the specified temperature throughout the run.
-Probes only measure temperatures. If a void covers a point it becomes
-inactive until solid material covers that cell again.
+Convection and insulation both allow extra applied heat. Enter either a
+total per selected portion in W or a flux in W/m². Positive values add
+heat to the part. The lower and upper faces can exchange heat with ambient air.
+At a shared vertex distinct prescribed temperatures are averaged.
 
-[Edge controls](docs/boundaries.png) · [Fixed temperature point](docs/point.png)
+Choose **+ Fixed point** and click a solid location. A point starts at
+100 °C. Point constraints and point heaters are mesh sensitive. Use
+**Convert to disk** to model a finite contact instead.
+
+### Heat sources and results
+
+Select the base and choose **+ Whole part** to heat every solid region.
+Select a material insert and choose **+ Zone** to heat only that insert. Use **+ Line** and click two
+positions, or **+ Point** and click once. Expand a source to set its
+power. Use negative values for cooling. Line and zone entries can switch
+between total power and density. Re-enter the value in the displayed
+unit when changing modes. Blocks accept a depth interval for a point or
+line. A warning identifies isolated loads with no steady solution. Use
+a finite stop time to study them.
+
+Try [the L bracket](../examples/bracket.json), [line heater](../examples/heater.json),
+[5 W chip](../examples/chip.json) or [convective heat sink](../examples/sink.json).
+Choose **Heat flux** to see in-plane flux magnitude and arrows. Open
+**Energy balance** for signed heat rates and storage. Side labels give the
+region number (zero for the base), side and portion. W/m divides rates by
+the physical thickness in metres. The lower chart always shows temperature.
 
 ### Custom material
-
-[View the material dialog](docs/materials.png)
 
 Select the plate or a shape, then open **Materials** next to **Geometry**.
 Enter a name, thermal conductivity, density and specific heat. The dialog
@@ -90,13 +119,14 @@ and Escape cancels. Each section has its own **Restore defaults** action.
    extrudes the drawing through its depth. For a cylinder or sphere, X
    measures distance from the inner radius. Use an inner radius of zero for
    a solid. Enter the initial temperature in °C.
-2. **Mesh** controls the distance between nodes. Coarse, Normal and Fine
-   target 12, 25 and 50 intervals on the shortest active side. Choose
-   Custom for a specific spacing. The preview shows materials, holes,
-   grid counts and actual spacing. Each axis is fitted independently.
-   On a 100 × 50 mm plate a request of 0.3 mm yields 333 × 167 cells
-   with spacings of about 0.300300 and 0.299401 mm. Check warnings for
-   details thinner than three cells. This geometric check is an estimate.
+2. **Mesh** shows the actual triangulation of a plate or block, including
+   the node count, smallest angle and size range. Normal targets the short
+   in-plane side divided by 12, 32 segments per circle, growth 0.20 and
+   three elements across narrow gaps. Coarse doubles spacing and halves
+   curve resolution. Fine halves spacing and doubles resolution.
+   Choose Custom to edit these values and the edge and hole sizes.
+   The inspector accepts a local spacing for a shape or side.
+   For bars and radial models the preview uses the one-dimensional grid.
 3. **Time** stops at the final time, at steady state or at the first of
    those limits. Choose seconds, minutes or hours. Automatic accuracy
    targets 0.5, 0.1 or 0.02 °C of local error per step for Low, Normal
@@ -114,8 +144,6 @@ intersecting shapes clipped at the boundary. If items fall outside,
 review the counts and confirm removal. One undo restores the entire case.
 Choose a Z slice above the canvas to inspect a block.
 
-[Geometry and mesh](docs/settings.png) · [Time](docs/time.png) · [Block](docs/block.png) · [Bar](docs/bar.png) · [Cylinder](docs/cylinder.png) · [Sphere](docs/sphere.png)
-
 #### Advanced
 
 Choose Forward Euler, Backward Euler, BDF2 (default) or BDF3 with either
@@ -127,8 +155,6 @@ gradient, LU or QR under Settings → Advanced → Linear solver. The choice
 stays fixed across mesh changes and works with automatic time stepping. See the [limits and measured errors](docs/numerics.md).
 Set the steady rate in °C/s or toggle the canvas grid in this section.
 
-[Advanced settings](docs/implicit.png)
-
 ### Simulation
 
 **Simulate** starts integration. Space toggles playback. **Pause** keeps
@@ -138,13 +164,12 @@ the circular arrow (**Restart**) starts again at time zero. The square
 Both clear probe histories and preserve the case and probe locations.
 At steady state the main button becomes **Restart**.
 
-Choose **+ Add probe** and click a solid cell. Use **Probes** to edit the
+Choose **+ Add probe** and click a solid location. Use **Probes** to edit the
 name, colour or coordinates, or remove a probe. Up to 12 are supported.
 Moving or adding a probe resamples the retained fields, even after steady
 state. Long runs retain fewer intermediate times to limit memory.
-[Probe histories](docs/probes.png)
 
-Drag any probe in **Temperature** mode to sample another cell. Select a boundary label or bar
+Drag any probe in **Temperature** mode to sample another location. Select a boundary label or bar
 to edit it. Use Ctrl (Cmd on macOS) with O, S, Z or Shift+Z for open,
 save, undo or redo. Delete removes the selected shape. The last case is
 stored under LocalApplicationData/HeatEditor/last.json on clean close.
@@ -153,12 +178,12 @@ Use **PNG** to export a profile for a bar or radial model, the current
 XY slice for a block, a temperature map for a plate or the probe histories
 at 1600 × 900.
 Both files are rendered by ScottPlot from the data at the moment of selection.
-The map displays actual mesh cells, with voids in white and y increasing downward.
+The export samples the interpolated temperature on a regular image grid, with voids in white and y increasing downward.
 The interactive canvas retains smooth Skia geometry and contours.
 
 ## Scope
 
-Shapes assign material at cell centres. Bars and radial models sample
+Plates and blocks classify each triangle by its centroid. Bars and radial models sample
 the drawing along its centreline. Blocks use the same material drawing
 at every depth. The radial models assume no angular or axial variation.
 Materials have constant properties. STL import, radiation and phase
@@ -179,3 +204,14 @@ session recovery, captures the settings, materials, probes and temperature views
 renders of the actual Avalonia content, excluding OS window chrome.
 
 [Architecture](docs/architecture.md) · [Numerics and validation](docs/numerics.md) · [File format](docs/file-format.md)
+
+To regenerate the reference screenshots on macOS or Linux after a Release build, run
+
+```bash
+review_dir=$(mktemp -d)
+HEAT_EDITOR_REVIEW="$review_dir" dotnet src/HeatEditor.App/bin/Release/net10.0/HeatSim.dll
+printf '%s\n' "$review_dir"
+```
+
+The review includes the reopened L bracket, flux vectors and mesh preview.
+Keep the rendered files outside the source tree.

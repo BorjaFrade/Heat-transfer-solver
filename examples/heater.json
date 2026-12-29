@@ -1,0 +1,116 @@
+{
+  "version": 4,
+  "drawing": {
+    "outline": null,
+    "thickness_mm": 4,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 3,
+      "edge": null,
+      "hole": null
+    },
+    "snap_mm": 1,
+    "per_metre": false,
+    "sources": [
+      {
+        "power": 12,
+        "total": true,
+        "region": null,
+        "a": {
+          "x": 50,
+          "y": 5,
+          "z": 0
+        },
+        "b": {
+          "x": 50,
+          "y": 45,
+          "z": 0
+        },
+        "from": 0,
+        "to": null
+      }
+    ]
+  },
+  "settings": {
+    "geometry": {
+      "type": "Plate",
+      "inner_radius": 0,
+      "depth_mm": 0,
+      "layers": 5
+    },
+    "mesh": {
+      "level": "Normal",
+      "spacing_mm": 4.166666666666667
+    },
+    "time": {
+      "mode": "Automatic",
+      "accuracy": "Normal",
+      "dt": 0,
+      "integrator": "BDF2",
+      "linear_solver": "Cholesky",
+      "end": 0,
+      "steady_rate": 0.002
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "domain": {
+    "size_mm": [
+      100,
+      50
+    ],
+    "material": "steel"
+  },
+  "initial_temperature": 20,
+  "shapes": [],
+  "boundaries": {
+    "left": {
+      "type": "temperature",
+      "value": 20
+    },
+    "right": {
+      "type": "temperature",
+      "value": 20
+    },
+    "top": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "bottom": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "front": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "back": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    }
+  },
+  "probes": [
+    {
+      "name": "A",
+      "color": "#B02A5F",
+      "position": [
+        15,
+        25
+      ]
+    },
+    {
+      "name": "B",
+      "color": "#3986AB",
+      "position": [
+        90,
+        25
+      ]
+    }
+  ]
+}

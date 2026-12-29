@@ -4,15 +4,15 @@ public enum Material { Steel, Copper, Aluminum, Void, Custom }
 public enum Kind { Insulated, Temperature, Convection }
 public readonly record struct Position(double X, double Y, double Z = 0);
 public record FixedPoint(Position Position, double Temperature);
-public record Shape(bool Circle, double X, double Y, double W, double H, Material Material)
+public partial record Shape(bool Circle, double X, double Y, double W, double H, Material Material)
 {
     // W is the radius for circles. Rectangles start at their top-left corner.
-    public bool Contains(double x, double y) => Circle
+    public bool Contains(double x, double y) => Path != null ? InsidePath(x, y) : Circle
         ? (x - X) * (x - X) + (y - Y) * (y - Y) <= W * W
         : x >= X && x <= X + W && y >= Y && y <= Y + H;
 }
-public record Edge(Kind Type = Kind.Insulated, double Value = 20, double H = 50);
-public record Plate(double Width, double Height, double Cell, Material Base, double Initial,
+public record Edge(Kind Type = Kind.Insulated, double Value = 20, double H = 50, double Heat = 0, bool Total = false);
+public partial record Plate(double Width, double Height, double Cell, Material Base, double Initial,
     Shape[] Shapes, Edge[] Edges, Position[] Probes)
 {
     public CustomMaterial? Custom { get; init; }
@@ -36,7 +36,7 @@ public record Plate(double Width, double Height, double Cell, Material Base, dou
     public Position Center(int index) => new((index % Nx + .5) * Dx, OneDimensional ? Height / 2 : (index / Nx % Ny + .5) * Dy, Nz > 1 ? (index / Plane + .5) * Dz : 0);
     public bool Solid(Position position)
     {
-        var c = Center(Index(position));
+        var c = OneDimensional ? Center(Index(position)) : position;
         return At(c.X, c.Y) != Material.Void;
     }
     public int Nx => Math.Max(1, (int)Math.Round(Width / Cell));
@@ -44,7 +44,7 @@ public record Plate(double Width, double Height, double Cell, Material Base, dou
     public int Index(Position p) => Math.Clamp((int)(p.X / Dx), 0, Nx - 1)
         + Nx * Math.Clamp((int)(p.Y / Dy), 0, Ny - 1) + Plane * Slice(p.Z);
     public int Hit(double x, double y) => Array.FindLastIndex(Shapes, s => s.Contains(x, y));
-    public Material At(double x, double y) => Hit(x, y) is int i && i >= 0 ? Shapes[i].Material : Base;
+    public Material At(double x, double y) => Outline != null && !Outline.Contains(x, y) ? Material.Void : Hit(x, y) is int i && i >= 0 ? Shapes[i].Material : Base;
 }
 
 // Edits use copy-on-write arrays. A complete pointer gesture commits one revision.

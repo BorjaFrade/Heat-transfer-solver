@@ -10,6 +10,10 @@
 //! supports layered materials, radial grids (§4) and alternative time integrators.
 
 mod engine;
+pub use engine::fem;
+pub mod geometry;
+pub mod mesh;
+mod planar;
 use serde::Deserialize;
 use std::{
     error::Error,

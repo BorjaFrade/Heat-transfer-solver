@@ -22,17 +22,15 @@
 The objective is to compute the temperature in every grid cell at successive
 times. A bar, a plate and a hollow sphere can all use the same linear
 solver. The geometry determines the cell volumes, face areas, distances
-and neighbours. HeatSim uses cell-centred finite volumes on Cartesian grids and in
-radially symmetric cylinders and spheres. The desktop editor supports
-insulation, imposed temperatures, convection and fixed cells. It assumes
-constant properties within each material, constant boundary data and
-zero internal generation. The console uses a homogeneous Cartesian grid
-with prescribed temperatures or insulation.
+and neighbours. HeatSim uses cell-centred volumes for bars and radial
+models, linear triangles for plates and extruded layers for blocks.
+The desktop supports insulation, prescribed temperatures, convection,
+inward flux and constant heat sources. The console uses a homogeneous
+Cartesian grid with prescribed temperatures or insulation.
 
-The derivations also cover proposed extensions. These include angular
-grids, unstructured meshes, nonzero prescribed
-fluxes and nonlinear physics. Extensions marked as planned are design
-decisions: they will replace parts of the current program.
+Each desktop case stores the drawing and mesh settings. Rust regenerates
+the mesh and assembles the equations. Angular grids and nonlinear physics
+remain planned.
 
 See \texttt{app/docs/numerics.md} for
 implementation limits and Section~8 for a reproducible example.
@@ -131,7 +129,7 @@ and $T_b$ is a surface or fluid temperature.
 \node at (12.2,-1.35) {3D: 6 neighbours};
 \end{tikzpicture}
 \caption{Cell $P$ and the neighbours that share a face with it: left and right
-in 1D; also above and below in 2D; also in front and behind in 3D, where the
+in 1D; also above and below in 2D; also across the lower and upper faces along $Z$ in 3D, where the
 neighbours are drawn apart. Red arrows show the positive direction of each
 exchange.}
 \end{figure}
@@ -705,7 +703,7 @@ opposite the edge $ij$ give its conductance.}
 \label{fig:tri}
 \end{figure}
 
-\subsection*{Triangles with the unknown at the node (planned method)}
+\subsection*{Triangles with the unknown at the node (Rust library)}
 Put the temperatures at the vertices and let $T$ vary linearly inside each
 triangle. The control volume of node $i$ takes one third of the area $A_t$ of
 every triangle that touches it. Adding the heat that crosses its border
@@ -725,6 +723,32 @@ $k_2$. An edge on the boundary has a single triangle and a single term. The
 sides $s$ are the boundary edges that end at $i$, of length $\ell_s$, with
 applied heat $q_s$ in $\mathrm{W/m^2}$, positive into the solid. A node on a
 fixed-temperature side is not an unknown: set $T_i=T_b$.
+
+For local vertices $i,j,k$ in cyclic order define $b_i=y_j-y_k$ and
+$c_i=x_k-x_j$. The element stiffness is
+\[
+ K_{ij}^{(t)}=\frac{e k_t}{4A_t}(b_i b_j+c_i c_j).
+\]
+After assembly, eliminate prescribed rows and columns together. At a
+corner, a fixed temperature takes priority over a natural boundary.
+Average the values of distinct fixed tags that meet there and divide
+the reaction equally among those tags. At a prescribed node the inward
+reaction is $(K T-f)_i$ using the original row, including known loads.
+This is the power required to hold the node fixed.
+
+Each plate face contributes $h A_t/3$ to each local diagonal and
+$h T_\infty A_t/3$ to the corresponding load. The default thickness
+is one metre. For a layered block use $e=\Delta z$ in each layer and
+connect homologous nodes by $k_t A_t/(3\Delta z)$ per triangle.
+At a block end the half-layer resistance is in series with the film.
+
+For a region with prescribed total power, divide by the active volume
+after resolving overlaps. A line with uniform surface load $q$ contributes
+$q e\ell/2$ at each endpoint of an embedded edge of length $\ell$.
+For a limited depth interval replace $e$ by the overlap with each layer.
+Distribute point power in proportion to these overlaps. The temperature
+at an ideal point source is mesh dependent. A finite disk models a
+physical contact.
 
 Three properties make this the method of choice.
 \begin{itemize}
@@ -753,7 +777,7 @@ Mesh & Conductance & Use\\\midrule
 Squares, cubes & $kA_f/d_{PN}$, exact normal & Rectangular parts; imported 3D
 parts, with a corrected area on curved surfaces\\
 Triangles, node unknowns & $\frac{e}{2}(k_1\cot\alpha+k_2\cot\beta)$ & Any 2D shape;
-\textbf{planned for plates}\\
+\textbf{implemented in Rust}\\
 Prisms & In plane, as triangles with $e=\Delta z$; vertically
 $kA_i/\Delta z$ & Extruded blocks; $A_i$ is the area of the node\\
 Voronoi polygons & $kA_f/d_{PN}$, exact normal & Same $G_{ij}$ as Delaunay
@@ -775,7 +799,7 @@ $\delta$ to the nearest detail,
 \]
 $\eta_0$ is the general size, $\eta_s$ the size on the detail and $g$ the
 growth. A circle of diameter $d$ divided into $n$ segments has
-$\eta_s\approx\pi d/n$; the proposed values are $n=32$ and $g=0.20$. Also keep at least
+$\eta_s\approx\pi d/n$; the Normal defaults are $n=32$ and $g=0.20$. Also keep at least
 three elements across narrow walls.
 
 A $100\times50\,\mathrm{mm}$ plate with an insulated $4\,\mathrm{mm}$ hole shows

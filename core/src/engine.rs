@@ -1,5 +1,7 @@
 //! HeatSim session ABI. All lengths are SI, with x varying fastest.
 //! The client supplies cell-centred material properties and prescribed cells.
+#[path = "fem.rs"]
+pub mod fem;
 #[path = "sparse.rs"]
 mod sparse;
 use serde::Deserialize;
@@ -7,6 +9,8 @@ use std::f64::consts::PI;
 
 #[derive(Deserialize)]
 struct Input {
+    #[serde(default)]
+    loads: Option<CellLoads>,
     dims: [usize; 3],
     dx: f64,
     spacing: Option<[f64; 3]>,
@@ -25,6 +29,12 @@ struct Input {
     method: String,
 }
 
+#[derive(Deserialize)]
+struct CellLoads {
+    regions: Vec<usize>,
+    zones: Vec<(usize, f64, bool)>,
+    ends: [(f64, bool); 2],
+}
 #[derive(Default, Clone)]
 struct Cell {
     // See heat-conduction.tex §2. Before scaling, mass is rho*c_p*V,
@@ -49,6 +59,8 @@ pub(super) struct Session {
     order: u8,
     accuracy: f64,
     adaptive: bool,
+    weights: (f64, f64, f64),
+    extrapolated: bool,
     max_dt: f64,
     // Last two accepted increments and step lengths. Rejected trials never
     // change this history, which also makes retries safe after CG failure.
@@ -117,6 +129,28 @@ impl Input {
         {
             return None;
         }
+        let mut generation = vec![0.; n];
+        if let Some(loads) = &self.loads {
+            if loads.regions.len() != n || ny * nz != 1 {
+                return None;
+            }
+            for &(region, power, total) in &loads.zones {
+                let active =
+                    |i: usize| (region == 0 || loads.regions[i] == region) && self.k[i] > 0.;
+                let volume: f64 = (0..n)
+                    .filter(|&i| active(i))
+                    .map(|i| self.metric(i).0)
+                    .sum();
+                if volume <= 0. {
+                    return None;
+                }
+                for (i, q) in generation.iter_mut().enumerate() {
+                    if active(i) {
+                        *q += if total { power / volume } else { power };
+                    }
+                }
+            }
+        }
         let mut rows = vec![Cell::default(); n];
         let mut faces = Vec::new();
         let mut limit = f64::INFINITY;
@@ -128,6 +162,7 @@ impl Input {
             }
             let (volume, area) = self.metric(i % nx);
             row.mass = self.capacity[i] * volume;
+            row.source = generation[i] * volume;
             if k < 0. || row.mass <= 0. || !row.mass.is_finite() {
                 return None;
             }
@@ -172,6 +207,23 @@ impl Input {
                         2 => 1. / (half(k, !low) + 1. / (a * h)),
                         _ => 0.,
                     };
+                    if let Some(loads) = &self.loads
+                        && s < 2
+                        && kind != 1
+                    {
+                        let (heat, total) = loads.ends[s];
+                        let applied = if total { heat } else { heat * a };
+                        // A film and a heater share the same exterior surface.
+                        let inward = if kind == 2 {
+                            applied * g / (a * h)
+                        } else {
+                            applied
+                        };
+                        if inward != 0. {
+                            row.source += inward;
+                            faces.push((s, i, 0., inward));
+                        }
+                    }
                     if g > 0. {
                         faces.push((s, i, g, v));
                         row.sum += g;
@@ -199,6 +251,37 @@ impl Input {
                 limit = limit.min(row.mass / row.sum);
             }
         }
+        fem::Integration {
+            order: self.order,
+            dt: self.dt,
+            end: self.end,
+            accuracy: self.accuracy,
+            method: self.method,
+        }
+        .start(rows, self.initial, faces, limit, self.dims)
+    }
+}
+impl fem::Integration {
+    fn start(
+        self,
+        mut rows: Vec<Cell>,
+        initial: Vec<f64>,
+        faces: Vec<(usize, usize, f64, f64)>,
+        limit: f64,
+        dims: [usize; 3],
+    ) -> Option<Session> {
+        let n = rows.len();
+        if self.order > 3
+            || !self.dt.is_finite()
+            || self.dt < 0.
+            || !self.end.is_finite()
+            || self.end < 0.
+            || !self.accuracy.is_finite()
+            || self.accuracy <= 0.
+            || !matches!(self.method.as_str(), "LU" | "QR" | "Cholesky" | "CG")
+        {
+            return None;
+        }
         let stable = if limit.is_finite() { 0.9 * limit } else { 0.01 };
         let adaptive = self.order != 0 && self.dt == 0.;
         let dt = if adaptive && limit.is_finite() {
@@ -214,7 +297,7 @@ impl Input {
             return None;
         }
         let method = self.method;
-        if self.order != 0 && sparse::estimate(self.dims, &method) > 1073741824. {
+        if self.order != 0 && sparse::estimate(dims, &method) > 1073741824. {
             return None;
         }
         // Store explicit weights directly, avoiding a division on each step.
@@ -234,7 +317,7 @@ impl Input {
         Some(Session {
             rows,
             faces,
-            t: self.initial,
+            t: initial,
             work: vec![0.; n],
             rhs: vec![0.; n],
             dt,
@@ -244,6 +327,8 @@ impl Input {
             order: self.order,
             accuracy: self.accuracy,
             adaptive,
+            weights: (1., 0., 0.),
+            extrapolated: false,
             max_dt: dt * 131072.,
             prev: vec![0.; n],
             older: vec![0.; n],
@@ -282,6 +367,7 @@ impl Cell {
 impl Session {
     pub(super) fn from_case(case: &super::Case, spacing: [f64; 3], n: usize) -> Option<Self> {
         Input {
+            loads: None,
             dims: case.cells,
             dx: spacing[0],
             spacing: Some(spacing),
@@ -335,6 +421,7 @@ impl Session {
             3 => (11. / 6., 7. / 6., -1. / 3.),
             _ => (1., 0., 0.),
         };
+        self.weights = (gamma, a, b);
         let alpha = dt / gamma;
         let x = &mut self.work;
         for (i, r) in self.rows.iter().enumerate() {
@@ -391,6 +478,7 @@ impl Session {
 
     // Two extrapolated BE levels preserve third-order accuracy at startup.
     fn trial(&mut self, h: f64) -> bool {
+        self.extrapolated = false;
         if self.order == 0 {
             for (i, r) in self.rows.iter().enumerate() {
                 self.work[i] = (h / self.dt) * (r.source - r.sum * self.t[i] + r.off(&self.t));
@@ -412,6 +500,9 @@ impl Session {
             }
             let ok = self.implicit(h / 2., 1);
             self.t = original;
+            // Preserve the second half increment for the extrapolated heat balance.
+            self.extrapolated = true;
+            self.rhs.copy_from_slice(&self.work);
             for i in 0..self.work.len() {
                 self.work[i] = 2. * (half[i] + self.work[i]) - full[i];
             }
@@ -612,7 +703,7 @@ unsafe extern "C" fn hs_snapshot(handle: *const Session, t: *mut f64, flux: *mut
     unsafe { std::ptr::copy_nonoverlapping(s.t.as_ptr(), t, s.t.len()) };
     for &(side, i, g, v) in &s.faces {
         unsafe {
-            *flux.add(side) += g * (v - s.t[i]);
+            *flux.add(side) += if g == 0. { v } else { g * (v - s.t[i]) };
         }
     }
 }

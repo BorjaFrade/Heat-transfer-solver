@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "domain": {
+    "size_mm": [
+      100,
+      50
+    ],
+    "cell_mm": 1,
+    "material": "aluminum"
+  },
+  "initial_temperature": 20,
+  "shapes": [
+    {
+      "type": "rect",
+      "origin": [
+        10,
+        0
+      ],
+      "size": [
+        8,
+        36
+      ],
+      "material": "void"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        28,
+        0
+      ],
+      "size": [
+        8,
+        36
+      ],
+      "material": "void"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        46,
+        0
+      ],
+      "size": [
+        8,
+        36
+      ],
+      "material": "void"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        64,
+        0
+      ],
+      "size": [
+        8,
+        36
+      ],
+      "material": "void"
+    },
+    {
+      "type": "rect",
+      "origin": [
+        82,
+        0
+      ],
+      "size": [
+        8,
+        36
+      ],
+      "material": "void"
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "insulated"
+    },
+    "right": {
+      "type": "insulated"
+    },
+    "top": {
+      "type": "convection",
+      "h": 2000,
+      "ambient": 20
+    },
+    "bottom": {
+      "type": "temperature",
+      "value": 90
+    }
+  },
+  "probes": {
+    "A": [
+      23,
+      42
+    ],
+    "B": [
+      23,
+      4
+    ]
+  }
+}

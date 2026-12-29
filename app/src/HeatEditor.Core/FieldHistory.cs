@@ -23,10 +23,11 @@ public sealed class FieldHistory
         }
         if (sequence++ % stride == 0) fields.Add((time, values));
     }
-    public void Sample(int index, List<(double Time, double Value)> trace)
+    public void Sample(int index, List<(double Time, double Value)> trace) => Sample(t => t[index], trace);
+    public void Sample(Func<double[], double> sample, List<(double Time, double Value)> trace)
     {
-        foreach (var f in fields) trace.Add((f.Time, f.Values[index]));
+        foreach (var f in fields) trace.Add((f.Time, sample(f.Values)));
         if (latest is { } end && (trace.Count == 0 || end.Time > trace[^1].Time))
-            trace.Add((end.Time, end.Values[index]));
+            trace.Add((end.Time, sample(end.Values)));
     }
 }

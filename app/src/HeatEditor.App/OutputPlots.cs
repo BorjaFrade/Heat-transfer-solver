@@ -64,10 +64,12 @@ public partial class EditorWindow
         if (key == "map")
         {
             // The first row is the top edge. Keep the editor's downward y labels.
-            var field = new double[p.Ny, p.Nx];
-            for (int j = 0; j < p.Ny; j++)
-                for (int i = 0; i < p.Nx; i++)
-                    field[j, i] = vm.Temperature(new((i + .5) * p.Dx, (j + .5) * p.Dy, vm.SliceZ)) ?? double.NaN;
+            int nx = Math.Max(1, (int)(800 * p.Width / Math.Max(p.Width, p.Height)));
+            int ny = Math.Max(1, (int)(800 * p.Height / Math.Max(p.Width, p.Height)));
+            var field = new double[ny, nx];
+            for (int j = 0; j < ny; j++)
+                for (int i = 0; i < nx; i++)
+                    field[j, i] = vm.Temperature(new((i + .5) * p.Width / nx, (j + .5) * p.Height / ny, vm.SliceZ)) ?? double.NaN;
             var heat = plot.Add.Heatmap(field);
             heat.Rectangle = new SP.CoordinateRect(0, p.Width, 0, p.Height);
             heat.Colormap = new SP.Colormaps.Inferno();
