@@ -19,7 +19,8 @@ struct Input {
     fixed: Vec<bool>,
     dt: f64,
     end: f64,
-    theta: f64,
+    order: u8,
+    accuracy: f64,
     method: String,
     tolerance: f64,
     iterations: usize,
@@ -46,7 +47,17 @@ pub(super) struct Session {
     end: f64,
     time: f64,
     rate: f64,
-    theta: f64,
+    order: u8,
+    accuracy: f64,
+    adaptive: bool,
+    // Last two accepted increments and step lengths. Rejected trials never
+    // change this history, which also makes retries safe after CG failure.
+    prev: Vec<f64>,
+    older: Vec<f64>,
+    h1: f64,
+    h2: f64,
+    interval: f64,
+    next_output: f64,
     method: String,
     tolerance: f64,
     iterations: usize,
@@ -98,7 +109,8 @@ impl Input {
             || self.dt < 0.
             || self.end < 0.
             || self.tolerance <= 0.
-            || !matches!(self.theta, 0.0 | 0.5 | 1.0)
+            || self.order > 3
+            || self.accuracy <= 0.
             || !matches!(self.method.as_str(), "LU" | "QR" | "GaussSeidel" | "CG")
         {
             return None;
@@ -188,9 +200,12 @@ impl Input {
             }
         }
         let stable = if limit.is_finite() { 0.9 * limit } else { 0.01 };
-        let dt = if self.dt == 0. {
+        let adaptive = self.order == 2 && self.dt == 0.;
+        let dt = if adaptive && limit.is_finite() {
+            0.5 * limit
+        } else if self.dt == 0. {
             stable
-        } else if self.theta == 0. && limit.is_finite() {
+        } else if self.order == 0 && limit.is_finite() {
             stable.min(self.dt)
         } else {
             self.dt
@@ -198,7 +213,7 @@ impl Input {
         if !dt.is_finite() || dt <= 0. {
             return None;
         }
-        if self.theta != 0.
+        if self.order != 0
             && ((self.method == "LU"
                 && (n * (2 * band + 1) > 6000000 || n * band * band > 200000000))
                 || (self.method == "QR" && n > 400))
@@ -206,7 +221,7 @@ impl Input {
             return None;
         }
         // Store explicit weights directly, avoiding a division on each step.
-        if self.theta == 0. {
+        if self.order == 0 {
             for row in &mut rows {
                 if row.pinned {
                     continue;
@@ -229,7 +244,15 @@ impl Input {
             end: self.end,
             time: 0.,
             rate: f64::INFINITY,
-            theta: self.theta,
+            order: self.order,
+            accuracy: self.accuracy,
+            adaptive,
+            prev: vec![0.; n],
+            older: vec![0.; n],
+            h1: 0.,
+            h2: 0.,
+            interval: self.dt,
+            next_output: self.dt,
             method: self.method,
             tolerance: self.tolerance,
             iterations: self.iterations,
@@ -254,7 +277,7 @@ impl Cell {
 }
 
 // Solve for increments. Eliminating fixed cells leaves a symmetric positive
-// definite matrix M + theta*dt*K. Reuse factors for equal time steps.
+// definite matrix M + (dt/gamma)*K. Reuse factors for equal time steps.
 enum Factor {
     Lu { a: Vec<f64>, b: usize },
     Qr { a: Vec<f64>, tau: Vec<f64> },
@@ -376,7 +399,8 @@ impl Session {
             fixed: vec![false; n],
             dt: case.dt,
             end: 0.,
-            theta: 1.,
+            order: 1,
+            accuracy: 0.1,
             method: "GaussSeidel".into(),
             tolerance: 1e-9,
             iterations: 10000,
@@ -391,16 +415,27 @@ impl Session {
 
     // §6 written for increments x = T^(n+1) - T^n. This lets all methods
     // share the same face conductances and preserves the old field on failure.
-    fn implicit(&mut self, dt: f64) -> bool {
-        let alpha = dt * self.theta;
+    fn implicit(&mut self, dt: f64, order: u8) -> bool {
+        // Divide the BDF equation by gamma. In the increment form the
+        // history term is a*last_delta + b*previous_delta (§6).
+        let (gamma, a, b) = match order {
+            2 => {
+                let w = dt / self.h1;
+                ((1. + 2. * w) / (1. + w), w * w / (1. + w), 0.)
+            }
+            3 => (11. / 6., 7. / 6., -1. / 3.),
+            _ => (1., 0., 0.),
+        };
+        let alpha = dt / gamma;
         let x = &mut self.work;
         for (i, r) in self.rows.iter().enumerate() {
-            self.rhs[i] = dt * (r.source - r.sum * self.t[i] + r.off(&self.t));
+            self.rhs[i] = alpha * (r.source - r.sum * self.t[i] + r.off(&self.t))
+                + r.mass * (a * self.prev[i] + b * self.older[i]) / gamma;
         }
         if self.method == "LU" || self.method == "QR" {
-            if self.factor.as_ref().is_none_or(|(step, _)| *step != dt) {
+            if self.factor.as_ref().is_none_or(|(step, _)| *step != alpha) {
                 self.factor = Some((
-                    dt,
+                    alpha,
                     Factor::new(&self.rows, alpha, self.band, self.method == "QR"),
                 ));
             }
@@ -467,45 +502,109 @@ impl Session {
         false
     }
 
+    // Two extrapolated BE levels preserve third-order accuracy at startup.
+    fn trial(&mut self, h: f64) -> bool {
+        if self.order == 0 {
+            for (i, r) in self.rows.iter().enumerate() {
+                self.work[i] = (h / self.dt) * (r.source - r.sum * self.t[i] + r.off(&self.t));
+            }
+            return true;
+        }
+        if self.order == 3 && self.h2 == 0. && h == self.dt {
+            if !self.implicit(h, 1) {
+                return false;
+            }
+            let full = self.work.clone();
+            if !self.implicit(h / 2., 1) {
+                return false;
+            }
+            let half = self.work.clone();
+            let original = self.t.clone();
+            for (v, d) in self.t.iter_mut().zip(&half) {
+                *v += d;
+            }
+            let ok = self.implicit(h / 2., 1);
+            self.t = original;
+            for i in 0..self.work.len() {
+                self.work[i] = 2. * (half[i] + self.work[i]) - full[i];
+            }
+            return ok;
+        }
+        let order = match self.order {
+            2 if self.h1 > 0. && (!self.adaptive || self.h2 > 0.) => 2,
+            3 if h == self.dt && self.h1 == h && self.h2 == h => 3,
+            _ => 1,
+        };
+        self.implicit(h, order)
+    }
+
+    fn local_error(&self, h: f64) -> f64 {
+        // Third divided difference at the four most recent times (§6).
+        let gamma = (self.h1 + 2. * h) / (self.h1 + h);
+        let mut largest: f64 = 0.;
+        for i in 0..self.work.len() {
+            let new = (self.work[i] / h - self.prev[i] / self.h1) / (h + self.h1);
+            let old = (self.prev[i] / self.h1 - self.older[i] / self.h2) / (self.h1 + self.h2);
+            largest = largest.max((new - old).abs());
+        }
+        largest * h * h * (h + self.h1) / (gamma * (h + self.h1 + self.h2))
+    }
+
     pub(super) fn step(&mut self) -> bool {
-        let remaining = if self.end > 0. {
-            self.end - self.time
+        let mut stop = if self.end > 0. {
+            self.end
         } else {
             f64::INFINITY
         };
-        if remaining <= 0. {
+        if self.order == 0 && self.interval > self.dt {
+            if self.time >= self.next_output {
+                self.next_output += self.interval;
+            }
+            stop = stop.min(self.next_output);
+        }
+        if self.time >= stop {
             return true;
         }
-        let dt = self.dt.min(remaining);
-        if self.time + dt <= self.time {
-            return false;
+        let mut h = self.dt.min(stop - self.time);
+        if self.dt - h <= self.dt * 1e-12 {
+            h = self.dt;
         }
-        let mut max: f64 = 0.;
-        if self.theta == 0. {
-            let scale = dt / self.dt;
-            for (i, r) in self.rows.iter().enumerate() {
-                let delta = scale * (r.source - r.sum * self.t[i] + r.off(&self.t));
-                self.work[i] = self.t[i] + delta;
-                max = max.max(delta.abs());
-            }
-            std::mem::swap(&mut self.t, &mut self.work);
-        } else {
-            if !self.implicit(dt) {
+        loop {
+            if self.time + h <= self.time || !h.is_finite() || !self.trial(h) {
                 return false;
             }
-            for (v, &d) in self.t.iter_mut().zip(&self.work) {
-                if !d.is_finite() {
-                    return false;
+            if self.adaptive && self.h2 > 0. {
+                let error = self.local_error(h);
+                let ratio = (0.9 * (self.accuracy / error).cbrt()).clamp(0.2, 2.);
+                if error > self.accuracy {
+                    h *= ratio;
+                    continue;
                 }
-                *v += d;
-                max = max.max(d.abs());
+                self.dt = if ratio >= 2. {
+                    2. * h
+                } else {
+                    h * ratio.min(1.)
+                };
             }
+            break;
         }
-        self.time += dt;
-        if self.end > 0. && self.end - self.time <= self.end * 1e-13 {
-            self.time = self.end;
+        let mut max: f64 = 0.;
+        for (v, &d) in self.t.iter_mut().zip(&self.work) {
+            if !d.is_finite() {
+                return false;
+            }
+            *v += d;
+            max = max.max(d.abs());
         }
-        self.rate = max / dt;
+        std::mem::swap(&mut self.older, &mut self.prev);
+        std::mem::swap(&mut self.prev, &mut self.work);
+        self.h2 = self.h1;
+        self.h1 = h;
+        self.time += h;
+        if stop.is_finite() && stop - self.time <= stop * 1e-13 {
+            self.time = stop;
+        }
+        self.rate = max / h;
         self.rate.is_finite()
     }
 }
@@ -529,7 +628,12 @@ unsafe extern "C" fn hs_new(bytes: *const u8, len: usize, step: *mut f64) -> *mu
     .unwrap_or(std::ptr::null_mut())
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hs_step(handle: *mut Session, time: *mut f64, rate: *mut f64) -> bool {
+unsafe extern "C" fn hs_step(
+    handle: *mut Session,
+    time: *mut f64,
+    rate: *mut f64,
+    actual: *mut f64,
+) -> bool {
     std::panic::catch_unwind(|| {
         let s = unsafe { &mut *handle };
         if !s.step() {
@@ -538,6 +642,7 @@ unsafe extern "C" fn hs_step(handle: *mut Session, time: *mut f64, rate: *mut f6
         unsafe {
             *time = s.time;
             *rate = s.rate;
+            *actual = s.h1;
         }
         true
     })
@@ -559,3 +664,7 @@ unsafe extern "C" fn hs_free(handle: *mut Session) {
         drop(unsafe { Box::from_raw(handle) });
     }
 }
+
+#[cfg(test)]
+#[path = "time_tests.rs"]
+mod time_tests;

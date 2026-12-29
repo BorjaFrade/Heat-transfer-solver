@@ -13,14 +13,18 @@ public class SimulationTests
     [InlineData(LinearMethod.GaussSeidel)]
     public void ImplicitMethodsMatchAnalyticalStep(LinearMethod method)
     {
-        foreach (var scheme in new[] { Integrator.Implicit, Integrator.CrankNicolson })
+        foreach (var scheme in new[] { Integrator.Implicit, Integrator.BDF2, Integrator.BDF3 })
         {
             var plate = Wall with { Width = 1, Height = 1, Options = new() { Scheme = scheme, Method = method, Dt = .2, FinalTime = .25, SteadyTolerance = 0 } };
             using var s = new Solver(plate);
             double result = 20;
             foreach (double step in new[] { .2, .05 })
             {
-                result += step * 48 * (60 - result) / (1 + step * 48 * (scheme == Integrator.Implicit ? 1 : .5));
+                double be(double t, double h) => t + h * 48 * (60 - t) / (1 + h * 48);
+                result = scheme switch {
+                    Integrator.BDF3 when s.Time == 0 => 2 * be(be(result, step / 2), step / 2) - be(result, step),
+                    Integrator.BDF2 when s.Time > 0 => result + (step * 48 * (60 - result) + .05 * (result - 20)) / (1.2 + step * 48),
+                    _ => be(result, step) };
                 s.Step();
                 Assert.Equal(result, s.Snapshot().Temperature[0], 8);
             }

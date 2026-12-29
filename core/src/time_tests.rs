@@ -1,0 +1,199 @@
+use super::*;
+
+fn bar(n: usize, d: f64, order: u8, dt: f64, end: f64, accuracy: f64) -> Session {
+    let demo = n == 3;
+    Input {
+        dims: [n, 1, 1],
+        dx: d,
+        spacing: Some([d, 0.01, 0.01]),
+        geometry: "Block".into(),
+        radius: 0.,
+        edges: vec![
+            (1, 100., 0.),
+            (1, if demo { 0. } else { 20. }, 0.),
+            (0, 0., 0.),
+            (0, 0., 0.),
+            (0, 0., 0.),
+            (0, 0., 0.),
+        ],
+        k: vec![if demo { 100. } else { 45. }; n],
+        capacity: vec![if demo { 1e6 } else { 3.75e6 }; n],
+        initial: vec![if demo { 0. } else { 20. }; n],
+        fixed: vec![false; n],
+        dt,
+        end,
+        order,
+        accuracy,
+        method: "CG".into(),
+        tolerance: 1e-12,
+        iterations: 1000,
+    }
+    .build()
+    .unwrap()
+}
+
+#[test]
+fn three_cells_and_balance() {
+    for (order, expected) in [
+        [[79.996, 43.326, 13.330], [82.277, 47.888, 15.611]],
+        [[72.250, 34., 9.750], [78.513, 41.800, 12.888]],
+        [[76.970, 36.364, 10.303], [82.672, 45.587, 14.154]],
+        [[78.121, 39.926, 11.781], [78.399, 46.068, 15.085]],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut s = bar(
+            3,
+            0.01,
+            order as u8,
+            if order == 0 { 0.25 } else { 1. },
+            3.,
+            0.1,
+        );
+        let mut levels = vec![0.];
+        while s.time < 3. {
+            assert!(s.step());
+            let n = levels.len();
+            levels.push(s.t.iter().sum());
+            let stored = match order {
+                1 => levels[n] - levels[n - 1],
+                2 if n >= 2 => 1.5 * levels[n] - 2. * levels[n - 1] + 0.5 * levels[n - 2],
+                3 if n >= 3 => {
+                    (11. * levels[n] - 18. * levels[n - 1] + 9. * levels[n - 2]
+                        - 2. * levels[n - 3])
+                        / 6.
+                }
+                _ => continue,
+            };
+            let heat = 2. * (100. - s.t[0] - s.t[2]);
+            let error = (stored / heat - 1.).abs();
+            eprintln!("Balance {order} step {n}: {error:e}");
+            assert!(error < 1e-8);
+        }
+        for i in 0..3 {
+            assert!((s.t[i] - expected[1][i]).abs() < 1e-3);
+        }
+        let mut first = bar(
+            3,
+            0.01,
+            order as u8,
+            if order == 0 { 0.25 } else { 1. },
+            2.,
+            0.1,
+        );
+        while first.time < 2. {
+            assert!(first.step());
+        }
+        for i in 0..3 {
+            assert!((first.t[i] - expected[0][i]).abs() < 1e-3);
+        }
+    }
+}
+
+// Sine eigenvectors of the cell-centred Dirichlet operator. The highest
+// mode has squared norm n instead of n/2 because its samples are ±1.
+fn wall_error(s: &Session) -> f64 {
+    let n = 40.;
+    let phi = |i: usize, j: usize| (PI * j as f64 * (i as f64 + 0.5) / n).sin();
+    let steady = |i: usize| 100. - 80. * (i as f64 + 0.5) / n;
+    let mut exact: Vec<_> = (0..40).map(steady).collect();
+    for j in 1..=40 {
+        let decay = (-4. * 12e-6 * s.time / 0.00025_f64.powi(2)
+            * (PI * j as f64 / (2. * n)).sin().powi(2))
+        .exp();
+        let coeff = (0..40).map(|i| (20. - steady(i)) * phi(i, j)).sum::<f64>()
+            / if j == 40 { n } else { n / 2. };
+        for (i, t) in exact.iter_mut().enumerate() {
+            *t += coeff * decay * phi(i, j);
+        }
+    }
+    exact
+        .iter()
+        .zip(&s.t)
+        .map(|(x, y)| (x - y).abs())
+        .fold(0., f64::max)
+}
+#[test]
+fn wall_orders() {
+    for (order, refs) in [
+        (0, vec![0.0107]),
+        (1, vec![0.663, 0.333, 0.167]),
+        (2, vec![0.0038, 0.00090, 0.00021]),
+        (3, vec![0.0077, 0.00098, 0.00012]),
+    ] {
+        let mut previous: f64 = 0.;
+        for (k, reference) in refs.iter().enumerate() {
+            let steps = if order == 0 { 1250 } else { 20 << k };
+            let mut s = bar(40, 0.00025, order, 2. / steps as f64, 2., 0.1);
+            if order == 0 {
+                // The independent 1250-step reference has F=0.3072, below
+                // 1/3 but above the UI safety margin of 0.30. Test the
+                // Euler kernel at exactly that step and the scheduler below.
+                let h = 2. / steps as f64;
+                for _ in 0..steps {
+                    assert!(s.trial(h));
+                    for (t, d) in s.t.iter_mut().zip(&s.work) {
+                        *t += d;
+                    }
+                }
+                s.time = h * steps as f64;
+            } else {
+                for _ in 0..steps {
+                    assert!(s.step());
+                }
+            }
+            assert_eq!(s.time, 2.);
+            let err = wall_error(&s);
+            eprintln!("Wall {order} {steps}: {err:.9}");
+            assert!((err / reference - 1.).abs() <= 0.05);
+            if k > 0 {
+                assert!(((previous / err).log2() - order as f64).abs() < 0.2);
+            }
+            previous = err;
+        }
+    }
+}
+#[test]
+fn adaptive_wall() {
+    let mut previous = f64::INFINITY;
+    for (accuracy, reference, steps) in [(0.5, 0.16, 33), (0.1, 0.054, 52), (0.02, 0.027, 86)] {
+        let mut s = bar(40, 0.00025, 2, 0., 0.5, accuracy);
+        let mut count = 0;
+        while s.time < 0.5 {
+            assert!(s.step());
+            count += 1;
+            assert!(count <= 2 * steps);
+        }
+        let error = wall_error(&s);
+        eprintln!("Adaptive {accuracy}: {error:.8} in {count}");
+        assert!(error < previous && error <= 2. * reference);
+        previous = error;
+    }
+}
+#[test]
+fn bounded_wall() {
+    for order in 1..=3 {
+        for dt in [1., 5., 20.] {
+            let mut s = bar(50, 0.001, order, dt, dt * 100., 0.1);
+            let eps = if order == 1 { 0. } else { 0.05 };
+            for _ in 0..100 {
+                assert!(s.step());
+                assert!(s.t.iter().all(|t| *t >= 20. - eps && *t <= 100. + eps));
+            }
+        }
+    }
+}
+#[test]
+fn explicit_substeps_respect_the_cap_and_land_on_each_requested_time() {
+    let mut s = bar(40, 0.00025, 0, 0.0016, 2., 0.1);
+    for i in 1..=1250 {
+        assert!(s.step());
+        assert!(s.h1 <= 0.0015625 + 1e-15);
+        assert!(s.step());
+        assert!((s.time - i as f64 * 0.0016).abs() < 1e-12);
+    }
+    let err = wall_error(&s);
+    eprintln!("Substepped Euler {err}");
+    assert!((err / 0.0107 - 1.).abs() < 0.05);
+}

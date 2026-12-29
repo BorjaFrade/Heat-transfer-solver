@@ -146,4 +146,18 @@ public class Physics(ITestOutputHelper log)
         var json = CaseFile.Write(Sample()).Replace(find, replace);
         Assert.Contains(field, Assert.Throws<InvalidDataException>(() => CaseFile.Read(json)).Message);
     }
+    [Theory]
+    [InlineData(40,76.4,20.7)]
+    [InlineData(90,85.0,27.2)]
+    public void AdaptiveHole(int seconds,double a,double b)
+    {
+        var p=CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"examples","hole.json"))) with{
+            Options=new(){Scheme=Integrator.BDF2,Accuracy=Accuracy.High,FinalTime=seconds,SteadyTolerance=0}};
+        using var s=new Solver(p);
+        while(!s.Finished)s.Step();
+        Assert.Equal(seconds,s.Time);
+        var values=s.Snapshot().Temperature;
+        Check(values[p.Index(p.Probes[0])],a,.2);
+        Check(values[p.Index(p.Probes[1])],b,.2);
+    }
 }

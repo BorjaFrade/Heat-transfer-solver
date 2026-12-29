@@ -28,7 +28,7 @@ internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid
     internal static extern NativeSession hs_new(byte[] input, nuint length, out double step);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.I1)]
-    internal static extern bool hs_step(NativeSession session, out double time, out double rate);
+    internal static extern bool hs_step(NativeSession session, out double time, out double rate, out double actual);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void hs_snapshot(NativeSession session, [Out] double[] temperatures, [Out] double[] flux);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
@@ -46,7 +46,7 @@ public sealed class Solver : IThermalSolver
     readonly NativeSession session;
     readonly Plate plate;
     public double Time { get; private set; }
-    public double StepSize { get; }
+    public double StepSize { get; private set; }
     public double Rate { get; private set; } = double.PositiveInfinity;
     bool Steady => Rate < plate.Options.SteadyTolerance;
     bool AtEnd => plate.Options.FinalTime > 0 && Time >= plate.Options.FinalTime;
@@ -98,7 +98,8 @@ public sealed class Solver : IThermalSolver
             @fixed = pinned,
             dt = opt.Dt,
             end = opt.FinalTime,
-            theta = opt.Scheme switch { Integrator.Explicit => 0.0, Integrator.Implicit => 1.0, _ => .5 },
+            order = (int)opt.Scheme,
+            accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 },
             method = opt.Method.ToString(),
             tolerance = opt.Tolerance,
             iterations = opt.Iterations
@@ -110,9 +111,9 @@ public sealed class Solver : IThermalSolver
     public void Step()
     {
         if (AtEnd) return;
-        if (!NativeSession.hs_step(session, out double time, out double rate))
+        if (!NativeSession.hs_step(session, out double time, out double rate, out double actual))
             throw new ArithmeticException("Solver did not converge. Reduce dt or change the linear solver.");
-        Time = time; Rate = rate;
+        Time = time; Rate = rate; StepSize = actual;
     }
     public Frame Snapshot()
     {

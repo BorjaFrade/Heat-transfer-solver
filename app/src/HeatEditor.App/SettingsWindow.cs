@@ -74,7 +74,7 @@ sealed class SettingsWindow : Window
         a.Children.Add(preview);
         a.Children.Add(details);
         b.Children.Add(Label(L("solver"), 16, true));
-        scheme = Pick(b, "solver", [L("explicit"), L("implicit"), L("crank")], (int)opt.Scheme);
+        scheme = Pick(b, "solver", [L("explicit"), L("implicit"), L("bdf2"), L("bdf3")], (int)opt.Scheme);
         method = Pick(b, "linear", ["Conjugate gradient", "Gauss–Seidel", "Banded LU", "Householder QR"], (int)opt.Method);
         dt = Number(b, "timeStep", opt.Dt);
         b.Children.Add(hint);

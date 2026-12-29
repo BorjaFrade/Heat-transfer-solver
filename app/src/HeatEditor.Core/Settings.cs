@@ -4,13 +4,15 @@ using System.Text.Json.Serialization;
 namespace HeatEditor.Core;
 
 public enum GeometryKind { Bar, Plate, Block, Cylinder, Sphere }
-public enum Integrator { Explicit, Implicit, CrankNicolson }
+public enum Integrator { Explicit, Implicit, BDF2, BDF3 }
+public enum Accuracy { Normal, Low, High }
 public enum LinearMethod { CG, GaussSeidel, LU, QR }
 
 public record Settings
 {
     public GeometryKind Geometry { get; init; } = GeometryKind.Plate;
     public Integrator Scheme { get; init; }
+    public Accuracy Accuracy { get; init; }
     public LinearMethod Method { get; init; }
     public double Dt { get; init; }
     public double FinalTime { get; init; }
