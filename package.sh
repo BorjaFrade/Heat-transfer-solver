@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Build native, self-contained release packages on the target OS and CPU.
+# Build self-contained packages for the host or every supported target.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 export DOTNET_CLI_UI_LANGUAGE=en
-usage() { echo "Usage: bash package.sh [X.Y.Z]"; }
+usage() { echo "Usage: bash package.sh [--all | --check] [X.Y.Z]"; }
+mode=native
+case ${1:-} in --all|--check) mode=$1; shift ;; esac
 case ${1:-} in -h|--help) usage; exit 0 ;; esac
 version=${1-$(awk -F '"' '/^version = / {print $2; exit}' core/Cargo.toml)}
 if (( $# > 1 )) || [[ ! $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -19,6 +21,21 @@ case "$(uname -s)-$(uname -m)" in
     *) echo "Unsupported build host: $(uname -sm)" >&2; exit 1 ;;
 esac
 if [[ $rid == linux-* ]]; then tools=(dpkg-deb rpmbuild rpm sha256sum); fi
+if [[ $mode != native ]]; then
+    [[ $rid == osx-arm64 ]] || { echo "The all-target build requires Apple Silicon. Use GitHub Actions on other hosts." >&2; exit 1; }
+    missing=0
+    for tool in cargo rustc dotnet clang docker "${tools[@]}"; do
+        if command -v "$tool" >/dev/null; then echo "Found $tool"
+        else echo "Missing $tool" >&2; missing=1; fi
+    done
+    if ! dotnet --list-sdks | grep '^10\.'; then echo "Install the .NET 10 SDK." >&2; missing=1; fi
+    if ! docker info >/dev/null 2>&1 || ! docker buildx version; then
+        echo "Install and start Docker Desktop with Buildx, then rerun bash package.sh --check." >&2
+        missing=1
+    fi
+    if (( missing )); then exit 1; fi
+    if [[ $mode == --check ]]; then exit 0; fi
+fi
 for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing packaging tool: $tool" >&2; exit 1; }
 done
@@ -32,10 +49,14 @@ out="$work/output"
 payload="$work/HeatSim"
 project=app/src/HeatEditor.App
 mkdir "$out"
-dotnet publish "$project/HeatEditor.App.csproj" -c Release -r "$rid" --self-contained true \
-    -p:Version="$version" -p:DebugType=None -p:DebugSymbols=false -o "$payload"
-cp LICENSE "$project/Assets/OFL.txt" "$payload/"
-for example in hole sink bridge; do test -s "$payload/examples/$example.json"; done
+publish_app() {
+    local target=$1 destination=$2 cross=$3
+    dotnet publish "$project/HeatEditor.App.csproj" -c Release -r "$target" --self-contained true \
+        -p:HeatSimCrossPublish="$cross" -p:Version="$version" -p:DebugType=None -p:DebugSymbols=false -o "$destination"
+    cp LICENSE "$project/Assets/OFL.txt" "$destination/"
+    for example in hole sink bridge; do test -s "$destination/examples/$example.json"; done
+}
+publish_app "$rid" "$payload" false
 name="HeatSim-$version-$rid"
 case "$rid" in
     osx-arm64)
@@ -88,4 +109,23 @@ esac
     fi
     cat "$name.sha256"
 )
+if [[ $mode == --all ]]; then
+    mkdir "$work/inputs" "$work/foreign"
+    for target in linux-x64 linux-arm64 win-x64; do
+        publish_app "$target" "$work/inputs/$target" true
+    done
+    docker buildx build --platform linux/arm64 --load -f packaging/cross.Dockerfile --iidfile "$work/image" .
+    docker run --rm --platform linux/arm64 --network none \
+        -v "$work/inputs:/inputs:ro" -v "$work/foreign:/output" "$(cat "$work/image")" "$version"
+    mv "$work/foreign/"* "$out/"
+    (
+        cd "$out"
+        for rid in linux-x64 linux-arm64 win-x64 osx-arm64; do
+            name="HeatSim-$version-$rid"
+            if [[ $rid == linux-* ]]; then test -s "$name.deb"; test -s "$name.rpm"
+            else test -s "$name.zip"; fi
+            shasum -a 256 -c "$name.sha256"
+        done
+    )
+fi
 mv "$out"/* dist/

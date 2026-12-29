@@ -17,7 +17,7 @@ install -Dm644 packaging/heatsim.desktop "$root/usr/share/applications/heatsim.d
 
 # Use the same payload for both formats. Keep the .NET runtime binaries intact.
 export HEATSIM_ROOT="$root"
-rpmbuild -bb --define "_topdir $work/rpm" --define "release_version $version" packaging/heatsim.spec
+rpmbuild -bb --target "${rpm_arch}-linux" --define "_topdir $work/rpm" --define "release_version $version" packaging/heatsim.spec
 mv "$work/rpm/RPMS/$rpm_arch/heatsim-$version-1.$rpm_arch.rpm" "$out/$name.rpm"
 test "$(rpm -qp --qf '%{ARCH}' "$out/$name.rpm")" = "$rpm_arch"
 

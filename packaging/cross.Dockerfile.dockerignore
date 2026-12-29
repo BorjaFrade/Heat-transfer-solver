@@ -1,0 +1,9 @@
+**
+!core/Cargo.toml
+!core/Cargo.lock
+!core/src/**
+!packaging/cross.sh
+!packaging/linux.sh
+!packaging/heatsim.spec
+!packaging/heatsim.desktop
+!app/src/HeatEditor.App/Assets/HeatSim.png
