@@ -105,7 +105,7 @@ public sealed class PlanarSolver : IThermalSolver
         }
         var rings=Enumerable.Range(-1,p.Shapes.Length+1).Select(Ring).ToArray();
         var input=JsonSerializer.SerializeToUtf8Bytes(new {
-            rings,spots=p.Points.Where(pt=>p.Solid(pt.Position)).Select(pt=>new object[]{XY(pt.Position),p.Slice(pt.Position.Z),pt.Temperature}),
+            rings,disks=p.Shapes.Select((s,i)=>(s,i)).Where(x=>x.s.FixedTemperature!=null).Select(x=>new double[]{x.i+1,x.s.FixedTemperature!.Value}),spots=p.Points.Where(pt=>p.Solid(pt.Position)).Select(pt=>new object[]{XY(pt.Position),p.Slice(pt.Position.Z),pt.Temperature}),
             loads=p.Sources.Select(l=>new {region=l.Region+1,a=l.A is Position a?XY(a):null,b=l.B is Position b?XY(b):null,
                 power=l.Power,total=l.Total,z=new[]{l.From/1000,(l.To??p.ThicknessMm)/1000}}),
             max=p.Target/1000,growth=sizes.Growth,segments=sizes.Segments,across=sizes.Across,

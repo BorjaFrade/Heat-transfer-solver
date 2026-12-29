@@ -41,4 +41,13 @@ public class PlanarTests
         var f=s.Snapshot();
         Assert.Equal(2,f.Flux[1],9);Assert.True(f.Temperature.All(t=>t>20));
     }
+    [Fact]
+    public void CoincidentSolidInheritsExteriorUntilEdited()
+    {
+        var p=CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"examples","bridge.json")));
+        using var s=new PlanarSolver(p);
+        s.Step();var t=s.Snapshot().Temperature;
+        Assert.Equal(150,t.Max(),7);Assert.Equal(20,t.Min(),7);
+        Assert.True(s.Rate>0);
+    }
 }

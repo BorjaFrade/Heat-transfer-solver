@@ -7,6 +7,7 @@ public record Side(int Id, Position Start, double Sweep, Portion[] Parts, double
 public readonly record struct SideKey(int Shape, int Index, int Part);
 public partial record Shape
 {
+    public double? FixedTemperature { get; init; }
     public Side[]? Path { get; init; }
     public double? Spacing { get; init; }
     public Side[] Sides(Edge[]? defaults = null)
@@ -67,7 +68,15 @@ public partial record Plate
     public double Thickness { get; init; } = 1000;
     public double ThicknessMm => Options.Geometry == GeometryKind.Block ? Depth : Thickness;
     public Shape Region(int index) => index >= 0 ? Shapes[index] : Outline ?? new Shape(false, 0, 0, Width, Height, Base);
-    public Side[] Boundary(int shape) => Region(shape).Sides(shape < 0 ? Edges : null);
+    public Side[] Boundary(int shape)
+    {
+        var s=Region(shape);
+        if(shape<0)return s.Sides(Edges);
+        if(s.Path!=null||s.Circle||s.Material==Material.Void||Outline!=null)return s.Sides();
+        // Legacy solid patches touching the exterior inherit its boundary law.
+        return s.Sides([s.X==0?Edges[0]:new(),Math.Abs(s.X+s.W-Width)<1e-8?Edges[1]:new(),
+            s.Y==0?Edges[2]:new(),Math.Abs(s.Y+s.H-Height)<1e-8?Edges[3]:new()]);
+    }
     public IEnumerable<SideKey> Keys(int shape)
     {
         var path = Boundary(shape);

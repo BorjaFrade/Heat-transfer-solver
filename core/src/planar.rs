@@ -30,6 +30,7 @@ struct Load {
 }
 #[derive(Deserialize)]
 struct Request {
+    disks: Vec<(usize, f64)>,
     rings: Vec<Ring>,
     spots: Vec<(Point, usize, f64)>,
     loads: Vec<Load>,
@@ -114,6 +115,15 @@ impl Request {
         };
         p.apply_sides(&m, &self.sides)?;
         let n = m.points.len();
+        for (region, t) in self.disks {
+            for tri in m.triangles.iter().filter(|f| f.region == region) {
+                for &i in &tri.nodes {
+                    for z in 0..p.layers {
+                        p.fixed.insert(i + z * n, t);
+                    }
+                }
+            }
+        }
         for (a, z, t) in self.spots {
             if z >= p.layers {
                 return Err("Invalid fixed point depth".into());

@@ -13,7 +13,7 @@ public partial class EditorViewModel : ObservableObject
     public int PointIndex => -8 - Selection;
     public void BeginPoint()
     {
-        PlacingProbe = false; PlacingPoint = !PlacingPoint;
+        CancelDrawing(); PlacingProbe = false; PlacingPoint = !PlacingPoint;
         if (PlacingPoint) Pause();
         Changed?.Invoke();
     }
@@ -21,11 +21,11 @@ public partial class EditorViewModel : ObservableObject
     {
         if (!Model.Solid(pos)) return false;
         int cell = Model.Index(pos);
-        int existing = Array.FindIndex(Model.Points, pt => Model.Index(pt.Position) == cell);
+        int existing = Array.FindIndex(Model.Points, pt => Model.OneDimensional ? Model.Index(pt.Position) == cell : pt.Position == pos);
         if (existing >= 0) Select(-8 - existing);
         else
         {
-            var point = new FixedPoint(Model.Center(cell), 100);
+            var point = new FixedPoint(Model.OneDimensional ? Model.Center(cell) : pos, 100);
             Edit(Model with { Points = [.. Model.Points, point] }, -8 - Model.Points.Length);
         }
         return true;
@@ -36,7 +36,7 @@ public partial class EditorViewModel : ObservableObject
     [ObservableProperty] private bool contours = true;
     public event Action? Changed;
     public void Load(Plate p) { History = new History(p); Reset(); Select(p.Shapes.Length - 1); }
-    public void Select(int index) { PlacingProbe = false; PlacingPoint = false; Selection = index; Changed?.Invoke(); }
+    public void Select(int index) { Sides.Clear(); CancelDrawing(); PlacingProbe = false; PlacingPoint = false; Selection = index; Changed?.Invoke(); }
     public void Edit(Plate p, int index = -1)
     {
         History.Commit(p);

@@ -11,7 +11,7 @@ public partial class EditorViewModel
     public bool PlacingProbe { get; private set; }
     public void BeginProbe()
     {
-        PlacingProbe = !PlacingProbe;
+        CancelDrawing(); PlacingProbe = !PlacingProbe;
         PlacingPoint = false;
         Thermal = true;
         Changed?.Invoke();
@@ -23,7 +23,7 @@ public partial class EditorViewModel
             .First(n => !Model.ProbeNames.Contains(n, StringComparer.OrdinalIgnoreCase));
         string color = Colors.First(c => !Model.ProbeColors.Contains(c, StringComparer.OrdinalIgnoreCase));
         PlacingProbe = false;
-        ChangeProbes([.. Model.Probes, Model.Center(Model.Index(q))], [.. Model.ProbeNames, name], [.. Model.ProbeColors, color]);
+        ChangeProbes([.. Model.Probes, Model.OneDimensional ? Model.Center(Model.Index(q)) : q], [.. Model.ProbeNames, name], [.. Model.ProbeColors, color]);
         return true;
     }
     public void RemoveProbe(int index)
@@ -42,7 +42,7 @@ public partial class EditorWindow
         var p = vm.Model;
         var tools = Row();
         var mode = Btn(L(p.Options.Geometry == GeometryKind.Plate ? "plate2" : p.Options.Geometry.ToString().ToLowerInvariant()) +
-            $"  ·  {p.SizeText}  ·  {L("distance")} {p.SpacingText}  ▾", ConfigureSimulation);
+            $"  ·  {p.SizeText}  ·  {L("distance")} {(p.OneDimensional?p.SpacingText:$"{p.Target:G4} mm")}  ▾", ConfigureSimulation);
         mode.Background = PanelColor; mode.FontSize = 12;
         tools.Children.Add(mode);
         if (p.Nz > 1)

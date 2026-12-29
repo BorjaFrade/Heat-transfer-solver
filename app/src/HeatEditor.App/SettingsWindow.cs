@@ -21,6 +21,8 @@ public partial class EditorWindow
 sealed class SettingsWindow : Window
 {
     readonly Plate original;
+    readonly TextBox thickness,growth,segments,across,edgeSize,holeSize;
+    CancellationTokenSource? activePreview;
     readonly TextBox width, height, depth, inner, outer, initial, spacing, duration, step, rate;
     readonly ComboBox detail, stop, unit, precision, speed, mode, scheme, method;
     readonly CheckBox grid, accept;
@@ -83,6 +85,14 @@ sealed class SettingsWindow : Window
         var inputs = Pair(mesh);
         detail = Pick(inputs[0], "level", ["coarse", "normal", "fine", "custom"], (int)opt.Level, "levelHint");
         spacing = Number(inputs[1], "spacingMm", p.Cell, "spaceHint");
+        thickness=Number(extra[1],"thickness",p.Thickness,"thicknessInfo");
+        var controls=Pair(mesh);
+        growth=Number(controls[0],"growth",p.Effective.Growth,"growthHint");
+        segments=Number(controls[1],"segments",p.Effective.Segments,"segmentsHint");
+        edgeSize=Number(controls[0],"edgeSize",p.Effective.Edge??0,"autoSize");
+        holeSize=Number(controls[1],"holeSize",p.Effective.Hole??0,"autoSize");
+        across=Number(controls[0],"across",p.Effective.Across,"acrossHint");
+        Closed+=(_,_)=>activePreview?.Cancel();
         mesh.Children.Add(warning);
         var time = Section(left, "timeSection", ResetTime);
         stop = Pick(time, "stopAt", ["endOnly", "steadyOnly", "either"], opt.FinalTime == 0 ? 1 : opt.SteadyTolerance == 0 ? 0 : 2, "limitHint");
@@ -204,6 +214,9 @@ sealed class SettingsWindow : Window
     async void Refresh()
     {
         if (!ready) return;
+        activePreview?.Cancel();
+        activePreview=new();
+        var token=activePreview.Token;
         int id = ++revision;
         candidate = null; accept.IsChecked = false;
         removed.IsVisible = accept.IsVisible = false;
@@ -221,6 +234,14 @@ sealed class SettingsWindow : Window
         fields[width].IsVisible = !radial; fields[height].IsVisible = !single;
         ((TextBlock)fields[width].Children[0]).Text = L(single ? "lengthMm" : "widthMm");
         fields[depth].IsVisible = block;
+        fields[thickness].IsVisible=kind==GeometryKind.Plate;
+        foreach(var box in new[]{growth,segments,across,edgeSize,holeSize}){
+            fields[box].IsVisible=!single;box.IsReadOnly=detail.SelectedIndex!=3;
+        }
+        if(growth.IsReadOnly){
+            growth.Text="0.2";segments.Text=detail.SelectedIndex switch{0=>"16",2=>"64",_=>"32"};
+            across.Text="3";edgeSize.Text=holeSize.Text="0";
+        }
         spacing.IsReadOnly = detail.SelectedIndex != 3;
         fields[duration].IsVisible = fields[unit].IsVisible = stop.SelectedIndex != 1;
         fields[rate].IsVisible = stop.SelectedIndex != 0;
@@ -256,6 +277,7 @@ sealed class SettingsWindow : Window
             double h = single ? original.Height : N(height, 1, 10000);
             double d = block ? N(depth, .01, 10000) : 0;
             double request = Mesh.Target(kind, w, h, d, (MeshLevel)detail.SelectedIndex, spacing.IsReadOnly ? 1 : N(spacing, .01, 10000));
+            if(!single && spacing.IsReadOnly)request=Math.Min(w,h)/(detail.SelectedIndex switch{0=>6,2=>24,_=>12});
             if (spacing.IsReadOnly && spacing.Text != Format(request)) spacing.Text = Format(request);
             var options = original.Options with
             {
@@ -273,6 +295,12 @@ sealed class SettingsWindow : Window
             var temperature = N(initial, -200, 2000);
             if (!valid) throw new InvalidDataException("fields");
             var p = Mesh.Resize(original, options, w, h, d, request, temperature);
+            if(!single){
+                double? Size(TextBox b){double v=N(b,0,10000);return v==0?null:v;}
+                p=p with{Thickness=block?original.Thickness:N(thickness,.001,10000),
+                    Refinement=new(N(growth,.001,2),(int)N(segments,8,4096),(int)N(across,1,100),Size(edgeSize),Size(holeSize))};
+                if(!valid)throw new InvalidDataException("fields");
+            }
             int lostShapes = original.Shapes.Length - p.Shapes.Length, lostPoints = original.Points.Length - p.Points.Length, lostProbes = original.Probes.Length - p.Probes.Length;
             if (lostShapes + lostPoints + lostProbes > 0)
             {
@@ -287,11 +315,11 @@ sealed class SettingsWindow : Window
             {
                 var thin = Mesh.Thin(p).ToArray();
                 var map = MeshPreview.Sample(p);
-                using var solver = new Solver(p with { Options = options with { Dt = 0 } });
-                return (solver.StepSize, thin, map);
+                using IThermalSolver solver = single ? new Solver(p with { Options = options with { Dt = 0 } }) : new PlanarSolver(p,token);
+                return (solver.StepSize, thin, map,mesh:(solver as PlanarSolver)?.Grid);
             });
             if (id != revision) return;
-            drawing.Update(p, result.map);
+            drawing.Update(p, result.map,result.mesh);
             var thinNames = result.thin.Select(pair => string.Format(L(pair.Wall ? "thinWall" : "thinShape"), pair.Index + 1)).ToList();
             if (block && p.Nz < 3) thinNames.Add(L("thinDepth"));
             if (p.Nx < 3 || (!single && p.Ny < 3)) thinNames.Add(L("thinPart"));
@@ -300,6 +328,10 @@ sealed class SettingsWindow : Window
             effective.Text = integrator == Integrator.Explicit ?
                 $"{L("stableLimit")}  {result.StepSize:G6} s" + (options.Dt > result.StepSize ? "  " + L("splitHint") : "") :
                 $"{L("initialStep")}  {(fixedStep ? options.Dt : result.StepSize):G6} s";
+            if(result.mesh is {} data){
+                stats.Text=string.Format(L("meshStats"),data.Points.Length*p.Nz,data.Angle,data.Min*1000,data.Max*1000,data.Merged);
+                if(integrator==Integrator.Explicit)effective.Text=$"{L("stableLimit")} {data.Limit:G5} s · {L("preferBdf")}";
+            }
             candidate = p;
         }
         catch (Exception e)
@@ -313,6 +345,7 @@ sealed class SettingsWindow : Window
                 "settings.final_time" => "smallTime",
                 _ => "invalidGeometry"
             });
+            if(e is InvalidDataException && e.Message.Contains(" "))notice.Text=e.Message;
             effective.Text = "";
             drawing.Update(null, null);
         }
@@ -336,7 +369,8 @@ sealed class MeshPreview : Control
         }
         return cells;
     }
-    public void Update(Plate? p, Material[,]? cells) { model = p; map = cells; InvalidateVisual(); }
+    GridData? triangles;
+    public void Update(Plate? p, Material[,]? cells,GridData? data=null) { triangles=data; model = p; map = cells; InvalidateVisual(); }
     public override void Render(DrawingContext c)
     {
         c.DrawRectangle(Field, null, new Rect(Bounds.Size), 10, 10);
@@ -355,6 +389,11 @@ sealed class MeshPreview : Control
             i = end;
         }
         var pen = new Pen(new SolidColorBrush(Color.FromArgb(95, 65, 58, 77)), .7);
+        if(triangles is {} data){
+            var coords=data.Points.Select(a=>new Point(x+a[0]*1000*scale,y+a[1]*1000*scale)).ToArray();
+            foreach(var tri in data.Triangles) for(int j=0;j<3;j++) c.DrawLine(pen,coords[tri[j]],coords[tri[(j+1)%3]]);
+            return;
+        }
         if (w / p.Nx >= 2) for (int i = 0; i <= p.Nx; i++) c.DrawLine(pen, new(x + i * w / p.Nx, y), new(x + i * w / p.Nx, y + h));
         if (h / p.Ny >= 2) for (int j = 0; j <= p.Ny; j++) c.DrawLine(pen, new(x, y + j * h / p.Ny), new(x + w, y + j * h / p.Ny));
     }

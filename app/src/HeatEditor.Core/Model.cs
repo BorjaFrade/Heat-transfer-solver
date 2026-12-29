@@ -36,7 +36,7 @@ public partial record Plate(double Width, double Height, double Cell, Material B
     public Position Center(int index) => new((index % Nx + .5) * Dx, OneDimensional ? Height / 2 : (index / Nx % Ny + .5) * Dy, Nz > 1 ? (index / Plane + .5) * Dz : 0);
     public bool Solid(Position position)
     {
-        var c = Center(Index(position));
+        var c = OneDimensional ? Center(Index(position)) : position;
         return At(c.X, c.Y) != Material.Void;
     }
     public int Nx => Math.Max(1, (int)Math.Round(Width / Cell));
