@@ -36,7 +36,7 @@ layers into holes to smooth the image, without modifying solver values.
 The same x-fastest layout supports bars (unit cross-section), plates
 (unit depth) and blocks (rectangular cells). For each Cartesian half-cell, resistance
 is distance divided by conductivity and face area. A block extrudes
-the material map along Z and has independent front and back faces.
+the material map along Z and has independent lower and upper faces.
 
 Cylinder and sphere modes solve radial conduction only. For radii a < b,
 volume is π(b²−a²) per metre of cylinder or 4π(b³−a³)/3 for a sphere.

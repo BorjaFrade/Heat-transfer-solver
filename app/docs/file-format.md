@@ -68,7 +68,9 @@ Include all four groups and their fields. Unknown settings are rejected.
 ## Drawing and boundaries
 
 Coordinates start at the upper left and increase rightward and downward.
-A block adds Z from front to back in mm. A pair without Z loads at Z = 0.
+A block measures Z in mm from the lower face (`front`, Z = 0) to the upper face
+(`back`, Z = thickness). The JSON keys remain unchanged for compatibility.
+A pair without Z loads at Z = 0.
 The cell index on each axis uses floor(position / actual spacing),
 clamped at the final face.
 

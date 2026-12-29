@@ -73,7 +73,7 @@ area. Heat flows through material interfaces without an external film.
 
 Convection and insulation both allow extra applied heat. Enter either a
 total per selected portion in W or a flux in W/m². Positive values add
-heat to the part. Front and back faces can exchange heat with ambient air.
+heat to the part. The lower and upper faces can exchange heat with ambient air.
 At a shared vertex distinct prescribed temperatures are averaged.
 
 Choose **+ Fixed point** and click a solid location. A point starts at
