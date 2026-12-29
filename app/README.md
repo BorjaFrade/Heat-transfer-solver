@@ -187,8 +187,7 @@ Plates and blocks classify each triangle by its centroid. Bars and radial models
 the drawing along its centreline. Blocks use the same material drawing
 at every depth. The radial models assume no angular or axial variation.
 Materials have constant properties. STL import, radiation and phase
-change are outside the current model. The console in `cli/` uses its
-own JSON schema and the same Rust engine.
+change are outside the current model. The console in `cli/` uses the same JSON schema and Rust engine.
 
 ## Distribution
 

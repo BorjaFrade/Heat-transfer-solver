@@ -25,8 +25,7 @@ solver. The geometry determines the cell volumes, face areas, distances
 and neighbours. HeatSim uses cell-centred volumes for bars and radial
 models, linear triangles for plates and extruded layers for blocks.
 The desktop supports insulation, prescribed temperatures, convection,
-inward flux and constant heat sources. The console uses a homogeneous
-Cartesian grid with prescribed temperatures or insulation.
+inward flux and constant heat sources. The console reads the same versioned cases and uses the same solvers.
 
 Each desktop case stores the drawing and mesh settings. Rust regenerates
 the mesh and assembles the equations. Angular grids and nonlinear physics
@@ -829,7 +828,7 @@ holds for any mesh and any dimension. Superscripts are time levels and $\dt$ is
 the step.
 
 \subsection*{The implemented update}
-HeatSim defaults to adaptive BDF2. The console uses backward Euler.
+HeatSim defaults to adaptive BDF2. The console uses the integrator in the case file.
 For an implicit step the Rust engine solves for
 $\mathbf x=\mathbf T^{n+1}-\mathbf T^n$. Given the history $\mathbf T^*$
 and coefficient $\gamma$ below, write $a=\dt/\gamma$. The system becomes
@@ -1074,7 +1073,7 @@ QR & $\mathbf A\mathbf P=\mathbf Q\mathbf R$ & Sparse orthogonal factorisation f
 \textbf{Implementation.} HeatSim uses \texttt{faer} 0.24.4 for sparse
 direct solves. Analyse the sparsity pattern once per session and reuse
 the numerical factor while $\dt/\gamma$ stays constant. Reject estimated
-LU or QR memory above 1 GiB before assembly. The console uses Cholesky.
+LU or QR memory above 1 GiB before assembly. The same limits apply in the console.
 The iterative method uses diagonal preconditioning and checks the scaled
 increment residual $\max_P |r_P|/C_P\le10^{-11}\,\mathrm K$.
 A convergence failure triggers one retry with half the step.
@@ -1150,7 +1149,7 @@ $300\,\mathrm K$. After $600\,\mathrm s$ in 20 steps, the errors are
 $-9.0\,\mathrm K$ (forward Euler), $-1.6\,\mathrm K$ (semi-implicit) and
 $+8.3\,\mathrm K$ (backward Euler with Newton).
 
-\subsection*{Alternative direct steady-state calculation}
+\subsection*{Direct steady-state calculation}
 Remove the $C_P/\dt$ terms and solve $\mathbf K\mathbf T=\mathbf f$ once.
 Each connected region needs a temperature reference, such as a fixed
 temperature or convection with $h>0$. With only prescribed fluxes, steady
@@ -1266,6 +1265,6 @@ From the repository root run the following command.
 cargo test --release --manifest-path core/Cargo.toml three_cell_example
 \end{verbatim}
 The regression test assembles the three rows and checks both time
-levels. To obtain the CSV and a ScottPlot graph, follow the console
+levels. To obtain the field and probe CSV files, follow the console
 instructions in \texttt{README.md} with \texttt{examples/three-cell.json}.
 \end{document}

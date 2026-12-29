@@ -101,7 +101,9 @@ public sealed class Solver : IThermalSolver
         {
             dims = new[] { plate.Nx, plate.Ny, plate.Nz },
             dx = plate.Dx / 1000,
-            spacing = plate.OneDimensional ? null : new[] { plate.Dx / 1000, plate.Dy / 1000, plate.Options.Geometry == GeometryKind.Block ? plate.Dz / 1000 : 1.0 },
+            spacing = opt.Geometry == GeometryKind.Bar && plate.BarAreaMm2 is double area
+                ? new[] { plate.Dx/1000, plate.Height/1000, area/plate.Height/1000 }
+                : plate.OneDimensional ? null : new[] { plate.Dx / 1000, plate.Dy / 1000, plate.Options.Geometry == GeometryKind.Block ? plate.Dz / 1000 : 1.0 },
             geometry = opt.Geometry.ToString(),
             radius = opt.InnerRadius / 1000,
             edges,

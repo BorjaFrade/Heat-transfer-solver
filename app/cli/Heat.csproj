@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AssemblyName>heat</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ScottPlot" Version="5.1.59" />
+    <ProjectReference Include="../src/HeatEditor.Core/HeatEditor.Core.csproj" />
   </ItemGroup>
 </Project>

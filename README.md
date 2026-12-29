@@ -3,12 +3,12 @@
 HeatSim models transient conduction in bars, plates, blocks and radial
 cylindrical or spherical shells. The Avalonia desktop app and C# console
 share a Rust engine via P/Invoke. Plates use triangular elements and blocks use extruded layers. ScottPlot renders results.
-The console uses backward Euler with sparse Cholesky.
+Both clients use the same case reader, solver adapters and exporters.
 
 | Task | Guide |
 |---|---|
 | Set up a simulation and inspect probes | [Desktop guide](app/README.md) |
-| Write or migrate a desktop case | [JSON v4](app/docs/file-format.md) |
+| Write or migrate a desktop case | [JSON v4 and v5](app/docs/file-format.md) |
 | Check equations and numerical limits | [Theory](heat-conduction.tex) · [Implemented methods](app/docs/numerics.md) |
 | Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
 | Generate the six release files | [Packaging](packaging/README.md) |
@@ -46,52 +46,38 @@ builds and both test suites succeed. Any failure stops the script immediately.
 Keep the terminal open while the editor runs. Use `bash run.sh --build-only`
 to skip both tests and launch. Open **Settings** to choose geometry, mesh and integration method.
 
-## Run the Rust solver through the C# console
+## Run a desktop case from the console
 
-After a successful build, run the following from the repository root.
-The local library copy avoids changes to system library search paths.
-
-```bash
-mkdir -p results
-for name in bar plate block; do
-    dotnet run -c Release --no-build --project app/cli -- examples/$name.json results/$name.csv
-done
-```
-
-Edit a copy of an example JSON to configure a case. The app reports progress
-and saves a PNG next to each new CSV. Choose fresh CSV names on subsequent
-runs. A failed simulation can leave a partial CSV.
-
-### Reproduce the three-cell example
-
-Section 8 of the [LaTeX guide](heat-conduction.tex) uses a 30 mm bar
-with three cells, initially at 0 °C. Its ends are held at 100 and 0 °C.
+After building, use the native launcher in `app/cli/bin/Release/net10.0`
+or run `dotnet run -c Release --project app/cli -- run ...`.
 
 ```bash
-mkdir -p results
-dotnet run -c Release --no-build --project app/cli -- examples/three-cell.json results/three-cell.csv
+heat=app/cli/bin/Release/net10.0/heat
+"$heat" run examples/plate.json --out results/plate --csv --vtk --report
+"$heat" run examples/block.json --out results/block --steady --vtk
+"$heat" run examples/three-cell.json --out results/bar --csv
 ```
 
-| Time | 5 mm | 15 mm | 25 mm |
-|---|---:|---:|---:|
-| 1 s | 55 °C | 20 °C | 5 °C |
-| 2 s | 72.25 °C | 34 °C | 9.75 °C |
+The command accepts `heat run CASE.json --out DIR [--steady] [--vtk] [--csv] [--report]`.
+Use a fresh output directory. Reusing one replaces matching output files.
+CSV writes the current field and probe history. VTK writes a PVD and
+unstructured VTUs for retained fields, or profile CSV for 1D.
+The report includes the case and energy rates. Without output flags
+the console prints the final summary. Exit codes are 0 for success, 1
+for invalid input or I/O errors and 2 for solver failure or cancellation.
 
-Run `tectonic heat-conduction.tex` to build the PDF. The guide distinguishes
-implemented algorithms from proposed extensions such as nonlinear radiation.
+The old unversioned schema is rejected. Use the converted bar, plate or
+block as a template. Convert lengths to mm, set end time to dt times
+steps and assign the six faces in left, right, top, bottom, lower and
+upper order. Plate and block examples preserve dimensions, materials
+and loads on the desktop triangular mesh. Node counts and discrete
+temperatures can differ from the former Cartesian grid.
 
-## Plot existing results
+### Three-cell reference
 
-```sh
-dotnet run -c Release --project app/cli -- --plot results/bar.csv
-```
-
-This command requires only .NET and the solver CSV. It replaces the matching
-PNG. Keep the original row order and initial frame. Each frame contains
-time in seconds, cell centres in metres and temperatures in °C.
-ScottPlot shows up to five profiles for a bar, the final temperature map
-for a plate or a near-midplane xy slice for a block. Distances are shown
-in centimetres.
+The [worked example](heat-conduction.tex) gives 55, 20 and 5 °C after
+1 s and 72.25, 34 and 9.75 °C after 2 s. The section is 100 mm².
+Use `tectonic heat-conduction.tex` to rebuild the PDF.
 
 ## Tests
 
@@ -99,21 +85,6 @@ in centimetres.
 cargo test --release --manifest-path core/Cargo.toml
 dotnet test app/HeatEditor.sln -c Release
 ```
-
-## Console case format and limits
-
-The console reads [bar.json](examples/bar.json), [plate.json](examples/plate.json)
-and [block.json](examples/block.json). The desktop uses a separate
-[versioned format](app/docs/file-format.md) with distances in millimetres.
-
-- cells and lengths_m follow x, y, z order. Use one cell and insulated
-  faces along inactive axes. The grid supports up to one million cells.
-- faces_c follows x−, x+, y−, y+, z−, z+ order. Use a constant surface
-  temperature in °C or null for insulation.
-- conductivity (W/m/K), density (kg/m³), specific_heat (J/kg/K) and
-  initial_c (°C) are uniform. Duration equals dt (seconds) times steps.
-- Radial grids, convection and fixed cells are available in the desktop app.
-  Neither interface currently supports volumetric heat generation.
 
 ## Bar check
 
@@ -152,7 +123,7 @@ It provides sparse Cholesky, LU and QR with separate symbolic analysis
 and numerical factorisation in Rust. This keeps the solver portable without
 linking to a C sparse solver. The in-house conjugate gradient implementation
 uses diagonal preconditioning. See [numerical limits](app/docs/numerics.md)
-for the automatic selection rule.
+for solver selection.
 
 ## Planar meshing dependency
 
@@ -162,7 +133,7 @@ refinement. HeatSim supplies its own spatial sizing field and material
 classification. No external meshing executable is required.
 
 The phase 1 Rust library exposes `geometry::Contour`, `mesh::generate` and
-`fem::Problem::assemble`. The desktop uses this API for plates and blocks and writes v4 case files. See [the backend notes](app/docs/numerics.md#nodal-triangles-in-the-rust-library)
+`fem::Problem::assemble`. The desktop uses this API for plates and blocks and shares case files with the console. See [the backend notes](app/docs/numerics.md#nodal-triangles-in-the-rust-library)
 for units, validation results and limitations. Run the planar benchmarks with
 `cargo test --release --manifest-path core/Cargo.toml fem:: -- --nocapture`.
 

@@ -1,8 +1,13 @@
-# HeatSim desktop JSON v4
+# HeatSim desktop and console JSON v4 and v5
 
 Desktop cases store the problem definition in millimetres, seconds and °C.
-A reopened case starts at time zero. The [console](../../README.md#console-case-format-and-limits)
-uses a separate unversioned schema with dimensions in metres.
+A reopened case starts at time zero. The [console](../../README.md#run-a-desktop-case-from-the-console) uses the same files.
+
+Version 5 extends v4 with required top-level `bar_area_mm2`, a positive
+cross section in mm². The bar uses it to convert fluxes to watts. Other
+geometries ignore the retained value. Earlier files retain the unit
+section (1 m²) and save as v4 unless a section is specified. The converted
+bar and three-cell examples both specify 100 mm².
 
 ## Complete example
 

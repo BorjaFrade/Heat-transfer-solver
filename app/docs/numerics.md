@@ -33,7 +33,7 @@ layers into holes to smooth the image, without modifying solver values.
 
 ## Other geometries
 
-The same x-fastest layout supports bars (unit cross-section), plates
+The same x-fastest layout supports bars (unit cross-section unless specified), plates
 (unit depth) and blocks (rectangular cells). For each Cartesian half-cell, resistance
 is distance divided by conductivity and face area. A block extrudes
 the material map along Z and has independent lower and upper faces.
@@ -80,7 +80,7 @@ Sparse Cholesky, LU and QR reuse symbolic analysis across a session and
 reuse numerical factors for unchanged Δt/γ. The diagonally preconditioned
 CG solver tests the maximum absolute residual divided by cell heat capacity
 against 10⁻¹¹ K for the three accuracy presets. A failed CG solve retries
-once at half the step. The console uses backward Euler and Cholesky.
+once at half the step. Both clients use the case settings.
 
 The user selects the solver. Mesh size never changes it. The table shows one local
 Apple Silicon Release run at Δt G/C = 10. Later solves average five steps.

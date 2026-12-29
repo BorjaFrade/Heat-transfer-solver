@@ -63,7 +63,7 @@ public partial class EditorWindow
     {
         var f = vm.Frame;
         double seconds = f?.Time ?? 0;
-        var flowKey = vm.Model.Options.Geometry switch { GeometryKind.Bar => "input1d", GeometryKind.Cylinder => "inputCylinder", GeometryKind.Sphere or GeometryKind.Block => "input3d", _ => vm.Model.Points.Length == 0 ? "flow" : "edgeFlow" };
+        var flowKey = vm.Model.Options.Geometry switch { GeometryKind.Bar => vm.Model.BarAreaMm2.HasValue ? "input3d" : "input1d", GeometryKind.Cylinder => "inputCylinder", GeometryKind.Sphere or GeometryKind.Block => "input3d", _ => vm.Model.Points.Length == 0 ? "flow" : "edgeFlow" };
         chart.IsVisible = !vm.Direct;
         time.Text = vm.Direct ? L("steady") : $"{seconds:F1} s";
         status.Text = f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :

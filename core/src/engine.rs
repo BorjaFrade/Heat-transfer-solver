@@ -124,6 +124,9 @@ impl Input {
     // one metre of axial length, for a sphere use the full solid angle.
     fn metric(&self, x: usize) -> (f64, [f64; 6]) {
         if let Some([dx, dy, dz]) = self.spacing {
+            if self.geometry == "Bar" {
+                return (dx * dy * dz, [dy * dz, dy * dz, 0., 0., 0., 0.]);
+            }
             let z = if self.geometry == "Plate" {
                 0.
             } else {
@@ -415,6 +418,7 @@ impl Cell {
 }
 
 impl Session {
+    #[cfg(test)]
     pub(super) fn from_case(case: &super::Case, spacing: [f64; 3], n: usize) -> Option<Self> {
         Input {
             loads: None,
@@ -734,22 +738,6 @@ extern "C" fn hs_memory(nx: u32, ny: u32, nz: u32, qr: bool) -> f64 {
 
 // The caller owns a single session handle. All buffers must remain valid for
 // the call. Never retain a pointer into managed memory.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn hs_new(bytes: *const u8, len: usize, step: *mut f64) -> *mut Session {
-    if bytes.is_null() || step.is_null() {
-        return std::ptr::null_mut();
-    }
-    std::panic::catch_unwind(|| {
-        let input: Input =
-            serde_json::from_slice(unsafe { std::slice::from_raw_parts(bytes, len) }).ok()?;
-        let s = input.build()?;
-        unsafe { *step = s.dt };
-        Some(Box::into_raw(Box::new(s)))
-    })
-    .ok()
-    .flatten()
-    .unwrap_or(std::ptr::null_mut())
-}
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_step(
     handle: *mut Session,
