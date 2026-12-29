@@ -1,0 +1,90 @@
+name: HeatSim packages
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version (X.Y.Z), defaults to core/Cargo.toml
+        required: false
+        type: string
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            rid: win-x64
+          - os: ubuntu-24.04
+            rid: linux-x64
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+          - os: macos-15
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm rpm2cpio cpio dpkg-dev desktop-file-utils
+          desktop-file-validate packaging/heatsim.desktop
+      - name: Build, test and package
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.rid }}
+        run: |
+          rustup default stable
+          if [[ $GITHUB_REF_TYPE == tag ]]; then VERSION=${GITHUB_REF_NAME#v}; fi
+          bash package.sh ${VERSION:+"$VERSION"}
+          cd dist
+          if [[ $TARGET == osx-arm64 ]]; then
+            shasum -a 256 -c *-"$TARGET".sha256
+          else
+            sha256sum -c *-"$TARGET".sha256
+          fi
+      - name: Check extracted application files
+        shell: bash
+        run: |
+          mkdir verify
+          case "$RUNNER_OS" in
+            Windows)
+              /c/Windows/System32/tar.exe -xf dist/*.zip -C verify
+              test -s verify/HeatSim/HeatSim.exe
+              test -s verify/HeatSim/heat_solver_rs.dll
+              test -s verify/HeatSim/coreclr.dll
+              ;;
+            macOS)
+              ditto -x -k dist/*.zip verify
+              codesign --verify --strict verify/HeatSim.app
+              test -s verify/HeatSim.app/Contents/Resources/libhostpolicy.dylib
+              test -s verify/HeatSim.app/Contents/Resources/libheat_solver_rs.dylib
+              ;;
+            Linux)
+              dpkg-deb -x dist/*.deb verify/deb
+              mkdir verify/rpm
+              rpm2cpio dist/*.rpm | (cd verify/rpm && cpio -id)
+              for root in verify/deb verify/rpm; do
+                test -x "$root/opt/heatsim/HeatSim"
+                test -s "$root/opt/heatsim/libheat_solver_rs.so"
+                test -s "$root/opt/heatsim/libcoreclr.so"
+                test -s "$root/usr/share/applications/heatsim.desktop"
+              done
+              ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HeatSim-${{ matrix.rid }}
+          path: dist/HeatSim-*
+          if-no-files-found: error
+          compression-level: 0
