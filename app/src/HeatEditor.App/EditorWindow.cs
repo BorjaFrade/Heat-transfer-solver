@@ -13,6 +13,7 @@ public partial class EditorWindow : Window
     Button restart = null!, stop = null!;
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
     readonly string[] presets = ["hole", "sink", "bridge", "bracket", "heater", "chip"];
+    readonly string[] round = ["rod", "heated-rod", "pipe", "insulated-pipe", "ball", "hollow-sphere"];
     readonly string[] edges = ["left", "right", "top", "bottom", "front", "back"];
     public EditorWindow()
     {
@@ -55,8 +56,9 @@ public partial class EditorWindow : Window
         var examples = Btn(L("examples"), () => { }, L("examples") + "  ▾");
         examples.Background = PanelColor;
         var menu = new MenuFlyout();
-        foreach (var id in presets)
+        foreach (var id in presets.Concat(round))
         {
+            if (id == round[0]) menu.Items.Add(new Separator());
             var item = Named(new MenuItem { Header = L(id) }, L(id));
             item.Click += (_, _) => Preset(id);
             menu.Items.Add(item);

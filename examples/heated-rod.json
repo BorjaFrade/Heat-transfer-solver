@@ -1,0 +1,154 @@
+{
+  "materials": {
+    "slot5": {
+      "name": "Stainless steel AISI 302",
+      "conductivity": 15.1,
+      "density": 8060,
+      "specific_heat": 480,
+      "color": "#B7C7D1",
+      "reference_c": 26.85,
+      "source": "Moran et al., Engineering Thermodynamics, 9th ed., Table A-19"
+    }
+  },
+  "version": 7,
+  "drawing": {
+    "outline": {
+      "fixed_temperature": null,
+      "path": [
+        {
+          "id": 0,
+          "start": {
+            "x": 10,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 360,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 20,
+                "h": 1000,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        }
+      ],
+      "spacing": null,
+      "circle": true,
+      "x": 10,
+      "y": 10,
+      "w": 10,
+      "h": 0,
+      "material": "slot5"
+    },
+    "thickness_mm": 1000,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 3,
+      "edge": null,
+      "hole": null
+    },
+    "snap_mm": 1,
+    "per_metre": false,
+    "sources": [
+      {
+        "power": 10000000,
+        "total": false,
+        "region": -1,
+        "a": null,
+        "b": null,
+        "from": 0,
+        "to": null
+      }
+    ]
+  },
+  "settings": {
+    "geometry": {
+      "type": "Plate",
+      "inner_radius": 0,
+      "depth_mm": 0,
+      "layers": 5
+    },
+    "mesh": {
+      "level": "Normal",
+      "spacing_mm": 1.6666666666666667
+    },
+    "time": {
+      "mode": "Automatic",
+      "accuracy": "Normal",
+      "dt": 0,
+      "integrator": "BDF2",
+      "linear_solver": "Automatic",
+      "end": 0,
+      "steady_rate": 0.001
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "domain": {
+    "size_mm": [
+      20,
+      20
+    ],
+    "material": "slot5"
+  },
+  "initial_temperature": 20,
+  "shapes": [],
+  "boundaries": {
+    "left": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "right": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "top": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "bottom": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "front": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "back": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    }
+  },
+  "probes": [
+    {
+      "name": "A",
+      "color": "#B02A5F",
+      "position": [
+        10,
+        10
+      ]
+    },
+    {
+      "name": "B",
+      "color": "#3986AB",
+      "position": [
+        20,
+        10
+      ]
+    }
+  ]
+}

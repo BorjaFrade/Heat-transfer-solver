@@ -160,6 +160,16 @@ public partial class EditorWindow
             await Task.Delay(200); Capture("probes");
             vm.RemoveProbe(2);
             Console.WriteLine("Steady state probe reconstruction verified.");
+            foreach (var id in round)
+            {
+                Preset(id);
+                watch.Restart();
+                while (vm.Running && watch.Elapsed.TotalSeconds < 20) await Task.Delay(40);
+                if (vm.Frame is not { Finished: true, Error: null }) throw new InvalidOperationException(id + " failed: " + vm.Frame?.Error);
+                if (vm.Traces.Any(t => t.Count < 20)) throw new InvalidOperationException(id + " lost its history.");
+                await Task.Delay(180); Capture(id);
+                Console.WriteLine(id + " verified.");
+            }
             foreach (var kind in new[] { GeometryKind.Block, GeometryKind.Bar, GeometryKind.Cylinder, GeometryKind.Sphere })
             {
                 var test = EditorViewModel.Example("hole") with

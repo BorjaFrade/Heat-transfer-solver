@@ -93,6 +93,18 @@ a finite stop time to study them.
 
 Try [the L bracket](../examples/bracket.json), [line heater](../examples/heater.json),
 [5 W chip](../examples/chip.json) or [convective heat sink](../examples/sink.json).
+Round parts have their own group in **Examples**. All of them have an exact
+solution, which the tests compare with the program.
+
+| Example | Part | Heat transfer | Result |
+|---|---|---|---|
+| [Solid cylinder](../examples/rod.json) | Carbon steel, Ø 50 mm | From 600 °C into oil at 40 °C, h = 600 | Centre 161.1 °C after 120 s |
+| [Heated cylinder](../examples/heated-rod.json) | Stainless steel, Ø 20 mm | 10 MW/m³ inside, water at 20 °C, h = 1000 | Centre 86.6 °C, surface 70 °C |
+| [Pipe](../examples/pipe.json) | Carbon steel, Ø 50 / 40 mm | Water at 80 °C, still air at 20 °C | Loses 93.0 W/m |
+| [Insulated pipe](../examples/insulated-pipe.json) | The same pipe with 30 mm of glass fiber | Steam at 150 °C, still air at 20 °C | Loses 34.4 W/m, surface 29.9 °C |
+| [Solid sphere](../examples/ball.json) | Glass, Ø 40 mm | From 300 °C in air at 20 °C, h = 50 | Centre 34.7 °C after 900 s |
+| [Hollow sphere](../examples/hollow-sphere.json) | Polystyrene foam, Ø 220 / 160 mm | Ice water inside, air at 25 °C | Gains 3.36 W |
+
 Choose **Heat flux** to see in-plane flux magnitude and arrows. Open
 **Energy balance** for signed heat rates and storage. Side labels give the
 region number (zero for the base), side and portion. W/m divides rates by
