@@ -157,3 +157,5 @@ The December 2026 release includes a native net10.0 target. HeatSim converts
 the resulting document to editable contours and saves those in the case.
 
 See also the [material data and sources](app/docs/materials.md).
+
+The isolated [3D decision probes](app/docs/decisions/geometry.md) use Apache-2.0 truck-stepio to check STEP units and the existing Avalonia/Skia stack for rendering. Neither STEP prototype ships.
