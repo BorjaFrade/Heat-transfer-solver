@@ -29,6 +29,16 @@ public static class Export
     public static void Field(string path, Plate p, Frame f)
     {
         using var w = new StreamWriter(path);
+        if (p.Imported is {} solid)
+        {
+            w.WriteLine("X [mm],Y [mm],Z [mm],Body,Temperature [°C]");
+            for(int i=0;i<p.Count;i++) if(solid.Grid.Cells[i]>=0)
+            {
+                var q=p.Center(i);
+                w.WriteLine(Invariant($"{q.X},{q.Y},{q.Z},{solid.Grid.Cells[i]+1},{f.Temperature[i]}"));
+            }
+            return;
+        }
         if (f.Grid is not { } g)
         {
             w.WriteLine((p.Radial ? "Radius" : "X") + " [mm],Temperature [°C]");
@@ -55,10 +65,11 @@ public static class Export
         bool direct = f.Steady && f.Time == 0;
         string method = direct ? $"Steady state / {(p.Nz>1?"CG":"Cholesky")}" :
             p.Options.Scheme == Integrator.Explicit ? "Forward Euler" : $"{p.Options.Scheme} / {p.Options.Method}";
-        w.WriteLine($"# HeatSim · {p.Options.Geometry}\n\n{p.SpacingText} · {p.Base} · {method}");
+        var materials=p.Imported is {} solid?string.Join(", ",solid.File.Bodies.Select(m=>p.Spec(m).Name)):p.Base.ToString();
+        w.WriteLine($"# HeatSim · {(p.Imported==null?p.Options.Geometry.ToString():"Imported solid")}\n\n{p.SpacingText} · {materials} · {method}");
         w.WriteLine(Invariant($"\n{f.Temperature.Length} nodes or cells, {p.Nz} layers, t = {f.Time} s, initial temperature {p.Initial} °C."));
         w.WriteLine("\n## Energy balance (W, positive inward)\n");
-        if (f.Grid is null)
+        if (f.Grid is null && p.Imported==null)
         {
             for (int i=0;i<2;i++) w.WriteLine(Invariant($"- End {i+1} {f.Flux[i]} W"));
             w.WriteLine(Invariant($"- Net end input {f.Flux.Sum()} W (excludes internal loads and fixed cells)"));
@@ -105,6 +116,7 @@ public static class Export
 
     public static void Vtu(string path, Plate p, Frame frame)
     {
+        if(p.Imported!=null) {VoxelVtu(path,p,frame);return;}
         var g = frame.Grid ?? throw new InvalidDataException("A triangular mesh is required.");
         int n=g.Points.Length;
         bool block = p.Options.Geometry == GeometryKind.Block;
@@ -187,6 +199,39 @@ public static class Export
             w.WriteLine(Invariant($"{k*(tb*s-tc*v)/det} {k*(u*tc-r*tb)/det} {k*dz}"));
         }
         End();
+        w.WriteLine("</CellData></Piece></UnstructuredGrid></VTKFile>");
+    }
+
+    static void VoxelVtu(string path,Plate p,Frame frame)
+    {
+        var solid=p.Imported!;
+        var cells=solid.Grid.Cells;
+        int n=solid.Grid.Counts.Sum(),nx=p.Nx+1,plane=nx*(p.Ny+1);
+        using var w=new StreamWriter(path);
+        w.WriteLine("""<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian"><UnstructuredGrid>""");
+        w.WriteLine($"""<Piece NumberOfPoints="{plane*(p.Nz+1)}" NumberOfCells="{n}">""");
+        w.WriteLine("""<Points><DataArray type="Float64" NumberOfComponents="3" format="ascii">""");
+        double h=p.Cell/1000;
+        for(int z=0;z<=p.Nz;z++)for(int y=0;y<=p.Ny;y++)for(int x=0;x<=p.Nx;x++)
+            w.WriteLine(Invariant($"{x*h} {y*h} {z*h}"));
+        w.WriteLine("</DataArray></Points><Cells>");
+        void ArrayData(string name,string type,Func<int,int,string> value)
+        {
+            w.WriteLine($"""<DataArray Name="{name}" type="{type}" format="ascii">""");
+            int j=0;
+            for(int i=0;i<cells.Length;i++)if(cells[i]>=0)w.WriteLine(value(i,++j));
+            w.WriteLine("</DataArray>");
+        }
+        ArrayData("connectivity","Int32",(i,_)=>{
+            int a=i%p.Nx+nx*(i/p.Nx%p.Ny)+plane*(i/p.Plane),b=a+plane;
+            return $"{a} {a+1} {a+nx+1} {a+nx} {b} {b+1} {b+nx+1} {b+nx}";
+        });
+        ArrayData("offsets","Int32",(_,j)=>(8*j).ToString());
+        ArrayData("types","UInt8",(_,_)=>"12");
+        w.WriteLine("""</Cells><CellData Scalars="Temperature_C">""");
+        ArrayData("Temperature_C","Float64",(i,_)=>Number(frame.Temperature[i]));
+        ArrayData("Body","Int32",(i,_)=>(cells[i]+1).ToString());
+        ArrayData("Material","Int32",(i,_)=>((int)solid.At(i)).ToString());
         w.WriteLine("</CellData></Piece></UnstructuredGrid></VTKFile>");
     }
 }

@@ -93,4 +93,24 @@ public class SolidTests(Xunit.Abstractions.ITestOutputHelper log)
             Assert.True(Math.Abs(b.Values.Sum()-2*b["Stored"])<1e-5);
         }
     }
+
+    [Fact]
+    public void HexahedraExcludeVoid()
+    {
+        var p=Wall(true);
+        var path=Path.GetTempFileName();
+        try
+        {
+            Export.Vtu(path,p,Equilibrium.Solve(p));
+            var piece=System.Xml.Linq.XDocument.Load(path).Descendants("Piece").Single();
+            Assert.Equal("8000",piece.Attribute("NumberOfCells")!.Value);
+            string[] Values(string key)=>piece.Descendants("DataArray").Single(a=>a.Attribute("Name")?.Value==key).Value
+                .Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(64000,Values("connectivity").Length);
+            Assert.Equal(8000,Values("Temperature_C").Length);
+            Assert.Equal(4000,Values("Body").Count(b=>b=="2"));
+            Assert.All(Values("types"),t=>Assert.Equal("12",t));
+        }
+        finally { File.Delete(path); }
+    }
 }

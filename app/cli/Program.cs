@@ -13,11 +13,11 @@ try
     options.RemoveRange(index,2);
     if (options.Any(x => x is not ("--steady" or "--vtk" or "--csv" or "--report")))
         throw new InvalidDataException("Unknown option.");
-    var p = CaseFile.Read(File.ReadAllText(args[1]),out bool replaced);
-    if (replaced) Console.Error.WriteLine("Unknown legacy integrator. Using BDF2.");
-    bool vtk = options.Contains("--vtk"), csv = options.Contains("--csv");
     using var cancel = new CancellationTokenSource();
     Console.CancelKeyPress += (_,e) => { e.Cancel = true; cancel.Cancel(); };
+    var p = CaseFile.Read(File.ReadAllText(args[1]),out bool replaced,cancel.Token);
+    if (replaced) Console.Error.WriteLine("Unknown legacy integrator. Using BDF2.");
+    bool vtk = options.Contains("--vtk"), csv = options.Contains("--csv");
     var history = new FieldHistory();
     var samples = new List<(double,double[])>();
     void Record(Frame f)
@@ -33,7 +33,7 @@ try
     }
     else
     {
-        using IThermalSolver solver = p.OneDimensional ? new Solver(p,cancel:cancel.Token) : new PlanarSolver(p,cancel.Token);
+        using IThermalSolver solver = p.UsesCells ? new Solver(p,cancel:cancel.Token) : new PlanarSolver(p,cancel.Token);
         if (solver is PlanarSolver planar && planar.Grid.Unbounded && p.Options.FinalTime == 0)
             throw new ArithmeticException("Unbounded source. Set a finite end time.");
         Record(solver.Snapshot());
@@ -51,7 +51,8 @@ try
     if (csv) Export.Probes(Output("probes.csv"),p,samples);
     if (vtk && !p.OneDimensional) Export.Series(Output("series.pvd"),p,history.Frames(frame));
     if (options.Contains("--report")) Export.Report(Output("report.md"),p,frame);
-    Console.WriteLine($"{frame.Time:G10} s, {frame.Temperature.Length} values, maximum {frame.Temperature.Max():G12} °C");
+    var temperatures=p.Imported is {} solid?frame.Temperature.Where((_,i)=>solid.Grid.Cells[i]>=0).ToArray():frame.Temperature;
+    Console.WriteLine($"{frame.Time:G10} s, {temperatures.Length} values, maximum {temperatures.Max():G12} °C");
     if (frame.OutsideRange) Console.Error.WriteLine("Warning: temperature outside physical bounds.");
     return 0;
 }
