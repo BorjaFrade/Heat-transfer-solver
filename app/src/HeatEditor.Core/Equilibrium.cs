@@ -24,7 +24,7 @@ public static class Equilibrium
         }
         var selected = method ?? (plate.Nz > 1 ? LinearMethod.CG : LinearMethod.Cholesky);
         var p = plate with { Options = plate.Options with { Scheme = Integrator.Implicit, Method = selected } };
-        using IThermalSolver solver = p.OneDimensional ? new Solver(p) : new PlanarSolver(p,token);
+        using IThermalSolver solver = p.UsesCells ? new Solver(p,cancel:token) : new PlanarSolver(p,token);
         var code = solver is Solver cells ? hs_steady(cells.Handle, flag, Report)
             : hs_planar_steady(((PlanarSolver)solver).Handle, flag, Report);
         token.ThrowIfCancellationRequested();

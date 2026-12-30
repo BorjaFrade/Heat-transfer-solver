@@ -891,13 +891,23 @@ unsafe extern "C" fn hs_snapshot(handle: *const Session, t: *mut f64, flux: *mut
         }
     }
 }
-// One slot per zone, followed by fixed reactions and internal loads.
+// One slot per zone, followed by storage, fixed reactions and internal loads.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_zone_flux(handle: *const Session, out: *mut f64, n: usize) {
     if n == 0 {
         return;
     }
     let s = unsafe { &*handle };
+    if s.h1 > 0. && n >= 3 {
+        let (gamma, a, b) = s.weights;
+        let stored = block_sum(s.t.len(), |i| {
+            let delta = gamma * s.prev[i] - a * s.older[i] - b * s.work[i];
+            s.rows[i].mass * delta / s.h1
+        });
+        unsafe {
+            *out.add(n - 3) = stored;
+        }
+    }
     for &(side, i, g, v) in &s.faces {
         let j = if side == usize::MAX {
             n - 1
@@ -910,7 +920,15 @@ unsafe extern "C" fn hs_zone_flux(handle: *const Session, out: *mut f64, n: usiz
         };
         if j < n {
             unsafe {
-                *out.add(j) += if g == 0. { v } else { g * (v - s.t[i]) };
+                let t = s.t[i]
+                    - if s.order == 0 && s.h1 > 0. {
+                        s.prev[i]
+                    } else if s.extrapolated {
+                        s.rhs[i]
+                    } else {
+                        0.
+                    };
+                *out.add(j) += if g == 0. { v } else { g * (v - t) };
             }
         }
     }
@@ -1062,4 +1080,53 @@ unsafe extern "C" fn hs_cells(
     .ok()
     .flatten()
     .unwrap_or(std::ptr::null_mut())
+}
+
+#[cfg(test)]
+pub(crate) fn shell_test(grid: crate::solid::Grid, inner: usize) -> f64 {
+    extern "C" fn ignore(_: usize) {}
+    let n = grid.cells.len();
+    let mut laws = vec![(2, 20., 10., 0.); 2];
+    laws[inner] = (2, 100., 20., 0.);
+    let mut solver = Input {
+        surface: Some(SurfaceLoads {
+            faces: grid.faces,
+            laws,
+            ..Default::default()
+        }),
+        loads: None,
+        dims: grid.dims,
+        dx: 0.001,
+        spacing: None,
+        geometry: "Block".into(),
+        radius: 0.,
+        edges: vec![(0, 0., 0.); 6],
+        k: grid
+            .cells
+            .iter()
+            .map(|&i| if i < 0 { 0. } else { 45. })
+            .collect(),
+        capacity: vec![3.75e6; n],
+        initial: vec![20.; n],
+        fixed: vec![false; n],
+        dt: 0.,
+        end: 0.,
+        order: 1,
+        accuracy: 0.1,
+        method: "Automatic".into(),
+    }
+    .build()
+    .unwrap();
+    solver
+        .equilibrium(&Control {
+            flag: &AtomicBool::new(false),
+            report_fn: ignore,
+        })
+        .unwrap();
+    let mut q = [0.; 4];
+    unsafe {
+        hs_zone_flux(&solver, q.as_mut_ptr(), 4);
+    }
+    assert!((q[0] + q[1]).abs() < 1e-7);
+    q[inner]
 }
