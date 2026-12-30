@@ -170,6 +170,19 @@ public partial class EditorWindow
                 await Task.Delay(180); Capture(id);
                 Console.WriteLine(id + " verified.");
             }
+            Preset("chip"); vm.Stop(); openSource = 0; vm.Select(0);
+            foreach (var type in Enum.GetValues<VariationKind>())
+            {
+                await Task.Delay(150);
+                var overTime = this.GetVisualDescendants().OfType<ComboBox>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == L("overTime"));
+                overTime.SelectedIndex = 1 + (int)type;
+                if (vm.Model.Sources[0].Variation is not { Valid: true } v || v.Type != type || v.Periodic && vm.Model.Options.FinalTime == 0)
+                    throw new InvalidOperationException(type + " source was not applied.");
+                await Task.Delay(150); Capture("source-" + type.ToString().ToLowerInvariant());
+            }
+            for (int i = 0; i < 4; i++) vm.Undo(false);
+            if (vm.Model.Sources[0].Variation != null || vm.Model.Options.FinalTime != 0) throw new InvalidOperationException("Source undo failed.");
+            Console.WriteLine("Variable sources verified.");
             foreach (var kind in new[] { GeometryKind.Block, GeometryKind.Bar, GeometryKind.Cylinder, GeometryKind.Sphere })
             {
                 var test = EditorViewModel.Example("hole") with

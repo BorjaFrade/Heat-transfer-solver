@@ -91,6 +91,23 @@ unit when changing modes. Blocks accept a depth interval for a point or
 line. A warning identifies isolated loads with no steady solution. Use
 a finite stop time to study them.
 
+**Over time** makes the power of a source change during the run. The small
+graph shows the resulting curve.
+
+| Choice | Use it for | Values |
+|---|---|---|
+| Constant | A steady load | Power |
+| Table | Measured or custom curves | One time and one power per row |
+| On and off | Duty cycles | Power, lowest power, time on, period |
+| Sine wave | Daily or periodic loads | Power, lowest power, period |
+| Gradual shutdown | Residual heat | Power, lowest power, time constant, start |
+
+Type or paste the table rows and choose **Apply table**, or use **Load file…**
+with a CSV, text or JSON file. Two rows with the same time make a jump. Columns
+copied from a spreadsheet work, also with decimal commas. The same curves can be
+written in the [case file](docs/file-format.md#heat-sources-that-vary-with-time).
+Sources that repeat need a final time.
+
 Try [the L bracket](../examples/bracket.json), [line heater](../examples/heater.json),
 [5 W chip](../examples/chip.json) or [convective heat sink](../examples/sink.json).
 Round parts have their own group in **Examples**. All of them have an exact
