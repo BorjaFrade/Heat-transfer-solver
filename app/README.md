@@ -122,6 +122,22 @@ solution, which the tests compare with the program.
 | [Solid sphere](../examples/ball.json) | Glass, Ø 40 mm | From 300 °C in air at 20 °C, h = 50 | Centre 34.7 °C after 900 s |
 | [Hollow sphere](../examples/hollow-sphere.json) | Polystyrene foam, Ø 220 / 160 mm | Ice water inside, air at 25 °C | Gains 3.36 W |
 
+The last group has sources that change with time.
+
+| Example | Part | Heat source | Highest temperature |
+|---|---|---|---|
+| [Reactor fuel pebble](../examples/pebble.json) | Graphite sphere, Ø 60 mm, with fuel in the inner 50 mm | 595 W, then residual heat after shutdown | Centre 563 °C in helium at 500 °C |
+| [Hollow fuel rod](../examples/fuel-rod.json) | Uranium dioxide tube, helium gap and zirconium cladding, Ø 9.1 mm | 15.7 kW/m in two steps, then shutdown | Fuel 851 °C in water at 305 °C |
+| [Processor and heat sink](../examples/processor.json) | Section through a board, chip, thermal grease and finned aluminum | 35 W for 2 min, 5 W for 2 min | Chip 65.6 °C in air at 25 °C |
+
+The pebble follows the [HTR-PM reference model](https://virtualtestbed.inl.gov/htgr/htr-pm/core-multiphysics/model-description.html)
+(250 MW over 420,000 pebbles) and the rod the VVER-1000
+[dimensions](https://koreascience.kr/article/JAKO201711553399035.pdf) and
+[average load](https://data.epo.org/publication-server/rest/v1.2/patents/EP0986068NWA1/document.pdf).
+Film coefficients, graphite and helium properties are nominal values. Properties
+do not change with temperature, so use these cases to learn and compare, not for
+design. The processor is a section, so heat does not spread along its 40 mm depth.
+
 Choose **Heat flux** to see in-plane flux magnitude and arrows. Open
 **Energy balance** for signed heat rates and storage. Side labels give the
 region number (zero for the base), side and portion. W/m divides rates by

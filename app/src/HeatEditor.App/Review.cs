@@ -160,13 +160,14 @@ public partial class EditorWindow
             await Task.Delay(200); Capture("probes");
             vm.RemoveProbe(2);
             Console.WriteLine("Steady state probe reconstruction verified.");
-            foreach (var id in round)
+            foreach (var id in round.Concat(variable))
             {
                 Preset(id);
                 watch.Restart();
                 while (vm.Running && watch.Elapsed.TotalSeconds < 20) await Task.Delay(40);
                 if (vm.Frame is not { Finished: true, Error: null }) throw new InvalidOperationException(id + " failed: " + vm.Frame?.Error);
                 if (vm.Traces.Any(t => t.Count < 20)) throw new InvalidOperationException(id + " lost its history.");
+                if (id == "fuel-rod" && vm.Traces[0].Max(t => t.Value) < 845) throw new InvalidOperationException("The history missed the highest temperature.");
                 await Task.Delay(180); Capture(id);
                 Console.WriteLine(id + " verified.");
             }

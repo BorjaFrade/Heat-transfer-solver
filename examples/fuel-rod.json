@@ -1,0 +1,336 @@
+{
+  "materials": {
+    "slot5": {
+      "name": "Zirconium alloy",
+      "conductivity": 16.5,
+      "density": 6520,
+      "specific_heat": 326,
+      "color": "#A9B4C2",
+      "reference_c": 327,
+      "source": "PNNL-29728 / MatLib, US NRC ML20099A090, Eq. 3-1 and 3-8, Table 3-2 at 600 K"
+    },
+    "slot6": {
+      "name": "Helium gap",
+      "conductivity": 0.28,
+      "density": 1.4,
+      "specific_heat": 5193,
+      "color": "#D7E7F2",
+      "reference_c": 427,
+      "source": "Nominal value for helium at 2 MPa and 700 K"
+    },
+    "slot7": {
+      "name": "Uranium dioxide, 95 % TD",
+      "conductivity": 3.4,
+      "density": 10412,
+      "specific_heat": 314,
+      "color": "#6B5D52",
+      "reference_c": 727,
+      "source": "PNNL-29728 / MatLib, US NRC ML20099A090, Eq. 2-1 and 2-5 at 1000 K"
+    }
+  },
+  "version": 7,
+  "drawing": {
+    "outline": {
+      "fixed_temperature": null,
+      "path": [
+        {
+          "id": 0,
+          "start": {
+            "x": 4.55,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 360,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 305,
+                "h": 35000,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        }
+      ],
+      "spacing": null,
+      "circle": true,
+      "x": 4.55,
+      "y": 4.55,
+      "w": 4.55,
+      "h": 0,
+      "material": "slot5"
+    },
+    "thickness_mm": 1000,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 3,
+      "edge": null,
+      "hole": null
+    },
+    "snap_mm": 1,
+    "per_metre": false,
+    "sources": [
+      {
+        "power": 15700,
+        "total": true,
+        "region": 1,
+        "a": null,
+        "b": null,
+        "from": 0,
+        "to": null,
+        "variation": {
+          "type": "Table",
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              30,
+              7850
+            ],
+            [
+              60,
+              7850
+            ],
+            [
+              75,
+              15700
+            ],
+            [
+              150,
+              15700
+            ],
+            [
+              150,
+              942
+            ],
+            [
+              240,
+              471
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "settings": {
+    "geometry": {
+      "type": "Plate",
+      "inner_radius": 0,
+      "depth_mm": 0,
+      "layers": 5
+    },
+    "mesh": {
+      "level": "Normal",
+      "spacing_mm": 0.7583333333333333
+    },
+    "time": {
+      "mode": "Automatic",
+      "accuracy": "Normal",
+      "dt": 0,
+      "integrator": "BDF2",
+      "linear_solver": "Automatic",
+      "end": 240,
+      "steady_rate": 0
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "domain": {
+    "size_mm": [
+      9.1,
+      9.1
+    ],
+    "material": "slot5"
+  },
+  "initial_temperature": 305,
+  "shapes": [
+    {
+      "type": "circle",
+      "material": "slot6",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 3.87,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 360,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Insulated",
+                  "value": 20,
+                  "h": 50,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": true,
+        "x": 4.55,
+        "y": 4.55,
+        "w": 3.87,
+        "h": 0,
+        "material": "slot6"
+      }
+    },
+    {
+      "type": "circle",
+      "material": "slot7",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 3.79,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 360,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Insulated",
+                  "value": 20,
+                  "h": 50,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": true,
+        "x": 4.55,
+        "y": 4.55,
+        "w": 3.79,
+        "h": 0,
+        "material": "slot7"
+      }
+    },
+    {
+      "type": "circle",
+      "material": "void",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 0.75,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 360,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Insulated",
+                  "value": 20,
+                  "h": 50,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": true,
+        "x": 4.55,
+        "y": 4.55,
+        "w": 0.75,
+        "h": 0,
+        "material": "Void"
+      }
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "right": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "top": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "bottom": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "front": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "back": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    }
+  },
+  "probes": [
+    {
+      "name": "Fuel hole",
+      "color": "#B02A5F",
+      "position": [
+        5.31,
+        4.55
+      ]
+    },
+    {
+      "name": "Fuel edge",
+      "color": "#DD7711",
+      "position": [
+        8.33,
+        4.55
+      ]
+    },
+    {
+      "name": "Clad inner",
+      "color": "#008C72",
+      "position": [
+        8.43,
+        4.55
+      ]
+    },
+    {
+      "name": "Clad outer",
+      "color": "#3986AB",
+      "position": [
+        9.1,
+        4.55
+      ]
+    }
+  ]
+}
