@@ -58,13 +58,7 @@ public partial class EditorWindow : Window
         var examples = Btn(L("examples"), () => { }, L("examples") + "  ▾");
         examples.Background = PanelColor;
         var menu = new MenuFlyout();
-        foreach (var id in presets.Concat(round).Concat(variable))
-        {
-            if (id == round[0] || id == variable[0]) menu.Items.Add(new Separator());
-            var item = Named(new MenuItem { Header = L(id) }, L(id));
-            item.Click += (_, _) => Preset(id);
-            menu.Items.Add(item);
-        }
+        AddExamples(menu.Items);
         examples.Flyout = menu;
         left.Children.Add(examples);
         foreach (var (key, icon) in new[]
@@ -76,8 +70,16 @@ public partial class EditorWindow : Window
             ("redo", "M15,4 L21,10 L15,16 M20,10 H9 A5,5 0 0 0 9,20 H13")
         })
         {
-            var b = Btn(L(key), () => Command(key), new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = Soft, StrokeThickness = 1.8, Width = 24, Height = 24 });
+            var b = Btn(L(key), () => { if (key != "new") Command(key); }, new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = Soft, StrokeThickness = 1.8, Width = 24, Height = 24 });
             b.Padding = new(6); b.Background = Brushes.Transparent;
+            if (key == "new")
+            {
+                var blank = Named(new MenuItem { Header = L("blank") }, L("blank"));
+                blank.Click += (_, _) => Command("new");
+                var from = Named(new MenuItem { Header = L("fromExample") }, L("fromExample"));
+                AddExamples(from.Items);
+                b.Flyout = new MenuFlyout { Items = { blank, from } };
+            }
             b.IsEnabled = key switch { "undo" => vm.History.CanUndo, "redo" => vm.History.CanRedo, _ => true };
             left.Children.Add(b);
         }
@@ -147,6 +149,16 @@ public partial class EditorWindow : Window
         inspector.Content = Card(Label(L("plate")));
         footer.Content = Card(Label(L("initial")));
         Populate(work, run);
+    }
+    void AddExamples(ItemCollection items)
+    {
+        foreach (var id in presets.Concat(round).Concat(variable))
+        {
+            if (id == round[0] || id == variable[0]) items.Add(new Separator());
+            var item = Named(new MenuItem { Header = L(id) }, L(id));
+            item.Click += (_, _) => Preset(id);
+            items.Add(item);
+        }
     }
     void Command(string key)
     {

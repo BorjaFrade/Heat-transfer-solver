@@ -216,7 +216,8 @@ Set the steady rate in °C/s or toggle the canvas grid in this section.
 
 ### Simulation
 
-Opening an example or a file only shows the part. **Simulate** starts the
+**New** starts from a blank part or from a copy of an example. Opening an
+example or a file only shows the part. **Simulate** starts the
 calculation and becomes **Pause**. Space does the same. A paused run keeps its
 field and probe history until **Resume**, and the square (**Stop**) discards it
 and returns to the initial temperature. Once the run reaches steady state or its
