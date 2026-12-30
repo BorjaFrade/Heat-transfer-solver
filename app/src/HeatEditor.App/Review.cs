@@ -23,6 +23,8 @@ public partial class EditorWindow
         {
             ((Control)Content!).IsHitTestVisible = false;
             RequestedThemeVariant = ThemeVariant.Light;
+            if (Environment.GetEnvironmentVariable("HEATSIM_SOLID")=="1")
+            { await ReviewSolid(directory,(name,window)=>Capture(name,window));Close();return; }
             vm.Mode(false);
             await Task.Delay(500);
             Capture("geometry");
