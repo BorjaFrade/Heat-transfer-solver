@@ -88,6 +88,7 @@ public partial class EditorViewModel
     public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }
     public bool HasSession => session != null;
     public bool Running => session is { Paused: false } && Frame?.Finished != true;
+    (double Min, double Max) seen = (double.PositiveInfinity, double.NegativeInfinity);
     public (double Min, double Max) Range
     {
         get
@@ -101,6 +102,8 @@ public partial class EditorViewModel
             {
                 lo = Math.Min(lo, point.Temperature); hi = Math.Max(hi, point.Temperature);
             }
+            // Keep one scale for the whole run, also after the part cools down.
+            lo = Math.Min(lo, seen.Min); hi = Math.Max(hi, seen.Max);
             if (Frame is { Error: null } activeFrame) { lo = Math.Min(lo, activeFrame.Temperature.Min()); hi = Math.Max(hi, activeFrame.Temperature.Max()); }
             return (lo, Math.Max(lo + 1, hi));
         }
@@ -117,6 +120,7 @@ public partial class EditorViewModel
     {
         session?.Cancel(); session = null; Frame = null;
         InvalidateGrid();
+        seen = (double.PositiveInfinity, double.NegativeInfinity);
         history.Clear(); SliceIndex = Math.Min(SliceIndex, Model.Nz - 1);
         Traces = Model.Probes.Select(_ => new List<(double Time, double Value)>()).ToArray();
     }
@@ -169,6 +173,7 @@ public partial class EditorViewModel
     {
         if (Direct || sample.Error != null) return;
         history.Add(sample.Time, sample.Temperature);
+        seen = (Math.Min(seen.Min, sample.Temperature.Min()), Math.Max(seen.Max, sample.Temperature.Max()));
         for (int i=0; i<Traces.Length; i++)
         {
             var point = Model.Probes[i];
