@@ -33,6 +33,9 @@ sealed class Session(Plate plate, Playback speed, bool direct)
             // steps, or the history would join the start to the end with a line.
             int size = Math.Max(1, solver.Grid?.Points.Length * plate.Nz ?? plate.Count);
             int earlyLimit = Math.Max(Math.Min(12, 4_000_000 / size), Math.Min(512, 1_000_000 / size));
+            // Later changes, such as the end of a pulse, can also fall between two
+            // paints. Sample the whole run evenly, with fewer fields when they are large.
+            double spacing = plate.Options.FinalTime / Math.Clamp(8_000_000 / size, 1, 400), due = spacing;
             while (!stop.IsCancellationRequested)
             {
                 if (Paused)
@@ -49,11 +52,13 @@ sealed class Session(Plate plate, Playback speed, bool direct)
                 }
                 if (stop.IsCancellationRequested) break;
                 bool emit = paint.Elapsed.TotalMilliseconds >= 1000.0 / 30 || solver.Finished;
-                if (emit || samples < earlyLimit)
+                bool sample = spacing > 0 && solver.Time >= due;
+                if (sample) due = solver.Time + spacing;
+                if (emit || sample || samples < earlyLimit)
                 {
                     var next = solver.Snapshot();
                     if (emit) { Latest = next; paint.Restart(); }
-                    else if (samples < earlyLimit) Early.Enqueue(next);
+                    else Early.Enqueue(next);
                     samples++;
                     if (next.Finished) break;
                 }
