@@ -1,0 +1,230 @@
+{
+  "materials": {
+    "slot5": {
+      "name": "Glass fiber insulation",
+      "conductivity": 0.036,
+      "density": 105,
+      "specific_heat": 795,
+      "color": "#ECCE7F",
+      "reference_c": 26.85,
+      "source": "Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., Table A.3, organic bonded"
+    },
+    "slot6": {
+      "name": "Carbon steel, plain",
+      "conductivity": 60.5,
+      "density": 7854,
+      "specific_heat": 434,
+      "color": "#8992A1",
+      "reference_c": 26.85,
+      "source": "Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., Table A.1"
+    }
+  },
+  "version": 7,
+  "drawing": {
+    "outline": {
+      "fixed_temperature": null,
+      "path": [
+        {
+          "id": 0,
+          "start": {
+            "x": 55,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 360,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 20,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        }
+      ],
+      "spacing": null,
+      "circle": true,
+      "x": 55,
+      "y": 55,
+      "w": 55,
+      "h": 0,
+      "material": "slot5"
+    },
+    "thickness_mm": 1000,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 3,
+      "edge": null,
+      "hole": null
+    },
+    "snap_mm": 1,
+    "per_metre": false,
+    "sources": []
+  },
+  "settings": {
+    "geometry": {
+      "type": "Plate",
+      "inner_radius": 0,
+      "depth_mm": 0,
+      "layers": 5
+    },
+    "mesh": {
+      "level": "Normal",
+      "spacing_mm": 9.166666666666666
+    },
+    "time": {
+      "mode": "Automatic",
+      "accuracy": "Normal",
+      "dt": 0,
+      "integrator": "BDF2",
+      "linear_solver": "Automatic",
+      "end": 0,
+      "steady_rate": 0.0001
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "domain": {
+    "size_mm": [
+      110,
+      110
+    ],
+    "material": "slot5"
+  },
+  "initial_temperature": 20,
+  "shapes": [
+    {
+      "type": "circle",
+      "material": "slot6",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 25,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 360,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Insulated",
+                  "value": 20,
+                  "h": 50,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": true,
+        "x": 55,
+        "y": 55,
+        "w": 25,
+        "h": 0,
+        "material": "slot6"
+      }
+    },
+    {
+      "type": "circle",
+      "material": "void",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 20,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 360,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 150,
+                  "h": 1000,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": true,
+        "x": 55,
+        "y": 55,
+        "w": 20,
+        "h": 0,
+        "material": "Void"
+      }
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "right": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "top": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "bottom": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "front": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "back": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    }
+  },
+  "probes": [
+    {
+      "name": "A",
+      "color": "#B02A5F",
+      "position": [
+        80,
+        55
+      ]
+    },
+    {
+      "name": "B",
+      "color": "#3986AB",
+      "position": [
+        110,
+        55
+      ]
+    }
+  ]
+}

@@ -13,6 +13,8 @@ public partial class EditorWindow : Window
     Button restart = null!, stop = null!;
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
     readonly string[] presets = ["hole", "sink", "bridge", "bracket", "heater", "chip"];
+    readonly string[] round = ["rod", "heated-rod", "pipe", "insulated-pipe", "ball", "hollow-sphere"];
+    readonly string[] variable = ["pebble", "fuel-rod", "processor"];
     readonly string[] edges = ["left", "right", "top", "bottom", "front", "back"];
     public EditorWindow()
     {
@@ -22,7 +24,7 @@ public partial class EditorWindow : Window
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.ico")));
         using var image = Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.png"));
         logo = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(image, 96);
-        Title = L("title"); Width = 1360; Height = 860; MinWidth = 960; MinHeight = 640;
+        Title = L("title"); Width = 1360; Height = 860; MinWidth = 1000; MinHeight = 640;
         FontFamily = new(Assets + "#Onest");
         FontSize = 14;
         var grid = new Grid { Margin = new(12), ColumnDefinitions = new("*,292"), RowDefinitions = new("46,*,132"), RowSpacing = 12, ColumnSpacing = 12 };
@@ -55,8 +57,9 @@ public partial class EditorWindow : Window
         var examples = Btn(L("examples"), () => { }, L("examples") + "  ▾");
         examples.Background = PanelColor;
         var menu = new MenuFlyout();
-        foreach (var id in presets)
+        foreach (var id in presets.Concat(round).Concat(variable))
         {
+            if (id == round[0] || id == variable[0]) menu.Items.Add(new Separator());
             var item = Named(new MenuItem { Header = L(id) }, L(id));
             item.Click += (_, _) => Preset(id);
             menu.Items.Add(item);
@@ -80,6 +83,7 @@ public partial class EditorWindow : Window
         left.Children.Add(ExportMenu());
         Place(top, left, 0);
         var right = Row(3);
+        right.Children.Add(Appearance.Switch());
         right.Children.Add(Btn(L("settings"), ConfigureSimulation));
         right.Children.Add(Btn(L("materials"), () => EditMaterial(false)));
         var modes = Row(0);
@@ -135,7 +139,7 @@ public partial class EditorWindow : Window
                 new TextBlock{Text=icon,FontSize=22,HorizontalAlignment=HorizontalAlignment.Center},Label(L(key=="rect"?"short":key),12)}
             });
             b.Background = Brushes.Transparent; b.Width = 64; b.Padding = new(1, 5);
-            b.IsEnabled = key == "polygon" ? !vm.Model.OneDimensional : key is "rect" or "circle" or "fit" || vm.Selection >= 0 || (key == "delete" && vm.PointIndex >= 0);
+            b.IsEnabled = vm.Model.Spherical && key is "polygon" or "rect" ? false : key == "polygon" ? !vm.Model.OneDimensional : key is "rect" or "circle" or "fit" || vm.Selection >= 0 || (key == "delete" && vm.PointIndex >= 0);
             dock.Children.Add(b);
         }
         var tools = Card(dock, 5, 16); tools.HorizontalAlignment = HorizontalAlignment.Left; tools.VerticalAlignment = VerticalAlignment.Center;

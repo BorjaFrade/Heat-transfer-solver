@@ -148,12 +148,13 @@ public partial class EditorWindow
         addPoint.FontSize = 12;
         addPoint.Background = Tint;
         addPoint.Foreground = Accent;
+        addPoint.IsVisible = !p.Spherical;
         Place(heading, addPoint, 1);
         Add(heading);
         if (!p.OneDimensional && i >= -1) Add(ContourPanel(p, i));
         if (vm.PlacingPoint) Add(Label(L("pointHint"), 13, true));
         var sides = new Grid { ColumnDefinitions = new("*,*"), RowDefinitions = new("Auto,Auto,Auto"), RowSpacing = 5, ColumnSpacing = 6 };
-        for (int j = p.OneDimensional ? 0 : 4; j < (p.OneDimensional ? 2 : 6); j++)
+        for (int j = p.OneDimensional ? 0 : 4; j < (p.OneDimensional ? 2 : p.Spherical ? 4 : 6); j++)
         {
             int side = j;
             var edge = p.Edges.ElementAtOrDefault(j) ?? new Edge();

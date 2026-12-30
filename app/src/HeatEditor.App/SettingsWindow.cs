@@ -55,6 +55,8 @@ sealed class SettingsWindow : Window
     readonly List<Button> shapes = [];
     readonly Button apply;
     GeometryKind kind;
+    // Tubes and cylinders are drawn as circles on a plate.
+    static readonly GeometryKind[] kinds = [GeometryKind.Bar, GeometryKind.Plate, GeometryKind.Block, GeometryKind.Sphere];
     Plate? candidate;
     bool ready;
     int revision;
@@ -82,11 +84,11 @@ sealed class SettingsWindow : Window
         var right = new StackPanel { Spacing = 8, Margin = new(0, 0, 8, 2) };
         Place(columns, new ScrollViewer { Content = right }, 1);
         var geo = Section(left, "geometry", ResetGeometry);
-        var types = new Grid { ColumnDefinitions = new("*,*,*,*,*"), ColumnSpacing = 4 };
-        string[] paths = ["M2 9H28V15H2Z", "M4 3H26V21H4Z", "M3 7H20V22H3ZM3 7L11 1H28V16L20 22M20 7L28 1", "M5 5A10 4 0 1 1 25 5A10 4 0 1 1 5 5M5 5V19A10 4 0 0 0 25 19V5", "M4 12A11 11 0 1 1 26 12A11 11 0 1 1 4 12M4 12Q15 20 26 12M15 1Q5 12 15 23"];
-        for (int i = 0; i < 5; i++)
+        var types = new Grid { ColumnDefinitions = new("*,*,*,*"), ColumnSpacing = 4 };
+        string[] paths = ["M2 9H28V15H2Z", "M4 3H26V21H4Z", "M3 7H20V22H3ZM3 7L11 1H28V16L20 22M20 7L28 1", "M4 12A11 11 0 1 1 26 12A11 11 0 1 1 4 12M4 12Q15 20 26 12M15 1Q5 12 15 23"];
+        for (int i = 0; i < kinds.Length; i++)
         {
-            var type = (GeometryKind)i;
+            var type = kinds[i];
             var caption = L("shape" + type);
             var icon = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(paths[i]), Width = 30, Height = 24, Stroke = Accent, StrokeThickness = 1.6, HorizontalAlignment = HorizontalAlignment.Center };
             var label = Label(caption, 12); label.HorizontalAlignment = HorizontalAlignment.Center;
@@ -98,8 +100,9 @@ sealed class SettingsWindow : Window
         var dims = Pair(geo);
         width = Number(dims[0], "widthMm", p.Width, "widthHint");
         height = Number(dims[1], "heightMm", p.Height, "heightHint");
-        inner = Number(dims[0], "inner", opt.InnerRadius, "innerHint");
-        outer = Number(dims[1], "outerMm", opt.InnerRadius + p.Width, "outerHint");
+        double cavity = p.Spherical ? p.Shapes.Where(s => s.Material == Material.Void).Select(s => s.W).DefaultIfEmpty().Min() : 0;
+        outer = Number(dims[0], p.Radial ? "outerMm" : "outerDiameter", p.Radial ? opt.InnerRadius + p.Width : 2 * (p.Outline is { Circle: true } o ? o.W : Math.Min(p.Width, p.Height) / 2), p.Radial ? "outerHint" : "diameterHint");
+        inner = Number(dims[1], p.Radial ? "inner" : "innerDiameter", p.Radial ? opt.InnerRadius : 2 * cavity, p.Radial ? "innerHint" : "cavityHint");
         var extra = Pair(geo);
         initial = Number(extra[0], "startTemp", p.Initial, "startHint");
         depth = Number(extra[1], "depthMm", kind == GeometryKind.Block ? p.Depth : 10, "depthHint");
@@ -244,17 +247,19 @@ sealed class SettingsWindow : Window
         candidate = null; accept.IsChecked = false;
         removed.IsVisible = accept.IsVisible = false;
         EnableApply();
-        bool radial = kind is GeometryKind.Cylinder or GeometryKind.Sphere;
+        bool sphere = kind == GeometryKind.Sphere && !original.Radial;
+        bool strip = kind == original.Options.Geometry && original.Radial;
         bool block = kind == GeometryKind.Block;
-        bool single = kind == GeometryKind.Bar || radial;
-        for (int i = 0; i < 5; i++)
+        bool single = kind == GeometryKind.Bar || strip;
+        for (int i = 0; i < kinds.Length; i++)
         {
-            shapes[i].Background = i == (int)kind ? Tint : Field;
-            shapes[i].BorderBrush = i == (int)kind ? Accent : Line;
-            shapes[i].BorderThickness = new(i == (int)kind ? 2 : 1);
+            bool chosen = kinds[i] == kind && !strip;
+            shapes[i].Background = chosen ? Tint : Field;
+            shapes[i].BorderBrush = chosen ? Accent : Line;
+            shapes[i].BorderThickness = new(chosen ? 2 : 1);
         }
-        fields[inner].IsVisible = fields[outer].IsVisible = radial;
-        fields[width].IsVisible = !radial; fields[height].IsVisible = !single;
+        fields[inner].IsVisible = fields[outer].IsVisible = strip || sphere;
+        fields[width].IsVisible = !strip && !sphere; fields[height].IsVisible = !single && !sphere;
         ((TextBlock)fields[width].Children[0]).Text = L(single ? "lengthMm" : "widthMm");
         fields[depth].IsVisible = block;
         fields[thickness].IsVisible = kind == GeometryKind.Plate;
@@ -297,9 +302,10 @@ sealed class SettingsWindow : Window
         notice.Text = warning.Text = stats.Text = effective.Text = "";
         try
         {
-            double r = radial ? N(inner, 0, 100000) : 0;
-            double w = radial ? N(outer, r + 1, r + 10000) - r : N(width, 1, 10000);
-            double h = single ? original.Height : N(height, 1, 10000);
+            double r = strip ? N(inner, 0, 100000) : 0;
+            double w = strip ? N(outer, r + 1, r + 10000) - r : sphere ? N(outer, 1, 10000) : N(width, 1, 10000);
+            double h = single ? original.Height : sphere ? w : N(height, 1, 10000);
+            double cavity = sphere ? N(inner, 0, w * .999) : 0;
             double d = block ? N(depth, .01, 10000) : 0;
             double request = Mesh.Target(kind, w, h, d, (MeshLevel)detail.SelectedIndex, spacing.IsReadOnly ? 1 : N(spacing, .01, 10000));
             if (!single && spacing.IsReadOnly) request = Math.Min(w, h) / (detail.SelectedIndex switch { 0 => 6, 2 => 24, _ => 12 });
@@ -319,18 +325,21 @@ sealed class SettingsWindow : Window
             };
             var temperature = N(initial, -200, 2000);
             if (!valid) throw new InvalidDataException("fields");
-            var p = Mesh.Resize(original, options, w, h, d, request, temperature);
+            var source = sphere ? original.AsSphere(w, cavity) : original;
+            var p = Mesh.Resize(source, options, w, h, d, request, temperature);
             if (!single)
             {
                 double? Size(TextBox b) { double v = N(b, 0, 10000); return v == 0 ? null : v; }
                 p = p with
                 {
-                    Thickness = block ? original.Thickness : N(thickness, .001, 10000),
+                    Thickness = block || sphere ? source.Thickness : N(thickness, .001, 10000),
                     Refinement = new(N(growth, .001, 2), (int)N(segments, 8, 4096), (int)N(across, 1, 100), Size(edgeSize), Size(holeSize))
                 };
                 if (!valid) throw new InvalidDataException("fields");
             }
-            int lostShapes = original.Shapes.Length - p.Shapes.Length, lostPoints = original.Points.Length - p.Points.Length, lostProbes = original.Probes.Length - p.Probes.Length;
+            // The hole of a sphere is set above and does not count as a new shape.
+            int Drawn(Plate q) => q.Shapes.Count(s => !sphere || s.Material != Material.Void);
+            int lostShapes = Math.Max(0, Drawn(original) - Drawn(p)), lostPoints = original.Points.Length - p.Points.Length, lostProbes = Math.Max(0, original.Probes.Length - p.Probes.Length);
             if (lostShapes + lostPoints + lostProbes > 0)
             {
                 removed.Text = string.Format(L("removed"), lostShapes, lostPoints, lostProbes);

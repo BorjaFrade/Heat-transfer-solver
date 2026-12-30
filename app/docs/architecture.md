@@ -30,8 +30,10 @@ plus the latest frame. It halves sampling frequency when full.
 
 ## Native solver
 
-Solver handles bars and radial models. PlanarSolver owns a SafeHandle
-for plates and blocks. Both implement IThermalSolver. The planar adapter
+ThermalSolver.Create chooses the solver for a drawing. Solver handles bars.
+RadialSolver detects concentric parts and spheres, runs Solver along the radius
+and maps the result to the triangles. PlanarSolver owns a SafeHandle
+for other plates and blocks. All implement IThermalSolver. The planar adapter
 passes SI geometry, material and load inputs to hs_planar. The returned
 metadata contains the triangle indices, node coordinates and mesh quality.
 A spatial index accelerates barycentric queries. A separate cancellation

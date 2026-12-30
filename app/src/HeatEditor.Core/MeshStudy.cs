@@ -28,8 +28,8 @@ public static class MeshStudy
                 }
             };
             p.Options.Validate(p);
-            using IThermalSolver s = p.OneDimensional ? new Solver(p) : new PlanarSolver(p, token);
-            if (s is PlanarSolver planar && planar.Grid.Unbounded && p.Options.FinalTime == 0)
+            using var s = ThermalSolver.Create(p, token);
+            if (s.Grid?.Unbounded == true && p.Options.FinalTime == 0)
                 throw new InvalidOperationException("Set a final time for an isolated heat source.");
             while (!s.Finished) { token.ThrowIfCancellationRequested(); s.Step(); }
             var f = s.Snapshot();

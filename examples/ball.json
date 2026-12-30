@@ -1,0 +1,144 @@
+{
+  "materials": {
+    "slot5": {
+      "name": "Glass, soda lime",
+      "conductivity": 1.4,
+      "density": 2500,
+      "specific_heat": 750,
+      "color": "#A3DACC",
+      "reference_c": 26.85,
+      "source": "Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., Table A.3"
+    }
+  },
+  "version": 7,
+  "drawing": {
+    "outline": {
+      "fixed_temperature": null,
+      "path": [
+        {
+          "id": 0,
+          "start": {
+            "x": 20,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 360,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 20,
+                "h": 50,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        }
+      ],
+      "spacing": null,
+      "circle": true,
+      "x": 20,
+      "y": 20,
+      "w": 20,
+      "h": 0,
+      "material": "slot5"
+    },
+    "thickness_mm": 1000,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 3,
+      "edge": null,
+      "hole": null
+    },
+    "snap_mm": 1,
+    "per_metre": false,
+    "sources": []
+  },
+  "settings": {
+    "geometry": {
+      "type": "Sphere",
+      "inner_radius": 0,
+      "depth_mm": 0,
+      "layers": 5
+    },
+    "mesh": {
+      "level": "Normal",
+      "spacing_mm": 3.3333333333333335
+    },
+    "time": {
+      "mode": "Automatic",
+      "accuracy": "High",
+      "dt": 0,
+      "integrator": "BDF2",
+      "linear_solver": "Automatic",
+      "end": 900,
+      "steady_rate": 0
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "domain": {
+    "size_mm": [
+      40,
+      40
+    ],
+    "material": "slot5"
+  },
+  "initial_temperature": 300,
+  "shapes": [],
+  "boundaries": {
+    "left": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "right": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "top": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "bottom": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "front": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "back": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    }
+  },
+  "probes": [
+    {
+      "name": "A",
+      "color": "#B02A5F",
+      "position": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "B",
+      "color": "#3986AB",
+      "position": [
+        40,
+        20
+      ]
+    }
+  ]
+}

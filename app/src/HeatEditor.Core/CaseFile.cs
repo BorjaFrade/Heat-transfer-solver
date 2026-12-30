@@ -31,7 +31,8 @@ public static class CaseFile
         throw new InvalidDataException(path + "material");
     }
     public static Plate Read(string json) => Read(json, out _);
-    public static Plate Read(string json, out bool replacedIntegrator,CancellationToken token=default)
+    public static Plate Read(string json, out bool replacedIntegrator, CancellationToken token=default) => Parse(json, out replacedIntegrator, token).Rounded();
+    static Plate Parse(string json, out bool replacedIntegrator, CancellationToken token)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
         if (root["cells"] != null && root["lengths_m"] != null)
@@ -150,7 +151,8 @@ public static class CaseFile
             foreach (var l in drawing.Sources)
             {
                 if (l == null || Math.Abs(l.Power) > 1e12 || l.Region is int r && (r < -1 || r >= shapes.Length || l.A != null || l.B != null) ||
-                    l.Region == null && (l.A == null || l.A == l.B || l.B == null && !l.Total) || l.From < 0 || l.To <= l.From)
+                    l.Region == null && (l.A == null || l.A == l.B || l.B == null && !l.Total) || l.From < 0 || l.To <= l.From ||
+                    l.Variation is { Valid: false })
                     throw new InvalidDataException("sources");
             }
             plate = plate with

@@ -33,6 +33,7 @@ public class EditorApp : Application
         theme.Palettes[ThemeVariant.Light] = new ColorPaletteResources { Accent = Color.Parse("#B02A5F") };
         theme.Palettes[ThemeVariant.Dark] = new ColorPaletteResources { Accent = Color.Parse("#FF7F9F") };
         Styles.Add(theme);
+        Appearance.Restore(this);
     }
     public override void OnFrameworkInitializationCompleted()
     {

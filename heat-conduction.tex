@@ -25,7 +25,7 @@ solver. The geometry determines the cell volumes, face areas, distances
 and neighbours. HeatSim uses cell-centred volumes for bars and radial
 models, linear triangles for plates and extruded layers for blocks.
 The desktop supports insulation, prescribed temperatures, convection,
-inward flux and constant heat sources. The console reads the same versioned cases and uses the same solvers.
+inward flux and heat sources that are constant or vary with time. The console reads the same versioned cases and uses the same solvers.
 
 Each desktop case stores the drawing and mesh settings. Rust regenerates
 the mesh and assembles the equations. Angular grids and nonlinear physics
@@ -908,9 +908,18 @@ a sudden change.
 backward Euler step $\mathrm{BE}(\cdot,\dt)$ is enough. That start would reduce
 BDF3 to second order, so its first two steps use the extrapolation
 $2\,\mathrm{BE}(\mathrm{BE}(T,\dt/2),\dt/2)-\mathrm{BE}(T,\dt)$. Restart in the
-same way after a jump in a boundary value or source. HeatSim currently
-uses constant loads and starts a fresh session after a boundary edit.
-A shortened final step uses the variable BDF2 formula or backward Euler
+same way after a jump in a boundary value or source. HeatSim starts a
+fresh session after a boundary edit.
+
+\textbf{Sources that vary with time.} Implicit methods take $\dot Q(t_{n+1})$
+and forward Euler takes $\dot Q(t_n)$. No step crosses an instant where the power
+jumps or changes slope. The step that ends at a jump uses the power before
+it. The next one uses the power after it and restarts as above, so a pulse
+of length $\tau$ releases exactly $\dot Q\,\tau$ with one-step methods.
+Smooth curves also limit the automatic step, to $1/20$ of the period of a
+sine and $1/5$ of a ramp or time constant.
+
+\textbf{Shortened steps.} A shortened final step uses the variable BDF2 formula or backward Euler
 in a fixed-step BDF3 run.
 
 \textbf{Variable step (BDF2).} With $\omega=\dt_n/\dt_{n-1}$, where $\dt_n$ is

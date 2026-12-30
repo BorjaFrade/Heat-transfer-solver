@@ -1,0 +1,2562 @@
+{
+  "materials": {
+    "slot5": {
+      "name": "FR-4",
+      "conductivity": 0.3,
+      "density": 1900,
+      "specific_heat": 1369,
+      "color": "#55AA83",
+      "reference_c": 20,
+      "source": "COMSOL Circuit Board, Table 1, https://cds.comsol.com/model/download/35640/circuit_board.pdf"
+    },
+    "slot6": {
+      "name": "Aluminum 2024-T6",
+      "conductivity": 177,
+      "density": 2770,
+      "specific_heat": 875,
+      "color": "#BECAD9",
+      "reference_c": 26.85,
+      "source": "Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., Table A.1"
+    },
+    "slot7": {
+      "name": "Thermal grease",
+      "conductivity": 1,
+      "density": 2000,
+      "specific_heat": 1500,
+      "color": "#97B4BF",
+      "reference_c": 20,
+      "source": "Energies 13 (2020) 557, section 3 example, k = 1 variant. https://doi.org/10.3390/en13030557"
+    },
+    "slot8": {
+      "name": "Silicon",
+      "conductivity": 163,
+      "density": 2330,
+      "specific_heat": 703,
+      "color": "#817790",
+      "reference_c": 20,
+      "source": "COMSOL Circuit Board, Table 1, https://cds.comsol.com/model/download/35640/circuit_board.pdf"
+    }
+  },
+  "version": 7,
+  "drawing": {
+    "outline": {
+      "fixed_temperature": null,
+      "path": [
+        {
+          "id": 0,
+          "start": {
+            "x": 10,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 1,
+          "start": {
+            "x": 11.6,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 2,
+          "start": {
+            "x": 11.6,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 3,
+          "start": {
+            "x": 17.84,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 4,
+          "start": {
+            "x": 17.84,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 5,
+          "start": {
+            "x": 19.44,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 6,
+          "start": {
+            "x": 19.44,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 7,
+          "start": {
+            "x": 25.68,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 8,
+          "start": {
+            "x": 25.68,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 9,
+          "start": {
+            "x": 27.28,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 10,
+          "start": {
+            "x": 27.28,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 11,
+          "start": {
+            "x": 33.52,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 12,
+          "start": {
+            "x": 33.52,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 13,
+          "start": {
+            "x": 35.12,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 14,
+          "start": {
+            "x": 35.12,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 15,
+          "start": {
+            "x": 41.36,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 16,
+          "start": {
+            "x": 41.36,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 17,
+          "start": {
+            "x": 42.96,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 18,
+          "start": {
+            "x": 42.96,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 19,
+          "start": {
+            "x": 49.2,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 20,
+          "start": {
+            "x": 49.2,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 21,
+          "start": {
+            "x": 50.8,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 22,
+          "start": {
+            "x": 50.8,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 23,
+          "start": {
+            "x": 57.04,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 24,
+          "start": {
+            "x": 57.04,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 25,
+          "start": {
+            "x": 58.64,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 26,
+          "start": {
+            "x": 58.64,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 27,
+          "start": {
+            "x": 64.88,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 28,
+          "start": {
+            "x": 64.88,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 29,
+          "start": {
+            "x": 66.48,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 30,
+          "start": {
+            "x": 66.48,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 31,
+          "start": {
+            "x": 72.72,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 32,
+          "start": {
+            "x": 72.72,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 33,
+          "start": {
+            "x": 74.32,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 34,
+          "start": {
+            "x": 74.32,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 35,
+          "start": {
+            "x": 80.56,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 36,
+          "start": {
+            "x": 80.56,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 37,
+          "start": {
+            "x": 82.16,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 38,
+          "start": {
+            "x": 82.16,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 39,
+          "start": {
+            "x": 88.4,
+            "y": 25,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 40,
+          "start": {
+            "x": 88.4,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 41,
+          "start": {
+            "x": 90,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 42,
+          "start": {
+            "x": 90,
+            "y": 30,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 43,
+          "start": {
+            "x": 60,
+            "y": 30,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 44,
+          "start": {
+            "x": 60,
+            "y": 30.2,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 45,
+          "start": {
+            "x": 60,
+            "y": 31.2,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 46,
+          "start": {
+            "x": 100,
+            "y": 31.2,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 47,
+          "start": {
+            "x": 100,
+            "y": 32.8,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 48,
+          "start": {
+            "x": 0,
+            "y": 32.8,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 49,
+          "start": {
+            "x": 0,
+            "y": 31.2,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 50,
+          "start": {
+            "x": 40,
+            "y": 31.2,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 51,
+          "start": {
+            "x": 40,
+            "y": 30.2,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 52,
+          "start": {
+            "x": 40,
+            "y": 30,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 10,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        },
+        {
+          "id": 53,
+          "start": {
+            "x": 10,
+            "y": 30,
+            "z": 0
+          },
+          "sweep": 0,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 25,
+                "h": 40,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        }
+      ],
+      "spacing": null,
+      "circle": false,
+      "x": 0,
+      "y": 0,
+      "w": 100,
+      "h": 32.8,
+      "material": "slot5"
+    },
+    "thickness_mm": 40,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 2,
+      "edge": null,
+      "hole": null
+    },
+    "snap_mm": 1,
+    "per_metre": false,
+    "sources": [
+      {
+        "power": 35,
+        "total": true,
+        "region": 2,
+        "a": null,
+        "b": null,
+        "from": 0,
+        "to": null,
+        "variation": {
+          "type": "Pulses",
+          "low": 5,
+          "period": 240,
+          "on": 120
+        }
+      }
+    ]
+  },
+  "settings": {
+    "geometry": {
+      "type": "Plate",
+      "inner_radius": 0,
+      "depth_mm": 0,
+      "layers": 5
+    },
+    "mesh": {
+      "level": "Custom",
+      "spacing_mm": 2
+    },
+    "time": {
+      "mode": "Automatic",
+      "accuracy": "Normal",
+      "dt": 0,
+      "integrator": "BDF2",
+      "linear_solver": "Automatic",
+      "end": 840,
+      "steady_rate": 0
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "domain": {
+    "size_mm": [
+      100,
+      32.8
+    ],
+    "material": "slot5"
+  },
+  "initial_temperature": 25,
+  "shapes": [
+    {
+      "type": "contour",
+      "material": "slot6",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 1,
+            "start": {
+              "x": 1.6,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 2,
+            "start": {
+              "x": 1.6,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 3,
+            "start": {
+              "x": 7.84,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 4,
+            "start": {
+              "x": 7.84,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 5,
+            "start": {
+              "x": 9.44,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 6,
+            "start": {
+              "x": 9.44,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 7,
+            "start": {
+              "x": 15.68,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 8,
+            "start": {
+              "x": 15.68,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 9,
+            "start": {
+              "x": 17.28,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 10,
+            "start": {
+              "x": 17.28,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 11,
+            "start": {
+              "x": 23.52,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 12,
+            "start": {
+              "x": 23.52,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 13,
+            "start": {
+              "x": 25.12,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 14,
+            "start": {
+              "x": 25.12,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 15,
+            "start": {
+              "x": 31.36,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 16,
+            "start": {
+              "x": 31.36,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 17,
+            "start": {
+              "x": 32.96,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 18,
+            "start": {
+              "x": 32.96,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 19,
+            "start": {
+              "x": 39.2,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 20,
+            "start": {
+              "x": 39.2,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 21,
+            "start": {
+              "x": 40.8,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 22,
+            "start": {
+              "x": 40.8,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 23,
+            "start": {
+              "x": 47.04,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 24,
+            "start": {
+              "x": 47.04,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 25,
+            "start": {
+              "x": 48.64,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 26,
+            "start": {
+              "x": 48.64,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 27,
+            "start": {
+              "x": 54.88,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 28,
+            "start": {
+              "x": 54.88,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 29,
+            "start": {
+              "x": 56.48,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 30,
+            "start": {
+              "x": 56.48,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 31,
+            "start": {
+              "x": 62.72,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 32,
+            "start": {
+              "x": 62.72,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 33,
+            "start": {
+              "x": 64.32,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 34,
+            "start": {
+              "x": 64.32,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 35,
+            "start": {
+              "x": 70.56,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 36,
+            "start": {
+              "x": 70.56,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 37,
+            "start": {
+              "x": 72.16,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 38,
+            "start": {
+              "x": 72.16,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 39,
+            "start": {
+              "x": 78.4,
+              "y": 25,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 40,
+            "start": {
+              "x": 78.4,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 41,
+            "start": {
+              "x": 80,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 42,
+            "start": {
+              "x": 80,
+              "y": 30,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 43,
+            "start": {
+              "x": 0,
+              "y": 30,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 40,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": false,
+        "x": 10,
+        "y": 0,
+        "w": 80,
+        "h": 30,
+        "material": "slot6"
+      }
+    },
+    {
+      "type": "contour",
+      "material": "slot7",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 10,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 1,
+            "start": {
+              "x": 20,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 10,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 2,
+            "start": {
+              "x": 20,
+              "y": 0.2,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 10,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 3,
+            "start": {
+              "x": 0,
+              "y": 0.2,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 10,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": false,
+        "x": 40,
+        "y": 30,
+        "w": 20,
+        "h": 0.1999999999999993,
+        "material": "slot7"
+      }
+    },
+    {
+      "type": "contour",
+      "material": "slot8",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 10,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 1,
+            "start": {
+              "x": 20,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 10,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 2,
+            "start": {
+              "x": 20,
+              "y": 1,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 10,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          },
+          {
+            "id": 3,
+            "start": {
+              "x": 0,
+              "y": 1,
+              "z": 0
+            },
+            "sweep": 0,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Convection",
+                  "value": 25,
+                  "h": 10,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": false,
+        "x": 40,
+        "y": 30.2,
+        "w": 20,
+        "h": 1,
+        "material": "slot8"
+      }
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "right": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "top": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "bottom": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "front": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "back": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    }
+  },
+  "probes": [
+    {
+      "name": "Chip",
+      "color": "#B02A5F",
+      "position": [
+        50,
+        30.7
+      ]
+    },
+    {
+      "name": "Sink base",
+      "color": "#DD7711",
+      "position": [
+        50,
+        27.5
+      ]
+    },
+    {
+      "name": "Fin tip",
+      "color": "#008C72",
+      "position": [
+        50,
+        0.5
+      ]
+    },
+    {
+      "name": "Board",
+      "color": "#3986AB",
+      "position": [
+        35,
+        32
+      ]
+    }
+  ]
+}

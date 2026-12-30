@@ -38,7 +38,18 @@ The same x-fastest layout supports bars (unit cross-section unless specified), p
 is distance divided by conductivity and face area. A block extrudes
 the material map along Z and has independent lower and upper faces.
 
-Cylinder and sphere modes solve radial conduction only. For radii a < b,
+Radial conduction applies when the temperature can only depend on the radius.
+The program checks this for every drawing. All contours must be concentric
+circles, each surface needs one condition, the flat faces must be insulated and
+heat sources must fill whole layers. A drawing on a plate or in a block then
+uses cylindrical cells. A sphere uses spherical cells and must meet the same
+rules. Any other round plate uses triangles.
+
+The radius is divided into at least 100 cells (10 to 100 with Forward Euler)
+that end at the layer interfaces. Results are returned at the nodes of the
+triangles, so views and exports do not change. Probes read the radius directly.
+Heat rates use exact circles, while triangles with 32 sides per turn lose
+0.64 % of the area. For radii a < b,
 volume is π(b²−a²) per metre of cylinder or 4π(b³−a³)/3 for a sphere.
 Integrate dr/(k A(r)) between centre and face to get ln(b/a)/(2πk)
 for the cylinder and (1/a−1/b)/(4πk) for the sphere, using the endpoints
@@ -65,7 +76,24 @@ Fixed-step BDF2 starts with one backward Euler step. BDF3 starts with two
 extrapolated levels, each using two half steps and one full backward Euler
 step. A shortened final BDF2 step uses the actual step ratio. Fixed-step BDF3 uses
 backward Euler for a shortened last step. Each run starts with clean
-history and constant loads.
+history.
+
+### Heat sources that vary with time
+
+Rust evaluates each curve ([profile.rs](../../core/src/profile.rs)) at the end of
+an implicit step and at the start of an explicit one. A step always ends where
+the power jumps or changes slope. After a jump the integrator restarts with its
+first step, because its history no longer describes the solution. Automatic
+steps cover at most 1/20 of a sine period and 1/5 of a ramp or time constant.
+Long tables therefore need at least five steps per sloped row.
+
+The steady-state stop waits until the last change. Sources that repeat never
+settle, so these cases need a final time. Direct steady state uses the mean
+power of a repeating source and the final power of the others.
+
+Three pulses of 1.5 s over a base load released 256.0000 J of 256 J in an
+insulated slab with all four integrators, even when a requested step was longer
+than the pulse. The balance of every step closed within 1e-9 W.
 
 The default steady criterion is max |ΔT|/Δt below 0.002 K/s. Adaptive
 runs also check max |f − KT|/C at the accepted endpoint. The enabled

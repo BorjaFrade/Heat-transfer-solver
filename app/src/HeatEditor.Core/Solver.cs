@@ -23,6 +23,8 @@ public interface IThermalSolver : IDisposable
     bool Finished { get; }
     void Step();
     Frame Snapshot();
+    /// Triangles that carry the field. Bars have none.
+    GridData? Grid => null;
 }
 
 internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid
@@ -31,6 +33,8 @@ internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid
     [DllImport(Library)] internal static extern void hs_extrema(NativeSession session, [Out] double[] values);
     [DllImport(Library)] internal static extern void hs_zone_flux(NativeSession session,[Out] double[] values,nuint count);
     const string Library = "heat_solver_rs";
+    [DllImport(Library)][return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool hs_applied(NativeSession session, [Out] double[] values, nuint count);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern double hs_memory(int nx, int ny, int nz, [MarshalAs(UnmanagedType.I1)] bool qr);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
@@ -61,7 +65,7 @@ public sealed class Solver : IThermalSolver
     public double Time { get; private set; }
     public double StepSize { get; private set; }
     public double Rate { get; private set; } = double.PositiveInfinity;
-    bool Steady => Rate < plate.Options.SteadyTolerance;
+    bool Steady => Rate < plate.Options.SteadyTolerance && plate.Settled(Time);
     bool AtEnd => plate.Options.FinalTime > 0 && Time >= plate.Options.FinalTime;
     public bool Finished => Steady || AtEnd;
 
@@ -122,7 +126,7 @@ public sealed class Solver : IThermalSolver
             loads = plate.OneDimensional ? new
             {
 
-                zones = plate.Sources.Where(l => l.Region.HasValue).Select(l => new object[] { l.Region!.Value + 1, l.Power, l.Total }),
+                zones = plate.Sources.Where(l => l.Region.HasValue).Select(l => new object?[] { l.Region!.Value + 1, l.Power, l.Total, l.Variation?.Wire(l.Power) }),
                 ends = plate.Edges.Take(2).Select(e => new object[] { e.Heat, e.Total })
             } : null,
             dt = opt.Dt,
@@ -146,6 +150,16 @@ public sealed class Solver : IThermalSolver
         if (!NativeSession.hs_step(session, out double time, out double rate, out double actual))
             throw new ArithmeticException("The linear solve failed. Try a smaller time step or a coarser mesh.");
         Time = time; Rate = rate; StepSize = actual;
+    }
+    /// Power that each source applied in the last step.
+    internal double[] Powers()
+    {
+        var powers = plate.Sources.Select(l => l.Power).ToArray();
+        var varying = Enumerable.Range(0, powers.Length).Where(i => plate.Sources[i].Variation != null).ToArray();
+        var values = new double[varying.Length];
+        if (!NativeSession.hs_applied(session, values, (nuint)values.Length)) throw new InvalidDataException("sources");
+        for (int i = 0; i < varying.Length; i++) powers[varying[i]] = values[i];
+        return powers;
     }
     public Frame Snapshot()
     {

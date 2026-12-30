@@ -25,11 +25,17 @@ sealed class Session(Plate plate, Playback speed, bool direct)
                 Latest = Equilibrium.Solve(plate, stop.Token, n => Stage = n);
                 return;
             }
-            using IThermalSolver solver = plate.OneDimensional ? new Solver(plate, cancel: stop.Token) : new PlanarSolver(plate, stop.Token);
+            using var solver = ThermalSolver.Create(plate, stop.Token);
             var clock = Stopwatch.StartNew();
             var paint = Stopwatch.StartNew();
             int samples = 0;
-            int earlyLimit = Math.Min(12, 4_000_000 / Math.Max(1, (solver as PlanarSolver)?.Grid.Points.Length * plate.Nz ?? plate.Count));
+            // Small cases can finish between two paints. Keep each of their first
+            // steps, or the history would join the start to the end with a line.
+            int size = Math.Max(1, solver.Grid?.Points.Length * plate.Nz ?? plate.Count);
+            int earlyLimit = Math.Max(Math.Min(12, 4_000_000 / size), Math.Min(512, 1_000_000 / size));
+            // Later changes, such as the end of a pulse, can also fall between two
+            // paints. Sample the whole run evenly, with fewer fields when they are large.
+            double spacing = plate.Options.FinalTime / Math.Clamp(8_000_000 / size, 1, 400), due = spacing;
             while (!stop.IsCancellationRequested)
             {
                 if (Paused)
@@ -46,11 +52,13 @@ sealed class Session(Plate plate, Playback speed, bool direct)
                 }
                 if (stop.IsCancellationRequested) break;
                 bool emit = paint.Elapsed.TotalMilliseconds >= 1000.0 / 30 || solver.Finished;
-                if (emit || samples < earlyLimit)
+                bool sample = spacing > 0 && solver.Time >= due;
+                if (sample) due = solver.Time + spacing;
+                if (emit || sample || samples < earlyLimit)
                 {
                     var next = solver.Snapshot();
                     if (emit) { Latest = next; paint.Restart(); }
-                    else if (samples < earlyLimit) Early.Enqueue(next);
+                    else Early.Enqueue(next);
                     samples++;
                     if (next.Finished) break;
                 }
@@ -85,6 +93,7 @@ public partial class EditorViewModel
     public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }
     public bool HasSession => session != null;
     public bool Running => session is { Paused: false } && Frame?.Finished != true;
+    (double Min, double Max) seen = (double.PositiveInfinity, double.NegativeInfinity);
     public (double Min, double Max) Range
     {
         get
@@ -98,6 +107,8 @@ public partial class EditorViewModel
             {
                 lo = Math.Min(lo, point.Temperature); hi = Math.Max(hi, point.Temperature);
             }
+            // Keep one scale for the whole run, also after the part cools down.
+            lo = Math.Min(lo, seen.Min); hi = Math.Max(hi, seen.Max);
             if (Frame is { Error: null } activeFrame) { lo = Math.Min(lo, activeFrame.Temperature.Min()); hi = Math.Max(hi, activeFrame.Temperature.Max()); }
             return (lo, Math.Max(lo + 1, hi));
         }
@@ -114,6 +125,7 @@ public partial class EditorViewModel
     {
         session?.Cancel(); session = null; Frame = null;
         InvalidateGrid();
+        seen = (double.PositiveInfinity, double.NegativeInfinity);
         history.Clear(); SliceIndex = Math.Min(SliceIndex, Model.Nz - 1);
         Traces = Model.Probes.Select(_ => new List<(double Time, double Value)>()).ToArray();
     }
@@ -152,7 +164,8 @@ public partial class EditorViewModel
     {
         var next = session?.Latest;
         if (next == null || next == Frame) return false;
-        while (session!.Early.TryDequeue(out var sample)) Record(sample);
+        // The worker may already have queued steps after the one shown now.
+        while (session!.Early.TryPeek(out var sample) && sample.Time < next.Time && session.Early.TryDequeue(out sample)) Record(sample);
         bool firstGrid = Frame?.Grid == null && next.Grid != null;
         Frame = next;
         Record(next);
@@ -165,6 +178,7 @@ public partial class EditorViewModel
     {
         if (Direct || sample.Error != null) return;
         history.Add(sample.Time, sample.Temperature);
+        seen = (Math.Min(seen.Min, sample.Temperature.Min()), Math.Max(seen.Max, sample.Temperature.Max()));
         for (int i=0; i<Traces.Length; i++)
         {
             var point = Model.Probes[i];
