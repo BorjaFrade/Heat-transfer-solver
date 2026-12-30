@@ -133,6 +133,7 @@
   "spotSource": "+ Point",
   "whole": "+ Whole part",
   "zone": "+ Zone",
+  "screenshot": "Save a picture of the part and the chart",
   "scrub": "Drag to see another instant",
   "rewound": "Earlier instant",
   "power": "Power",

@@ -68,7 +68,7 @@ public partial class EditorWindow
         chart.IsVisible = !vm.Direct;
         time.Text = vm.Direct ? L("steady") : vm.End < 1e5 ? $"{seconds:F3} s" : $"{seconds:G8} s";
         time.FontSize = time.Text.Length > 10 ? 23 : 29;
-        status.Text = vm.Rewound ? L("rewound") : f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :
+        status.Text = vm.Rewound ? presenting ? "" : L("rewound") : f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :
             string.Format(L(flowKey), f.Flux.Sum(x => Math.Max(0, x)) / (vm.Model.Options.Geometry == GeometryKind.Plate ? 1000 : 1));
         var limits = vm.Range;
         minimum.Text = $"{limits.Min:G5} °C"; maximum.Text = $"{limits.Max:G5} °C";

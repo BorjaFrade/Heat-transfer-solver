@@ -1,3 +1,5 @@
+using Avalonia.Layout;
+
 namespace HeatEditor.App;
 
 // The cursor of the chart moves the screen through the instants that were
@@ -8,6 +10,17 @@ public partial class EditorWindow
 
     // Room at the right of the chart for the handle at the last instant.
     const double ChartEnd = 1.01;
+
+    static Avalonia.Controls.Shapes.Path Glyph(string data) => new()
+    {
+        Data = Geometry.Parse(data), Width = 24, Height = 24, Stroke = Fg, StrokeThickness = 1.8, Fill = Brushes.Transparent
+    };
+    static Button IconButton(string key, string path, Action action)
+    {
+        var b = Btn(L(key), action, Glyph(path));
+        b.Name = key; b.Padding = new(5); b.Width = b.Height = 36; b.Background = Brushes.Transparent;
+        return b;
+    }
 
     void ConnectCursor()
     {
@@ -41,10 +54,12 @@ public partial class EditorWindow
 
     void DrawCursor(double seconds, double top)
     {
+        bool active = vm.CanRewind && !vm.Running;
         scrub.Cursor = vm.CanRewind ? new Cursor(StandardCursorType.SizeWestEast) : null;
-        if (!vm.CanRewind || vm.Running) return;
+        if (!active || presenting && !vm.Rewound) return;
         var line = chart.Plot.Add.VerticalLine(seconds);
         line.Color = PlotColor(Fg); line.LineWidth = 1.6f;
+        if (presenting) return;
         var handle = chart.Plot.Add.Marker(seconds, top);
         handle.Color = PlotColor(Fg); handle.Size = 11; handle.Shape = ScottPlot.MarkerShape.FilledCircle;
     }

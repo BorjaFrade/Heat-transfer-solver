@@ -65,6 +65,7 @@ public partial class EditorWindow
                 dialog.Run(true);await Wait();
             }
             capture("solid-field",dialog);
+            using(var image=dialog.Picture())File.WriteAllBytes(Path.Combine(directory,"solid-screenshot.png"),Snapshots.Encode(image,false));
             if(dialog.Result==null || Math.Abs(dialog.Result.Balance.Values.Max()-441)>.001)throw new InvalidOperationException("3D wall solve failed.");
             Console.WriteLine($"STL wall {dialog.Result.Balance.Values.Max():G12} W");
             var path=Path.Combine(directory,"solid.vtu");

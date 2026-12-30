@@ -174,6 +174,18 @@ public partial class EditorWindow
             if (!vm.Rewound || Math.Abs(shown - wanted) > .02 * vm.End || vm.Frame.Temperature.SequenceEqual(completed.Temperature))
                 throw new InvalidOperationException($"Rewind showed {shown} s instead of {wanted} s.");
             Capture("rewind");
+            using (var image = TakeScreenshot())
+            {
+                foreach (bool jpeg in new[] { false, true })
+                {
+                    string output = Path.Combine(directory, "screenshot." + (jpeg ? "jpg" : "png"));
+                    File.WriteAllBytes(output, Snapshots.Encode(image, jpeg));
+                    using var read = SkiaSharp.SKBitmap.Decode(output);
+                    if (read.Width != image.Width || read.Height != image.Height || read.Width < Bounds.Width) throw new InvalidOperationException("Screenshot failed.");
+                }
+                if (!vm.Rewound || vm.Frame.Time != shown || !inspector.IsVisible) throw new InvalidOperationException("The screenshot changed the window.");
+            }
+            Console.WriteLine("Screenshot verified.");
             Seek(0);
             if (vm.Frame.Time != 0 || vm.Frame.Temperature.Any(t => t != vm.Model.Initial && !vm.Model.Edges.Any(e => e.Type == Kind.Temperature && e.Value == t)))
                 throw new InvalidOperationException("Rewind did not return to the initial field.");

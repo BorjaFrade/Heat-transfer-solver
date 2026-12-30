@@ -302,6 +302,17 @@ For transient cases without sources or applied heat, a warning records
 excursions beyond the initial and boundary range by over 0.1% of its
 width. It persists even if later steps return within bounds.
 
+### Saving a picture
+
+The camera at the corner of the canvas saves what you see: the part with
+its isotherms and probes, the time, the chart and the color scale. Tools and
+side panel are left out.
+
+It writes a PNG or JPG with twice the resolution of the window. It is
+taken when you press the button, so a running simulation does not change it.
+Move the line of the chart first to save an earlier instant. The window of
+imported solids has the same button.
+
 ### Exporting results
 
 **Export** retains the PNG options and adds field and probe CSV, VTK

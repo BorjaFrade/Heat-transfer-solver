@@ -32,7 +32,7 @@ sealed partial class SolidWindow : Window
         Title=L("solidTitle")+" · "+name; Width=1160;Height=770;MinWidth=980;MinHeight=590;
         Background=Bg;Foreground=Fg;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         source=load;saved=json;obj=isObj;
-        var grid=new Grid {Margin=new(18),ColumnDefinitions=new("*,357"),RowDefinitions=new("Auto,*,Auto,Auto"),ColumnSpacing=14,RowSpacing=10};
+        var grid=new Grid {Margin=new(18),Background=Bg,ColumnDefinitions=new("*,357"),RowDefinitions=new("Auto,*,Auto,Auto"),ColumnSpacing=14,RowSpacing=10};
         Place(grid,tools,0,0);
         Place(grid,Label(L("solidTitle"),20,true),1,0);
         var scene=new Grid {RowDefinitions=new("*,Auto,Auto,Auto"),RowSpacing=8};
@@ -51,6 +51,12 @@ sealed partial class SolidWindow : Window
         cuts.Children.Add(cut);cuts.Children.Add(axis);cuts.Children.Add(slider);
         cuts.Children.Add(Btn(L("material"),()=>{View.Thermal=false;UpdateView();}));
         cuts.Children.Add(Btn("°C",()=>{View.Thermal=true;UpdateView();}));
+        var camera=Btn(L("screenshot"),()=>{if(model!=null)Work(async _=>{
+            using var image=Picture();
+            if(await Snapshots.Save(this,image,"HeatSim-solid"))status.Text=L("saved3");
+        });},new Avalonia.Controls.Shapes.Path{Data=Geometry.Parse(EditorWindow.CameraIcon),Stroke=Fg,StrokeThickness=1.8,Width=20,Height=20,Stretch=Stretch.Uniform});
+        camera.Name="screenshot3";camera.Padding=new(8,6);
+        cuts.Children.Add(camera);
         Place(scene,cuts,0,2);
         var note=Label(L("orbit3"),12);note.TextWrapping=TextWrapping.Wrap;Place(scene,note,0,3);
         Place(grid,scene,0,1);
@@ -163,6 +169,15 @@ sealed partial class SolidWindow : Window
         confirm.IsCheckedChanged+=(_,_)=>Estimate();best.IsCheckedChanged+=(_,_)=>Estimate();
         stats.Text=AuditText(info);
         Estimate();
+    }
+    // The solid with its color scale, as it is on screen.
+    internal SkiaSharp.SKBitmap Picture()
+    {
+        var root=(Control)Content!;
+        var a=View.TranslatePoint(default,root)!.Value;
+        var row=(Control)legend.Parent!;
+        var b=row.TranslatePoint(new(0,row.Bounds.Height),root)!.Value;
+        return Snapshots.Render(root,new(a.X,a.Y,View.Bounds.Width,b.Y-a.Y+6),2);
     }
     static string AuditText(SolidAudit a)=>string.Format(L("audit3"),a.Triangles,a.Open,a.Multiple,a.Mixed,a.Degenerate,a.Shells,a.Names.Length);
     async Task ShowModel(Plate p)
