@@ -33,6 +33,15 @@ public class SolidTests(Xunit.Abstractions.ITestOutputHelper log)
         if(pair)s.File.Bodies[1]=Material.Copper;
         return p;
     }
+    [Fact]
+    public void VariableSourcesAreRejectedInsteadOfIgnored()
+    {
+        var p=Wall(false) with {Sources=[new(5,A:new(10,10,10))]};
+        Assert.Equal(5,CaseFile.Read(CaseFile.Write(p)).Sources[0].Power);
+        p=p with {Sources=[p.Sources[0] with {Variation=new(VariationKind.Sine) {Period=10}}]};
+        var error=Assert.Throws<InvalidDataException>(()=>CaseFile.Read(CaseFile.Write(p)));
+        Assert.Contains("constant heat sources",error.Message);
+    }
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -108,6 +108,8 @@ public static class SolidImport
             if(memory.Length+n>Limit)throw new InvalidDataException("solid.gzip");
             memory.Write(chunk,0,n);
         }
+        // The cell engine receives these loads once, so a variation would be ignored.
+        if(p.Sources.Any(l=>l.Variation!=null))throw new InvalidDataException("Imported solids only accept constant heat sources.");
         var original=memory.ToArray();
         if(Convert.ToHexString(SHA256.HashData(original))!=archive.Sha256)throw new InvalidDataException("solid.sha256");
         var (audit,result)=Run(original,archive.Transform,p.Cell,token,null);

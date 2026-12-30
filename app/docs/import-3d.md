@@ -63,6 +63,8 @@ Add a probe, fixed temperature or point heater. A pin fixes the cell
 centre. A heater distributes its watts over neighbouring solid centres.
 Choose an end time or steady state. Automatic uses BDF2 and CG. More
 options are under Advanced. Temperatures use the existing Inferno scale.
+Heat sources in imported solids are constant. A case that gives one a
+`variation` is rejected.
 
 **Save** in the solid window preserves the input inside the JSON. Save
 before closing that window. The underlying drawing stays open separately.
