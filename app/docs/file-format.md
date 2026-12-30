@@ -52,9 +52,12 @@ the centreline. The solver stops after 60 seconds.
 
 Include all four groups and their fields. Unknown settings are rejected.
 
-- `geometry.type` accepts Bar, Plate, Block, Cylinder or Sphere.
-  `inner_radius` is measured in mm. For radial models the outer radius
-  is the inner radius plus the drawing width. Blocks use `layers` equal
+- `geometry.type` accepts Bar, Plate, Block or Sphere. A cylinder or tube is a
+  Plate with a circular `outline`. A Sphere stores its section through the
+  centre in the same way, with concentric circles for the hole and the layers.
+  Older files describe Cylinder and Sphere as a strip that starts at
+  `inner_radius` (mm) and has no outline. They open as round parts. A strip with
+  fixed points or gaps has no round equivalent and stays as it was. Blocks use `layers` equal
   intervals across `depth_mm`. Zero depth restores the legacy convention
   of depth equal to layers times spacing.
 - `mesh.level` accepts Coarse, Normal, Fine or Custom. `spacing_mm` is

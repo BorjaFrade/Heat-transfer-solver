@@ -31,7 +31,8 @@ public static class CaseFile
         throw new InvalidDataException(path + "material");
     }
     public static Plate Read(string json) => Read(json, out _);
-    public static Plate Read(string json, out bool replacedIntegrator)
+    public static Plate Read(string json, out bool replacedIntegrator) => Parse(json, out replacedIntegrator).Rounded();
+    static Plate Parse(string json, out bool replacedIntegrator)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
         if (root["cells"] != null && root["lengths_m"] != null)

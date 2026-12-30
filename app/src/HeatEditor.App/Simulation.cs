@@ -25,11 +25,11 @@ sealed class Session(Plate plate, Playback speed, bool direct)
                 Latest = Equilibrium.Solve(plate, stop.Token, n => Stage = n);
                 return;
             }
-            using IThermalSolver solver = plate.OneDimensional ? new Solver(plate, cancel: stop.Token) : new PlanarSolver(plate, stop.Token);
+            using var solver = ThermalSolver.Create(plate, stop.Token);
             var clock = Stopwatch.StartNew();
             var paint = Stopwatch.StartNew();
             int samples = 0;
-            int earlyLimit = Math.Min(12, 4_000_000 / Math.Max(1, (solver as PlanarSolver)?.Grid.Points.Length * plate.Nz ?? plate.Count));
+            int earlyLimit = Math.Min(12, 4_000_000 / Math.Max(1, solver.Grid?.Points.Length * plate.Nz ?? plate.Count));
             while (!stop.IsCancellationRequested)
             {
                 if (Paused)

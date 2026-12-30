@@ -55,12 +55,38 @@ public record GridData(double[][] Points, int[][] Triangles, Dictionary<int, dou
             }
         }
     }
+    // Round parts have one temperature per radius. Reading it from the nodes on
+    // both sides of that radius avoids the flat facets of the triangles.
+    (double Square, int Node)[]? rings;
+    Position center;
+    double hole, rim;
+    internal void Round(Position middle, double inner, double outer)
+    {
+        center = middle; hole = inner; rim = outer;
+        rings = Points.Select((p, i) => (Math.Pow(p[0] * 1000 - middle.X, 2) + Math.Pow(p[1] * 1000 - middle.Y, 2), i)).Order().ToArray();
+    }
+    Func<double[], double>? Radial(Position q, int offset)
+    {
+        double square = Math.Pow(q.X - center.X, 2) + Math.Pow(q.Y - center.Y, 2), near = 1e-9 * rim * rim;
+        if (square > rim * rim + near || square < hole * hole - near) return null;
+        int high = Array.FindIndex(rings!, n => n.Square >= square);
+        if (high < 0) high = rings!.Length - 1;
+        int low = Math.Max(0, high - 1);
+        // Closer to the centre than any node, follow the parabola of the nearest ones.
+        if (high == 0) high = Math.Max(0, Array.FindIndex(rings!, n => n.Square > 4 * rings![0].Square + near));
+        var a = rings![low]; var b = rings[high];
+        double t = b.Square - a.Square > near ? (square - a.Square) / (b.Square - a.Square) : 0;
+        return field => field[offset + a.Node] + t * (field[offset + b.Node] - field[offset + a.Node]);
+    }
     int Bin(double coordinate, double extent) => Math.Clamp((int)(cells * coordinate / extent), 0, cells - 1);
-    public double Area(SideKey key, Plate p) => Lengths.GetValueOrDefault(tags.GetValueOrDefault(key, -1)) * p.ThicknessMm / 1000;
+    public double Area(SideKey key, Plate p) => p.Spherical
+        ? Lengths.ContainsKey(tags.GetValueOrDefault(key, -1)) ? 4 * Math.PI * Math.Pow(p.Region(key.Shape).W / 1000, 2) * p.Share(key) : 0
+        : Lengths.GetValueOrDefault(tags.GetValueOrDefault(key, -1)) * p.ThicknessMm / 1000;
     public Func<double[], double>? Probe(Position q, int layer)
     {
         double x = q.X / 1000, y = q.Y / 1000;
         int offset = layer * Points.Length;
+        if (rings != null) return Radial(q, offset);
         if (!buckets.TryGetValue((Bin(x, width), Bin(y, height)), out var candidates)) return null;
         foreach (var f in candidates)
         {

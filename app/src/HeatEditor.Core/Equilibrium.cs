@@ -24,13 +24,14 @@ public static class Equilibrium
         }
         var selected = method ?? (plate.Nz > 1 ? LinearMethod.CG : LinearMethod.Cholesky);
         var p = plate with { Options = plate.Options with { Scheme = Integrator.Implicit, Method = selected } };
-        using IThermalSolver solver = p.OneDimensional ? new Solver(p) : new PlanarSolver(p,token);
-        var code = solver is Solver cells ? hs_steady(cells.Handle, flag, Report)
+        using var solver = ThermalSolver.Create(p,token);
+        var radial = solver as RadialSolver;
+        var code = (solver as Solver ?? radial?.Cells) is { } cells ? hs_steady(cells.Handle, flag, Report)
             : hs_planar_steady(((PlanarSolver)solver).Handle, flag, Report);
         token.ThrowIfCancellationRequested();
         if (code > 0) throw new InvalidDataException($"Solid region containing node {code} needs a fixed temperature or convection.");
         if (code != 0) throw new ArithmeticException("Steady solution failed.");
-        var frame = solver.Snapshot();
+        var frame = radial?.Read(true) ?? solver.Snapshot();
         return frame with { Steady = true, Rate = 0, Dt = 0, Balance = solver is PlanarSolver mesh
             ? mesh.Handle.Read<Dictionary<string,double>>(true) : frame.Balance };
     }

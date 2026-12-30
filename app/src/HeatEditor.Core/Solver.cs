@@ -23,6 +23,8 @@ public interface IThermalSolver : IDisposable
     bool Finished { get; }
     void Step();
     Frame Snapshot();
+    /// Triangles that carry the field. Bars have none.
+    GridData? Grid => null;
 }
 
 internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid

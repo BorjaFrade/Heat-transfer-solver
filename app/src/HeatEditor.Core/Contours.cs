@@ -76,7 +76,7 @@ public partial record Plate
     public bool Layered => Options.Geometry == GeometryKind.Block && Shapes.Any(s=>s.FromZ!=null || s.ToZ!=null);
     public Shape? Outline { get; init; }
     public double Thickness { get; init; } = 1000;
-    public double ThicknessMm => Options.Geometry == GeometryKind.Block ? Depth : Thickness;
+    public double ThicknessMm => Options.Geometry == GeometryKind.Block ? Depth : Spherical ? 1000 : Thickness;
     public Shape Region(int index) => index >= 0 ? Shapes[index] : Outline ?? new Shape(false, 0, 0, Width, Height, Base);
     public Side[] Boundary(int shape)
     {
