@@ -35,7 +35,10 @@ sealed class Session(Plate plate, Playback speed, bool direct)
             int earlyLimit = Math.Max(Math.Min(12, 4_000_000 / size), Math.Min(512, 1_000_000 / size));
             // Later changes, such as the end of a pulse, can also fall between two
             // paints. Sample the whole run evenly, with fewer fields when they are large.
-            double spacing = plate.Options.FinalTime / Math.Clamp(8_000_000 / size, 1, 400), due = spacing;
+            // Without a final time the interval grows with the elapsed time.
+            int samplesPerRun = Math.Clamp(8_000_000 / size, 1, 400);
+            double spacing = plate.Options.FinalTime / samplesPerRun, growth = 1 + 8.0 / samplesPerRun, due = spacing;
+            Early.Enqueue(solver.Snapshot() with { Steady = false, AtEnd = false });
             while (!stop.IsCancellationRequested)
             {
                 if (Paused)
@@ -52,13 +55,13 @@ sealed class Session(Plate plate, Playback speed, bool direct)
                 }
                 if (stop.IsCancellationRequested) break;
                 bool emit = paint.Elapsed.TotalMilliseconds >= 1000.0 / 30 || solver.Finished;
-                bool sample = spacing > 0 && solver.Time >= due;
-                if (sample) due = solver.Time + spacing;
+                bool sample = solver.Time >= due && (spacing > 0 || samples >= earlyLimit);
                 if (emit || sample || samples < earlyLimit)
                 {
                     var next = solver.Snapshot();
                     if (emit) { Latest = next; paint.Restart(); }
                     else Early.Enqueue(next);
+                    due = spacing > 0 ? sample ? solver.Time + spacing : due : solver.Time * growth;
                     samples++;
                     if (next.Finished) break;
                 }
@@ -84,7 +87,23 @@ public partial class EditorViewModel
         Restart();
     }
     public Playback Speed { get; set; } = Playback.Max;
+    /// The field on screen. It is `Live` except while an earlier instant is shown.
     [ObservableProperty] private Frame? frame;
+    public Frame? Live { get; private set; }
+    public double End => Live?.Time ?? 0;
+    public bool Rewound { get; private set; }
+    public bool CanRewind => !Direct && Live is { Error: null, Time: > 0 };
+    /// Shows a past instant and pauses the calculation. The last one returns to it.
+    public void Show(double time, bool exact)
+    {
+        if (!CanRewind) return;
+        Pause();
+        Rewound = time < End;
+        Frame = Rewound ? history.At(time, exact) ?? Live : Live;
+        Rewound = Frame!.Time < End;
+        if (!Rewound) Frame = Live;
+    }
+    public double Neighbour(bool next) => history.Neighbour(Frame?.Time ?? 0, next) ?? End;
     public List<(double Time, double Value)>[] Traces { get; private set; } = [[], []];
     readonly FieldHistory history = new();
     public Frame[] Retained(Frame current) => history.Frames(current);
@@ -92,7 +111,7 @@ public partial class EditorViewModel
     public double SliceZ => Model.Options.Geometry!=GeometryKind.Block ? 0 : (SliceIndex + .5) * Model.Dz;
     public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }
     public bool HasSession => session != null;
-    public bool Running => session is { Paused: false } && Frame?.Finished != true;
+    public bool Running => session is { Paused: false } && Live?.Finished != true;
     (double Min, double Max) seen = (double.PositiveInfinity, double.NegativeInfinity);
     public (double Min, double Max) Range
     {
@@ -123,7 +142,7 @@ public partial class EditorViewModel
     }
     public void Reset()
     {
-        session?.Cancel(); session = null; Frame = null;
+        session?.Cancel(); session = null; Frame = Live = null; Rewound = false;
         InvalidateGrid();
         seen = (double.PositiveInfinity, double.NegativeInfinity);
         history.Clear(); SliceIndex = Math.Min(SliceIndex, Model.Nz - 1);
@@ -148,7 +167,8 @@ public partial class EditorViewModel
         else
         {
             Thermal = true;
-            if (Frame?.Finished == true) Reset();
+            if (Rewound) { Rewound = false; Frame = Live; }
+            if (Live?.Finished == true) Reset();
             if (session == null)
             {
                 building?.Cancel();
@@ -163,11 +183,12 @@ public partial class EditorViewModel
     public bool Poll()
     {
         var next = session?.Latest;
-        if (next == null || next == Frame) return false;
+        if (next == null || next == Live) return false;
         // The worker may already have queued steps after the one shown now.
         while (session!.Early.TryPeek(out var sample) && sample.Time < next.Time && session.Early.TryDequeue(out sample)) Record(sample);
-        bool firstGrid = Frame?.Grid == null && next.Grid != null;
-        Frame = next;
+        bool firstGrid = Live?.Grid == null && next.Grid != null;
+        Live = next;
+        if (!Rewound) Frame = next;
         Record(next);
         if (firstGrid) Changed?.Invoke();
         return true;
@@ -177,8 +198,9 @@ public partial class EditorViewModel
     void Record(Frame sample)
     {
         if (Direct || sample.Error != null) return;
-        history.Add(sample.Time, sample.Temperature);
+        history.Add(sample);
         seen = (Math.Min(seen.Min, sample.Temperature.Min()), Math.Max(seen.Max, sample.Temperature.Max()));
+        if (sample.Time == 0) return;
         for (int i=0; i<Traces.Length; i++)
         {
             var point = Model.Probes[i];

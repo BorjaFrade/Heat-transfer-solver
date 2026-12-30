@@ -18,9 +18,9 @@ public partial class EditorWindow
     {
         primary = run;
         var grid = new Grid { ColumnDefinitions = new(vm.Direct ? "190,0,*,230" : $"190,*,{(vm.Model.ProbeNames.Any(n => n.Length > 5) ? 126 : 86)},230"), ColumnSpacing = 12 };
-        if (chart.Parent is Grid old)
+        if (scrub.Parent is Grid old)
         {
-            old.Children.Remove(chart); ((ScrollViewer)values.Parent!).Content = null;
+            old.Children.Remove(scrub); ((ScrollViewer)values.Parent!).Content = null;
             ((StackPanel)time.Parent!).Children.Clear();
         }
         status.TextWrapping = TextWrapping.Wrap;
@@ -36,7 +36,8 @@ public partial class EditorWindow
         plot.Axes.Left.TickLabelStyle.FontSize = 12;
         plot.Axes.Bottom.TickGenerator = new SP.TickGenerators.NumericAutomatic { LabelFormatter = x => $"{x:G3} s" };
         plot.Axes.Left.TickGenerator = new SP.TickGenerators.NumericAutomatic { LabelFormatter = x => $"{x:G3}°" };
-        Place(grid, chart, 1);
+        scrub.Child = chart; ToolTip.SetTip(scrub, L("scrub"));
+        Place(grid, scrub, 1);
         values.Children.Clear();
         readings = vm.Model.Probes.Select(_ => Label("", 12, true)).ToArray();
         foreach (var label in readings) values.Children.Add(label);
@@ -65,8 +66,9 @@ public partial class EditorWindow
         double seconds = f?.Time ?? 0;
         var flowKey = vm.Model.Options.Geometry switch { GeometryKind.Bar => vm.Model.BarAreaMm2.HasValue ? "input3d" : "input1d", GeometryKind.Cylinder => "inputCylinder", GeometryKind.Sphere or GeometryKind.Block => "input3d", _ => vm.Model.Points.Length == 0 ? "flow" : "edgeFlow" };
         chart.IsVisible = !vm.Direct;
-        time.Text = vm.Direct ? L("steady") : $"{seconds:F1} s";
-        status.Text = f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :
+        time.Text = vm.Direct ? L("steady") : vm.End < 1e5 ? $"{seconds:F3} s" : $"{seconds:G8} s";
+        time.FontSize = time.Text.Length > 10 ? 23 : 29;
+        status.Text = vm.Rewound ? L("rewound") : f?.Error != null ? L("failed") : f?.AtEnd == true ? L("finished") : f?.Steady == true ? L("steady") : f == null ? L(vm.Running ? "wait" : "initial") : !vm.Running ? L("paused") :
             string.Format(L(flowKey), f.Flux.Sum(x => Math.Max(0, x)) / (vm.Model.Options.Geometry == GeometryKind.Plate ? 1000 : 1));
         var limits = vm.Range;
         minimum.Text = $"{limits.Min:G5} °C"; maximum.Text = $"{limits.Max:G5} °C";
@@ -75,10 +77,10 @@ public partial class EditorWindow
         if (f?.OutsideRange == true) status.Text = L("rangeWarning");
         if (f?.Error != null) status.Text = f.Error;
         UpdateRates();
-        restart.IsVisible = vm.HasSession && f?.Finished != true;
+        restart.IsVisible = vm.HasSession && vm.Live?.Finished != true;
         stop.IsVisible = vm.HasSession;
         ToolTip.SetTip(status, f?.Error ?? (f == null ? "" : $"Δt = {f.Dt:G6} s · {f.Rate:G4} K/s"));
-        string title = L(vm.Running ? "pause" : f?.Finished == true ? "restart" : vm.HasSession ? "resume" : "run");
+        string title = L(vm.Running ? "pause" : vm.Live?.Finished == true ? "restart" : vm.HasSession ? "resume" : "run");
         if (vm.Direct)
         {
             title = L(vm.Running ? "stop" : "steady");
@@ -100,13 +102,22 @@ public partial class EditorWindow
                 var curve = plot.Add.Scatter(series.Select(q => q.Time).ToArray(), series.Select(q => q.Value).ToArray());
                 curve.Color = PlotColor(color); curve.LineWidth = 2.3f; curve.MarkerSize = series.Count == 1 ? 5 : 0;
                 if (i % 2 == 1) curve.LinePattern = SP.LinePattern.Dashed;
+                // A past instant fades the part of the curve that comes later.
+                if (vm.Rewound) curve.Color = curve.Color.WithAlpha(.3);
+                if (vm.Rewound && vm.Temperature(vm.Model.Probes[i]) is double now)
+                {
+                    var past = series.TakeWhile(q => q.Time < seconds).Append((Time: seconds, Value: now)).ToArray();
+                    var line = plot.Add.Scatter(past.Select(q => q.Time).ToArray(), past.Select(q => q.Value).ToArray());
+                    line.Color = PlotColor(color); line.LineWidth = 2.3f; line.MarkerSize = 0; line.LinePattern = curve.LinePattern;
+                }
             }
             var value = vm.Temperature(vm.Model.Probes[i]);
             readings[i].Text = (vm.Model.ProbeNames[i] + "  ") + (value is double t ? $"{t:F1}°" : "—");
             readings[i].Foreground = color;
             readings[i].TextTrimming = TextTrimming.CharacterEllipsis;
         }
-        plot.Axes.SetLimits(0, seconds > 0 ? seconds : 1, low - (high - low) * .11, high + (high - low) * .14);
+        DrawCursor(seconds, high + (high - low) * .08);
+        plot.Axes.SetLimits(0, ChartEnd * (vm.End > 0 ? vm.End : 1), low - (high - low) * .11, high + (high - low) * .14);
         chart.Refresh();
     }
 }

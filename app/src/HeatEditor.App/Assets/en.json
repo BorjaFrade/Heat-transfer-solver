@@ -133,6 +133,8 @@
   "spotSource": "+ Point",
   "whole": "+ Whole part",
   "zone": "+ Zone",
+  "scrub": "Drag to see another instant",
+  "rewound": "Earlier instant",
   "power": "Power",
   "overTime": "Over time",
   "varies": "varies",

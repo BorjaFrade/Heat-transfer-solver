@@ -168,6 +168,23 @@ public partial class EditorWindow
             if (vm.Frame != completed || vm.Traces.Length != 3 || vm.Traces.Any(t => t.Count < 3 || t[^1].Time != completed.Time))
                 throw new InvalidOperationException("Probe histories lost after steady state.");
             await Task.Delay(200); Capture("probes");
+            vm.MoveProbe(1, new(25, 40));
+            Seek(.1 * vm.End); await Task.Delay(100);
+            double shown = vm.Frame!.Time, wanted = .1 * vm.End;
+            if (!vm.Rewound || Math.Abs(shown - wanted) > .02 * vm.End || vm.Frame.Temperature.SequenceEqual(completed.Temperature))
+                throw new InvalidOperationException($"Rewind showed {shown} s instead of {wanted} s.");
+            Capture("rewind");
+            Seek(0);
+            if (vm.Frame.Time != 0 || vm.Frame.Temperature.Any(t => t != vm.Model.Initial && !vm.Model.Edges.Any(e => e.Type == Kind.Temperature && e.Value == t)))
+                throw new InvalidOperationException("Rewind did not return to the initial field.");
+            Seek(vm.Neighbour(true));
+            double second = vm.Frame.Time;
+            if (second <= 0 || second > .1 * vm.End) throw new InvalidOperationException("The next instant is missing.");
+            Seek(vm.Neighbour(false));
+            if (vm.Frame.Time != 0) throw new InvalidOperationException("The previous instant is missing.");
+            Seek(vm.End);
+            if (vm.Rewound || vm.Frame != completed) throw new InvalidOperationException("The cursor did not return to the last instant.");
+            Console.WriteLine("Rewind verified.");
             vm.RemoveProbe(2);
             Console.WriteLine("Steady state probe reconstruction verified.");
             foreach (var id in round.Concat(variable))

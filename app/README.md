@@ -221,6 +221,18 @@ the circular arrow (**Restart**) starts again at time zero. The square
 Both clear probe histories and preserve the case and probe locations.
 At steady state the main button becomes **Restart**.
 
+### Going back in time
+
+Drag the vertical line of the chart to see any earlier instant: field,
+isotherms, probe values and energy balance. The time at the left shows
+milliseconds and the chart fades what comes later. Click the chart to use the
+arrow keys, which move between the instants that HeatSim kept, or Home and End.
+
+Moving the line pauses the calculation. **Resume** continues it from the last
+instant. HeatSim keeps up to 2048 fields or 64 MiB, spread over the run.
+**Export** writes the instant on screen, except for histories, which cover the
+whole run.
+
 Choose **+ Add probe** and click a solid location. Use **Probes** to edit the
 name, colour or coordinates, or remove a probe. Up to 12 are supported.
 Moving or adding a probe resamples the retained fields, even after steady

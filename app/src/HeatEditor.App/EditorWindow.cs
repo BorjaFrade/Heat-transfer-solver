@@ -20,6 +20,7 @@ public partial class EditorWindow : Window
     {
         DataContext = vm;
         ConnectFiles();
+        ConnectCursor();
         Opened += Review;
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.ico")));
         using var image = Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.png"));
