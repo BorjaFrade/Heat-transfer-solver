@@ -238,6 +238,15 @@ public partial class EditorWindow
                 watch.Restart();
                 while (vm.Running && watch.Elapsed.TotalSeconds < 10) await Task.Delay(40);
                 if (vm.Frame?.AtEnd != true || vm.Frame.Time != 2) throw new InvalidOperationException(kind + " failed: " + vm.Frame?.Error);
+                if (kind == GeometryKind.Block)
+                {
+                    var slice = this.GetVisualDescendants().OfType<Slider>().Single(s => s.Name == "slice");
+                    foreach (int layer in new[] { 0, test.Nz - 1 })
+                    {
+                        slice.Value = layer; await Task.Delay(150); Capture("slice-" + layer);
+                        if (vm.SliceIndex != layer || !slice.IsAttachedToVisualTree()) throw new InvalidOperationException("Slice slider failed.");
+                    }
+                }
                 vm.ShowSlice(test.Nz / 2);
                 await Task.Delay(180); Capture(kind.ToString().ToLowerInvariant());
                 File.WriteAllBytes(Path.Combine(directory, kind + "-plot.png"), RenderOutput("map"));

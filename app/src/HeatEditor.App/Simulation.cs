@@ -109,6 +109,7 @@ public partial class EditorViewModel
     public Frame[] Retained(Frame current) => history.Frames(current);
     public int SliceIndex { get; private set; }
     public double SliceZ => Model.Options.Geometry!=GeometryKind.Block ? 0 : (SliceIndex + .5) * Model.Dz;
+    public void MoveSlice(int index) => SliceIndex = index;
     public void ShowSlice(int index) { SliceIndex = index; Changed?.Invoke(); }
     public bool HasSession => session != null;
     public bool Running => session is { Paused: false } && Live?.Finished != true;

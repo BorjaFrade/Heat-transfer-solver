@@ -47,16 +47,23 @@ public partial class EditorWindow
         tools.Children.Add(mode);
         if (p.Nz > 1)
         {
-            var slice = Named(new ComboBox
+            // Each step is one layer, from the lower to the upper face.
+            var slice = Named(new Slider
             {
-                ItemsSource = Enumerable.Range(0, p.Nz).Select(i => $"z = {(i + .5) * p.Dz:G5} mm").ToArray(),
-                SelectedIndex = vm.SliceIndex,
-                MinWidth = 130,
-                Background = PanelColor,
-                CornerRadius = new(10)
+                Minimum = 0, Maximum = p.Nz - 1, Value = vm.SliceIndex, TickFrequency = 1, IsSnapToTickEnabled = true,
+                SmallChange = 1, LargeChange = Math.Max(1, p.Nz / 10), Width = 170, Name = "slice", VerticalAlignment = VerticalAlignment.Center
             }, L("slice"));
-            slice.SelectionChanged += (_, _) => { if (slice.SelectedIndex >= 0 && slice.SelectedIndex != vm.SliceIndex) vm.ShowSlice(slice.SelectedIndex); };
-            tools.Children.Add(slice);
+            var depth = Label(SliceLabel(p), 12, true); depth.MinWidth = 96;
+            slice.ValueChanged += (_, _) =>
+            {
+                int layer = (int)Math.Round(slice.Value);
+                if (layer == vm.SliceIndex) return;
+                // Rebuilding the window here would take the slider from the pointer.
+                vm.MoveSlice(layer); depth.Text = SliceLabel(p); surface?.Repaint();
+            };
+            var cut = Row(8);
+            foreach (var c in new Control[] { Label(L("front"), 12), slice, Label(L("back"), 12), depth }) cut.Children.Add(c);
+            tools.Children.Add(Card(cut, 4, 12));
         }
         tools.VerticalAlignment = VerticalAlignment.Top;
         tools.HorizontalAlignment = HorizontalAlignment.Center;

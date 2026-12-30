@@ -223,7 +223,7 @@
   "innerEdge": "Inner surface",
   "outerEdge": "Outer surface",
   "axis": "Symmetry axis",
-  "slice": "Slice",
+  "slice": "Slice through the depth",
   "cells": "cells",
   "autoStep": "Effective step",
   "probes": "Probes",

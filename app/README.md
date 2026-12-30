@@ -198,7 +198,9 @@ at A and 20.7 °C at B.
 Changes stay in the preview until **Apply**. Reducing the part keeps
 intersecting shapes clipped at the boundary. If items fall outside,
 review the counts and confirm removal. One undo restores the entire case.
-Choose a Z slice above the canvas to inspect a block.
+Drag the slider above the canvas from **Lower face** to **Upper face** to see a
+block in slices. Each step is one mesh layer and the label gives its height.
+The arrow keys move one layer at a time.
 
 #### Advanced
 
