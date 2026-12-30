@@ -162,6 +162,7 @@ impl Input {
         }
     }
 
+    #[cfg(test)]
     fn build(self) -> Option<Session> {
         self.build_checked(&AtomicBool::new(false))
     }

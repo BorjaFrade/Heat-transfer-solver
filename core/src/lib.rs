@@ -4,6 +4,7 @@ pub use engine::fem;
 pub mod geometry;
 pub mod mesh;
 mod planar;
+pub mod solid;
 
 #[cfg(test)]
 use tests::Case;
