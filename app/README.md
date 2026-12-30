@@ -198,7 +198,9 @@ at A and 20.7 °C at B.
 Changes stay in the preview until **Apply**. Reducing the part keeps
 intersecting shapes clipped at the boundary. If items fall outside,
 review the counts and confirm removal. One undo restores the entire case.
-Choose a Z slice above the canvas to inspect a block.
+Drag the slider above the canvas from **Lower face** to **Upper face** to see a
+block in slices. Each step is one mesh layer and the label gives its height.
+The arrow keys move one layer at a time.
 
 #### Advanced
 
@@ -214,15 +216,28 @@ Set the steady rate in °C/s or toggle the canvas grid in this section.
 
 ### Simulation
 
-**Simulate** starts integration. Space toggles playback. **Pause** keeps
-the current field and probe history for **Resume**. During a run or pause,
-the circular arrow (**Restart**) starts again at time zero. The square
-(**Stop**) returns to the initial temperature and waits for **Simulate**.
-Both clear probe histories and preserve the case and probe locations.
-At steady state the main button becomes **Restart**.
+**New** starts from a blank part or from a copy of an example. Opening an
+example or a file only shows the part. **Simulate** starts the
+calculation and becomes **Pause**. Space does the same. A paused run keeps its
+field and probe history until **Resume**, and the square (**Stop**) discards it
+and returns to the initial temperature. Once the run reaches steady state or its
+final time, the button offers **Restart**.
+
+### Going back in time
+
+Drag the vertical line of the chart to see any earlier instant: field,
+isotherms, probe values and energy balance. The time at the left shows
+milliseconds and the chart fades what comes later. Click the chart to use the
+arrow keys, which move between the instants that HeatSim kept, or Home and End.
+
+Moving the line pauses the calculation. **Resume** continues it from the last
+instant. HeatSim keeps up to 2048 fields or 64 MiB, spread over the run.
+**Export** writes the instant on screen, except for histories, which cover the
+whole run.
 
 Choose **+ Add probe** and click a solid location. Use **Probes** to edit the
 name, colour or coordinates, or remove a probe. Up to 12 are supported.
+A name such as Heat sink appears next to the chart. The drawing shows its letter.
 Moving or adding a probe resamples the retained fields, even after steady
 state. Long runs retain fewer intermediate times to limit memory.
 
@@ -242,7 +257,7 @@ The interactive canvas retains smooth Skia geometry and contours.
 
 Plates and blocks classify each triangle by its centroid. Bars sample
 the drawing along its centreline. Block regions can have individual depth ranges. Spheres need concentric layers with one condition per surface.
-Materials have constant properties. STL import, radiation and phase
+Materials have constant properties. Radiation and phase
 change are outside the current model. The console in `cli/` uses the same JSON schema and Rust engine.
 
 ## Distribution
@@ -288,6 +303,24 @@ For transient cases without sources or applied heat, a warning records
 excursions beyond the initial and boundary range by over 0.1% of its
 width. It persists even if later steps return within bounds.
 
+### Saving a picture or a video
+
+The two buttons at the corner of the canvas save what you see: the part with
+its isotherms and probes, the time, the chart and the color scale. Tools and
+side panel are left out.
+
+The camera saves a PNG or JPG with twice the resolution of the window. It is
+taken when you press the button, so a running simulation does not change it.
+Move the line of the chart first to save an earlier instant. The window of
+imported solids has the same two buttons and the same chart.
+
+The film camera saves an MP4 video from time zero to the last instant, which is
+steady state or the final time once the run ends. Choose its length: 5, 10, 20 or 40
+seconds, plus one on the final field. The color scale stays fixed and the
+curves grow with time. The window shows each picture while it is written and
+**Cancel** discards the file. Pictures between kept instants are interpolated.
+The video uses H.264 at 30 pictures per second, up to 1920 pixels wide.
+
 ### Exporting results
 
 **Export** retains the PNG options and adds field and probe CSV, VTK
@@ -306,3 +339,6 @@ bar use field CSV instead.
 
 Use **Open** to [import DXF or experimental DWG](docs/import-dxf.md).
 In Block mode select an inner region to set its start and end depth.
+
+For solids, [prepare an STL or OBJ](docs/import-3d.md) and use **Open**.
+The dedicated 3D window has its own Save and Export VTK actions.

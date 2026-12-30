@@ -1,0 +1,9 @@
+[package]
+name="step-probe"
+edition="2024"
+version="0.1.0"
+[[bin]]
+name="probe"
+path="probe.rs"
+[dependencies]
+truck-stepio="=0.4.0"

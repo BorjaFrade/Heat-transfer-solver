@@ -31,6 +31,7 @@ internal sealed class NativeSession : SafeHandleZeroOrMinusOneIsInvalid
 {
     public NativeSession() : base(true) { }
     [DllImport(Library)] internal static extern void hs_extrema(NativeSession session, [Out] double[] values);
+    [DllImport(Library)] internal static extern void hs_zone_flux(NativeSession session,[Out] double[] values,nuint count);
     const string Library = "heat_solver_rs";
     [DllImport(Library)][return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool hs_applied(NativeSession session, [Out] double[] values, nuint count);
@@ -79,7 +80,17 @@ public sealed class Solver : IThermalSolver
         var conductivity = new double[n];
         var capacity = new double[n];
         var pinned = new byte[n];
-        for (int i = 0; i < plate.Plane; i++)
+        if(plate.Imported is {} solid)
+        {
+            for(int i=0;i<n;i++)
+            {
+                if(i%1024==0) cancel.ThrowIfCancellationRequested();
+                var m=solid.At(i);
+                conductivity[i]=plate.Conductivity(m);
+                capacity[i]=plate.Capacity(m);
+            }
+        }
+        else for (int i = 0; i < plate.Plane; i++)
         {
             var center = plate.Center(i);
             var material = plate.At(center.X, center.Y);
@@ -103,6 +114,7 @@ public sealed class Solver : IThermalSolver
         });
         var data = JsonSerializer.SerializeToUtf8Bytes(new
         {
+            surface=plate.Imported?.Loads(plate),
             dims = new[] { plate.Nx, plate.Ny, plate.Nz },
             dx = plate.Dx / 1000,
             spacing = opt.Geometry == GeometryKind.Bar && plate.BarAreaMm2 is double area
@@ -126,10 +138,10 @@ public sealed class Solver : IThermalSolver
         int[] regions = plate.OneDimensional
             ? Enumerable.Range(0,n).Select(i => plate.Hit(plate.Center(i).X, plate.Height/2)+1).ToArray() : [];
         flag = PlanarHandle.hs_flag();
+        registration = cancel.Register(() => PlanarHandle.hs_cancel(flag));
         session = NativeSession.hs_cells(data, (nuint)data.Length, out double step, (nuint)n, conductivity,
             capacity, values, pinned, regions, flag);
-        registration = cancel.Register(() => PlanarHandle.hs_cancel(flag));
-        if (session.IsInvalid) { Dispose(); throw new InvalidDataException("Invalid solver configuration."); }
+        if (session.IsInvalid) { Dispose(); cancel.ThrowIfCancellationRequested(); throw new InvalidDataException("Invalid solver configuration."); }
         StepSize = step;
     }
     public void Step()
@@ -155,7 +167,16 @@ public sealed class Solver : IThermalSolver
         NativeSession.hs_snapshot(session, values, flux);
         double[] stats = new double[2];
         NativeSession.hs_extrema(session, stats);
-        return new(Time, Rate, values, flux, Steady, AtEnd, StepSize) { OutsideRange = plate.OutsideRange(stats) };
+        Dictionary<string,double> balance=[];
+        if(plate.Imported is {} solid)
+        {
+            double[] rates=new double[solid.Grid.Zones.Length+3];
+            NativeSession.hs_zone_flux(session,rates,(nuint)rates.Length);
+            for(int i=0;i<rates.Length-3;i++)balance[$"Zone({i+1})"]=rates[i];
+            balance["Stored"]=rates[^3];
+            balance["Fixed"]=rates[^2];balance["Generation"]=rates[^1];
+        }
+        return new(Time, Rate, values, flux, Steady, AtEnd, StepSize) { Balance=balance,OutsideRange = plate.OutsideRange(stats) };
     }
     public void Dispose() { registration.Dispose(); flag.Dispose(); session.Dispose(); }
 }
@@ -165,7 +186,7 @@ public partial record Plate
     internal bool OutsideRange(double[] extrema)
     {
         if (Sources.Length != 0) return false;
-        IEnumerable<Edge> boundaries = OneDimensional ? Edges.Take(2).Skip(Radial && Options.InnerRadius == 0 ? 1 : 0)
+        IEnumerable<Edge> boundaries = Imported!=null?Imported.File.Boundaries:OneDimensional ? Edges.Take(2).Skip(Radial && Options.InnerRadius == 0 ? 1 : 0)
             : Enumerable.Range(-1, Shapes.Length+1).SelectMany(Keys).Select(Get).Concat(Edges.Skip(4));
         double lo = Initial, hi = Initial;
         void Include(double t) { lo = Math.Min(lo,t); hi = Math.Max(hi,t); }

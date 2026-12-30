@@ -45,6 +45,8 @@ use std::f64::consts::PI;
 struct Input {
     #[serde(default)]
     loads: Option<CellLoads>,
+    #[serde(default)]
+    surface: Option<SurfaceLoads>,
     dims: [usize; 3],
     dx: f64,
     spacing: Option<[f64; 3]>,
@@ -74,6 +76,17 @@ struct CellLoads {
     // region, power, total and optional variation in time
     zones: Vec<(usize, f64, bool, Option<Profile>)>,
     ends: [(f64, bool); 2],
+}
+#[derive(Deserialize, Default)]
+struct SurfaceLoads {
+    // Cell, outward direction, condition index and projected area ratio.
+    faces: Vec<(usize, usize, usize, f64)>,
+    // Kind, temperature, film coefficient, inward W/m².
+    laws: Vec<(usize, f64, f64, f64)>,
+    #[serde(default)]
+    generation: Vec<(usize, f64)>,
+    #[serde(default)]
+    points: Vec<([f64; 3], f64)>,
 }
 #[derive(Default, Clone)]
 struct Cell {
@@ -160,7 +173,11 @@ impl Input {
         }
     }
 
+    #[cfg(test)]
     fn build(self) -> Option<Session> {
+        self.build_checked(&AtomicBool::new(false))
+    }
+    fn build_checked(self, cancel: &AtomicBool) -> Option<Session> {
         let [nx, ny, nz] = self.dims;
         let plane = nx.checked_mul(ny)?;
         let n = plane.checked_mul(nz)?;
@@ -217,10 +234,61 @@ impl Input {
                 }
             }
         }
+        let mut patches = std::collections::HashMap::new();
+        if let Some(surface) = &self.surface {
+            for &(i, d, z, f) in &surface.faces {
+                if i >= n
+                    || self.k[i] <= 0.
+                    || d >= 6
+                    || z >= surface.laws.len()
+                    || !(0. ..=1.).contains(&f)
+                    || patches.insert(i * 6 + d, (z, f)).is_some()
+                {
+                    return None;
+                }
+            }
+            for &(i, q) in &surface.generation {
+                if *self.k.get(i)? <= 0. {
+                    return None;
+                }
+                generation[i] += q;
+            }
+            for &(p, watts) in &surface.points {
+                let h = self.dx;
+                let x = p.map(|a| a / h - 0.5);
+                let mut weights = Vec::new();
+                for mask in 0..8 {
+                    let mut w = 1.;
+                    let mut index = 0;
+                    for a in 0..3 {
+                        let j = x[a].floor() + ((mask >> a) & 1) as f64;
+                        if j < 0. || j >= self.dims[a] as f64 {
+                            w = 0.;
+                            break;
+                        }
+                        index += j as usize * [1, nx, plane][a];
+                        w *= 1. - (x[a] - j).abs();
+                    }
+                    if w > 0. && self.k[index] > 0. {
+                        weights.push((index, w));
+                    }
+                }
+                let sum: f64 = weights.iter().map(|p| p.1).sum();
+                if sum <= 0. {
+                    return None;
+                }
+                for (i, w) in weights {
+                    generation[i] += watts * w / (sum * self.metric(i % nx).0);
+                }
+            }
+        }
         let mut rows = vec![Cell::default(); n];
         let mut faces = Vec::new();
         let mut limit = f64::INFINITY;
         for (i, row) in rows.iter_mut().enumerate() {
+            if i % 1024 == 0 && cancel.load(Ordering::Relaxed) {
+                return None;
+            }
             let k = self.k[i];
             row.pinned = self.fixed[i] || k == 0.;
             if k == 0. {
@@ -229,6 +297,9 @@ impl Input {
             let (volume, area) = self.metric(i % nx);
             row.mass = self.capacity[i] * volume;
             row.source = generation[i] * volume;
+            if self.surface.is_some() && row.source != 0. {
+                faces.push((usize::MAX, i, 0., row.source));
+            }
             if k < 0. || row.mass <= 0. || !row.mass.is_finite() {
                 return None;
             }
@@ -260,6 +331,37 @@ impl Input {
                         _ => 0.5 * self.spacing.map_or(self.dx, |d| d[axis]) / (conductivity * a),
                     }
                 };
+                if let Some(&(zone, factor)) = patches.get(&(i * 6 + s)) {
+                    let boundary = if low {
+                        pos == 0
+                    } else {
+                        pos + 1 == self.dims[axis]
+                    };
+                    if !boundary && self.k[if low { i - stride } else { i + stride }] > 0. {
+                        return None;
+                    }
+                    let (kind, t, h, q) = self.surface.as_ref()?.laws[zone];
+                    // §2: positive into the material. Projection changes film
+                    // and flux area only. The half-cell uses the whole face.
+                    let area = a * factor;
+                    let g = match kind {
+                        1 => 1. / half(k, !low),
+                        2 if h > 0. && area > 0. => 1. / (half(k, !low) + 1. / (h * area)),
+                        0 | 2 => 0.,
+                        _ => return None,
+                    };
+                    if g > 0. {
+                        row.reference = true;
+                        row.sum += g;
+                        row.source += g * t;
+                        faces.push((6 + zone, i, g, t));
+                    }
+                    if q != 0. {
+                        row.source += q * area;
+                        faces.push((6 + zone, i, 0., q * area));
+                    }
+                    continue;
+                }
                 if if low {
                     pos == 0
                 } else {
@@ -307,12 +409,23 @@ impl Input {
                     if self.fixed[j] {
                         row.reference = true;
                         row.source += g * self.initial[j];
+                        if self.surface.is_some() {
+                            faces.push((usize::MAX - 1, i, g, self.initial[j]));
+                        }
                     } else {
                         row.neighbors.push((j, g));
                     }
                 }
             }
             if row.pinned {
+                if self.surface.is_some() {
+                    faces.push((
+                        usize::MAX - 1,
+                        i,
+                        0.,
+                        row.sum * self.initial[i] - row.source,
+                    ));
+                }
                 row.sum = 0.;
                 row.source = 0.;
             } else if row.sum > 0. {
@@ -324,7 +437,11 @@ impl Input {
             dt: self.dt,
             end: self.end,
             accuracy: self.accuracy,
-            method: self.method,
+            method: if self.surface.is_some() && self.method == "Automatic" {
+                "CG".into()
+            } else {
+                self.method
+            },
         }
         .start(rows, self.initial, faces, limit, self.dims, drives)
     }
@@ -459,6 +576,7 @@ impl Session {
     pub(super) fn from_case(case: &super::Case, spacing: [f64; 3], n: usize) -> Option<Self> {
         Input {
             loads: None,
+            surface: None,
             dims: case.cells,
             dx: spacing[0],
             spacing: Some(spacing),
@@ -868,8 +986,53 @@ unsafe extern "C" fn hs_snapshot(handle: *const Session, t: *mut f64, flux: *mut
     let s = unsafe { &*handle };
     unsafe { std::ptr::copy_nonoverlapping(s.t.as_ptr(), t, s.t.len()) };
     for &(side, i, g, v) in &s.faces {
+        if side >= 6 {
+            continue;
+        }
         unsafe {
             *flux.add(side) += if g == 0. { v } else { g * (v - s.t[i]) };
+        }
+    }
+}
+// One slot per zone, followed by storage, fixed reactions and internal loads.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_zone_flux(handle: *const Session, out: *mut f64, n: usize) {
+    if n == 0 {
+        return;
+    }
+    let s = unsafe { &*handle };
+    if s.h1 > 0. && n >= 3 {
+        let (gamma, a, b) = s.weights;
+        let stored = block_sum(s.t.len(), |i| {
+            let delta = gamma * s.prev[i] - a * s.older[i] - b * s.work[i];
+            s.rows[i].mass * delta / s.h1
+        });
+        unsafe {
+            *out.add(n - 3) = stored;
+        }
+    }
+    for &(side, i, g, v) in &s.faces {
+        let j = if side == usize::MAX {
+            n - 1
+        } else if side == usize::MAX - 1 && n >= 2 {
+            n - 2
+        } else if side >= 6 {
+            side - 6
+        } else {
+            continue;
+        };
+        if j < n {
+            unsafe {
+                let t = s.t[i]
+                    - if s.order == 0 && s.h1 > 0. {
+                        s.prev[i]
+                    } else if s.extrapolated {
+                        s.rhs[i]
+                    } else {
+                        0.
+                    };
+                *out.add(j) += if g == 0. { v } else { g * (v - t) };
+            }
         }
     }
 }
@@ -1025,7 +1188,7 @@ unsafe extern "C" fn hs_cells(
                 .map(|&v| v as usize)
                 .collect();
         }
-        let mut s = input.build()?;
+        let mut s = input.build_checked(&*flag)?;
         s.cancel = share_flag(flag);
         *step = s.dt;
         Some(Box::into_raw(Box::new(s)))
@@ -1033,4 +1196,53 @@ unsafe extern "C" fn hs_cells(
     .ok()
     .flatten()
     .unwrap_or(std::ptr::null_mut())
+}
+
+#[cfg(test)]
+pub(crate) fn shell_test(grid: crate::solid::Grid, inner: usize) -> f64 {
+    extern "C" fn ignore(_: usize) {}
+    let n = grid.cells.len();
+    let mut laws = vec![(2, 20., 10., 0.); 2];
+    laws[inner] = (2, 100., 20., 0.);
+    let mut solver = Input {
+        surface: Some(SurfaceLoads {
+            faces: grid.faces,
+            laws,
+            ..Default::default()
+        }),
+        loads: None,
+        dims: grid.dims,
+        dx: 0.001,
+        spacing: None,
+        geometry: "Block".into(),
+        radius: 0.,
+        edges: vec![(0, 0., 0.); 6],
+        k: grid
+            .cells
+            .iter()
+            .map(|&i| if i < 0 { 0. } else { 45. })
+            .collect(),
+        capacity: vec![3.75e6; n],
+        initial: vec![20.; n],
+        fixed: vec![false; n],
+        dt: 0.,
+        end: 0.,
+        order: 1,
+        accuracy: 0.1,
+        method: "Automatic".into(),
+    }
+    .build()
+    .unwrap();
+    solver
+        .equilibrium(&Control {
+            flag: &AtomicBool::new(false),
+            report_fn: ignore,
+        })
+        .unwrap();
+    let mut q = [0.; 4];
+    unsafe {
+        hs_zone_flux(&solver, q.as_mut_ptr(), 4);
+    }
+    assert!((q[0] + q[1]).abs() < 1e-7);
+    q[inner]
 }

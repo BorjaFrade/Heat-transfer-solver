@@ -37,7 +37,9 @@ public partial class EditorWindow
         {
             if (vm.Frame is not { Error:null } f) { await Message(L("export"),L("runFirst")); return; }
             var p=vm.Model;
-            var frames=vm.Retained(f);
+            // Histories cover the whole run. The field and report describe the screen.
+            var live=vm.Live ?? f;
+            var frames=vm.Retained(live);
             var traces=vm.Traces.Select(t=>t.ToArray()).ToArray();
             var folders=await StorageProvider.OpenFolderPickerAsync(new() { Title=L("export") });
             if (folders.FirstOrDefault()?.TryGetLocalPath() is not string folder) return;
@@ -52,8 +54,8 @@ public partial class EditorWindow
                 else
                 {
                     var columns=traces.Select(t=>t.ToDictionary(v=>v.Time,v=>v.Value)).ToArray();
-                    var rows=columns.SelectMany(c=>c.Keys).Append(f.Time).Distinct().Order().Select(t=>
-                        (t,p.Probes.Select((q,i)=>t==f.Time ? DataExport.Probe(p,f,q) : columns[i].GetValueOrDefault(t,double.NaN)).ToArray()));
+                    var rows=columns.SelectMany(c=>c.Keys).Append(live.Time).Distinct().Order().Select(t=>
+                        (t,p.Probes.Select((q,i)=>t==live.Time ? DataExport.Probe(p,live,q) : columns[i].GetValueOrDefault(t,double.NaN)).ToArray()));
                     DataExport.Probes(FileName("probes.csv"),p,rows);
                 }
             });
@@ -89,7 +91,7 @@ public partial class EditorWindow
         plot.ScaleFactor = 1.65;
         var p = vm.Model;
         var (lo, hi) = vm.Range;
-        double time = vm.Frame?.Time ?? 0;
+        double time = (key == "traces" ? vm.Live : vm.Frame)?.Time ?? 0;
         plot.Title($"{L(key == "map" && p.OneDimensional ? "profile" : key)}   ·   {time:G6} s");
         if (key == "map" && p.OneDimensional)
         {
@@ -140,7 +142,7 @@ public partial class EditorWindow
                     history = [(time, value)];
                 if (history.Length == 0) continue;
                 var curve = plot.Add.Scatter(history.Select(q => q.Time).ToArray(), history.Select(q => q.Value).ToArray());
-                curve.LegendText = $"{L("probe")} {p.ProbeNames[i]} · {history[^1].Value:F1} °C";
+                curve.LegendText = $"{vm.ProbeTitle(i)} · {history[^1].Value:F1} °C";
                 curve.LineWidth = 3;
                 curve.MarkerSize = history.Length == 1 ? 9 : 0;
                 curve.Color = SP.Color.FromHex(p.ProbeColors[i][1..]);

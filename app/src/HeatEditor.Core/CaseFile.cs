@@ -31,17 +31,17 @@ public static class CaseFile
         throw new InvalidDataException(path + "material");
     }
     public static Plate Read(string json) => Read(json, out _);
-    public static Plate Read(string json, out bool replacedIntegrator) => Parse(json, out replacedIntegrator).Rounded();
-    static Plate Parse(string json, out bool replacedIntegrator)
+    public static Plate Read(string json, out bool replacedIntegrator, CancellationToken token=default) => Parse(json, out replacedIntegrator, token).Rounded();
+    static Plate Parse(string json, out bool replacedIntegrator, CancellationToken token)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
         if (root["cells"] != null && root["lengths_m"] != null)
             throw new InvalidDataException("Legacy console case. Use examples/bar.json, plate.json or block.json as a template. Convert metres to mm, set end = dt × steps and map faces_c to left, right, top, bottom, front and back.");
-        var version = Num(Get(root, "version"), "version", 1, 7);
+        var version = Num(Get(root, "version"), "version", 1, 8);
         if (version == 5 && root["bar_area_mm2"] == null) throw new InvalidDataException("version 5 requires bar_area_mm2");
         if (version != Math.Truncate(version)) throw new InvalidDataException("version");
         var d = Get(root, "domain");
-        var (w, h, _) = Pair(Get(d, "size_mm", "domain."), "domain.size_mm", 1, 10000, 10000);
+        var (w, h, _) = Pair(Get(d, "size_mm", "domain."), "domain.size_mm", version==8?.01:1, 10000, 10000);
         replacedIntegrator = false;
         Settings options;
         double cell;
@@ -136,7 +136,7 @@ public static class CaseFile
         var plate = new Plate(w, h, cell, material, initial, shapes, edges, probes)
         {
             BarAreaMm2 = version >= 5 && root["bar_area_mm2"]!=null ? Num(root["bar_area_mm2"], "bar_area_mm2", .000001, 1e8) : null,
-            Embedded = version==7,
+            Embedded = version>=7,
             Custom = custom,
             Options = options,
             ProbeNames = labels,
@@ -165,7 +165,12 @@ public static class CaseFile
                 Sources = drawing.Sources
             };
         }
-        if (version==7)
+        if(version==8)
+        {
+            var archive=Get(root,"solid").Deserialize<SolidArchive>(Settings.Json)??throw new InvalidDataException("solid");
+            plate=plate with {Imported=SolidImport.Restore(archive,plate,token)};
+        }
+        if (version>=7)
         {
             var specs=Get(root,"materials").Deserialize<Dictionary<string,MaterialSpec>>(Settings.Json);
             if (specs==null || specs.Count>4100 || specs.Values.Any(x=>x==null)) throw new InvalidDataException("materials");
@@ -240,7 +245,8 @@ public static class CaseFile
     public static string Write(Plate p) => JsonSerializer.Serialize(new
     {
         materials = p.Embedded || p.Extra.Length>0 ? JsonSerializer.SerializeToNode(Snapshot(p),Settings.Json) : null,
-        version = p.Embedded || p.Extra.Length>0 ? 7 : p.Shapes.Append(p.Outline).Any(s=>s?.FromZ!=null || s?.ToZ!=null || s?.Path?.Any(e=>e.Group!=null)==true) ? 6 : p.BarAreaMm2.HasValue ? 5 : 4,
+        solid = p.Imported==null?null:JsonSerializer.SerializeToNode(p.Imported.File,Settings.Json),
+        version = p.Imported!=null?8:p.Embedded || p.Extra.Length>0 ? 7 : p.Shapes.Append(p.Outline).Any(s=>s?.FromZ!=null || s?.ToZ!=null || s?.Path?.Any(e=>e.Group!=null)==true) ? 6 : p.BarAreaMm2.HasValue ? 5 : 4,
         bar_area_mm2 = p.BarAreaMm2,
         drawing = JsonSerializer.SerializeToNode(new Drawing(p.Outline, p.Thickness, p.Refinement, p.Snap, p.PerMetre, p.Sources), Settings.Json),
         settings = CaseSettings.Write(p),

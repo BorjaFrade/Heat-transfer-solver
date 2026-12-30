@@ -38,6 +38,7 @@ public partial record Plate(double Width, double Height, double Cell, Material B
     public Position Center(int index) => new((index % Nx + .5) * Dx, OneDimensional ? Height / 2 : (index / Nx % Ny + .5) * Dy, Nz > 1 ? (index / Plane + .5) * Dz : 0);
     public bool Solid(Position position)
     {
+        if(Imported!=null)return Imported.Grid.Cells[Index(position)]>=0;
         var c = OneDimensional ? Center(Index(position)) : position;
         return At(c.X, c.Y, (Slice(c.Z)+.5)*Dz) != Material.Void;
     }
@@ -46,7 +47,7 @@ public partial record Plate(double Width, double Height, double Cell, Material B
     public int Index(Position p) => Math.Clamp((int)(p.X / Dx), 0, Nx - 1)
         + Nx * Math.Clamp((int)(p.Y / Dy), 0, Ny - 1) + Plane * Slice(p.Z);
     public int Hit(double x, double y, double z=0) => Array.FindLastIndex(Shapes, s => (Options.Geometry!=GeometryKind.Block || s.Active(z)) && s.Contains(x, y));
-    public Material At(double x, double y, double z=0) => Outline != null && !Outline.Contains(x, y) ? Material.Void : Hit(x, y, z) is int i && i >= 0 ? Shapes[i].Material : Base;
+    public Material At(double x, double y, double z=0) => Imported!=null ? Imported.At(Index(new(x,y,z))) : Outline != null && !Outline.Contains(x, y) ? Material.Void : Hit(x, y, z) is int i && i >= 0 ? Shapes[i].Material : Base;
 }
 
 // Edits use copy-on-write arrays. A complete pointer gesture commits one revision.

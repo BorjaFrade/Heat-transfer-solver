@@ -24,6 +24,9 @@ jobs:
         run: |
           rustup default stable
           bash run.sh --test-only
+      - name: Check the third-party notices
+        if: runner.os == 'Linux'
+        run: python3 packaging/notices.py --check
       - name: Compare desktop and console fields
         shell: bash
         env:

@@ -312,3 +312,28 @@ connection uses the two half-layer resistances in series over each
 shared third-triangle area. Horizontal steps against void are insulated.
 A variable-section VTU splits layers at their centres to keep vertical
 material transitions and blind holes at the correct depth.
+
+## Imported solids
+
+The [solid workflow](import-3d.md) uses the cell engine. A BVH accelerates
+three orthogonal sweeps and nearest-triangle queries. Half-open projected
+edges avoid duplicate intersections. Rust counts cell indices with x
+fastest. A surface uses the full half-cell resistance and projected film
+area. Zone rates, internal generation, fixed reactions and storage are
+reported separately. Automatic uses CG.
+
+Generated validation cases on macOS arm64 gave the following results.
+
+| Case | Result |
+|---|---|
+| Steel ring, 1.1 / 0.55 / 0.275 mm | Errors +25.47 / +25.54 / +26.38% before projection and −0.255 / +0.072 / −0.071% after projection |
+| 40-cell sphere | Volume ratio 1.00124, raw area ratio 1.50879, projected area ratio 1.00241 |
+| Hollow sphere, 10 and 20 mm, films 20 and 10 W/(m² K) | 1.342535 W against 1.338430 W |
+| 40 mm cylinder rotated 30° twice, 0.625 mm | Area −0.877%, volume −0.396% relative to aligned |
+| 20 mm cube versus triangular block, 20 layers | Maximum centreline difference 2.55e−9 °C |
+| Two 10 mm layers, steel and copper | 161.797752809 W, net −5.51e−11 W |
+
+At 0.65 mm the cylinder comparison gave −1.58% area and −1.41% volume.
+The aligned height spans 61.54 cells. Rounding the caps affects the
+reference itself. The 64-cell regression uses an integral aligned height
+with the same 1% criterion. Projection does not correct lost volume.

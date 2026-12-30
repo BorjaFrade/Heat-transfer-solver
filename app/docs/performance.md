@@ -53,9 +53,10 @@ smaller final errors but required more factorizations and wall time.
 
 ## Parallel CG
 
-Apple M5, 10 cores, 32 GB RAM, macOS arm64. Run the ignored
-large_cube_costs benchmark in Release. One warm-up followed by five
-backward Euler steps with diagonal CG on a Cartesian cube.
+Apple M5, 10 cores, 32 GB RAM, macOS arm64. Release build. One warm-up followed by five
+backward Euler steps with diagonal CG on a Cartesian cube. The table records
+one comparison, so its timing code is not part of the test suite. The
+reproducible_parallel_cg test checks the parallel path.
 
 | Nodes | Before s/step | Before steps/s | After s/step | After steps/s |
 |---:|---:|---:|---:|---:|

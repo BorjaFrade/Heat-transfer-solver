@@ -6,7 +6,7 @@ public static class ThermalSolver
     public static IThermalSolver Create(Plate p, CancellationToken cancel = default)
     {
         if (p.Endless) throw new InvalidDataException(Plate.EndlessRule);
-        if (p.OneDimensional) return new Solver(p, cancel: cancel);
+        if (p.UsesCells) return new Solver(p, cancel: cancel);
         if (Shells.From(p) is { } shells) return new RadialSolver(p, shells, cancel);
         if (!Supports(p, out var reason)) throw new InvalidDataException(reason);
         return new PlanarSolver(p, cancel);

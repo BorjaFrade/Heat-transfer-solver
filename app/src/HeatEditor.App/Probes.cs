@@ -6,7 +6,7 @@ namespace HeatEditor.App;
 
 public partial class EditorViewModel
 {
-    static readonly string[] Colors = ["#B02A5F","#3986AB","#DD7711","#008C72","#8659D1","#847B11",
+    internal static readonly string[] Colors = ["#B02A5F","#3986AB","#DD7711","#008C72","#8659D1","#847B11",
         "#3682F7","#CB5240","#617C38","#C462AA","#79829D","#46ACB2"];
     public bool PlacingProbe { get; private set; }
     public void BeginProbe()
@@ -26,11 +26,29 @@ public partial class EditorViewModel
         ChangeProbes([.. Model.Probes, Model.OneDimensional ? Model.Center(Model.Index(q)) : q], [.. Model.ProbeNames, name], [.. Model.ProbeColors, color]);
         return true;
     }
+    public string ProbeLetter(int index) => Model.ProbeLetter(index);
+    public string ProbeTitle(int index) => Model.ProbeTitle(index);
     public void RemoveProbe(int index)
     {
         ChangeProbes(Model.Probes.Where((_, i) => i != index).ToArray(), Model.ProbeNames.Where((_, i) => i != index).ToArray(),
             Model.ProbeColors.Where((_, i) => i != index).ToArray());
     }
+}
+
+static class ProbeMarks
+{
+    /// Short mark for the drawing: the name when it is one character, or else
+    /// the first letter that no other probe uses.
+    public static string ProbeLetter(this Plate p, int index)
+    {
+        var names = p.ProbeNames;
+        if (names[index].Length == 1) return names[index];
+        int position = names.Take(index).Count(n => n.Length > 1);
+        return Enumerable.Range(0, 26).Select(n => ((char)('A' + n)).ToString())
+            .Where(n => !names.Contains(n, StringComparer.OrdinalIgnoreCase)).ElementAt(position);
+    }
+    public static string ProbeTitle(this Plate p, int index) =>
+        p.ProbeNames[index] is { Length: > 1 } name ? $"{p.ProbeLetter(index)} · {name}" : p.ProbeNames[index];
 }
 
 public partial class EditorWindow
@@ -47,16 +65,23 @@ public partial class EditorWindow
         tools.Children.Add(mode);
         if (p.Nz > 1)
         {
-            var slice = Named(new ComboBox
+            // Each step is one layer, from the lower to the upper face.
+            var slice = Named(new Slider
             {
-                ItemsSource = Enumerable.Range(0, p.Nz).Select(i => $"z = {(i + .5) * p.Dz:G5} mm").ToArray(),
-                SelectedIndex = vm.SliceIndex,
-                MinWidth = 130,
-                Background = PanelColor,
-                CornerRadius = new(10)
+                Minimum = 0, Maximum = p.Nz - 1, Value = vm.SliceIndex, TickFrequency = 1, IsSnapToTickEnabled = true,
+                SmallChange = 1, LargeChange = Math.Max(1, p.Nz / 10), Width = 170, Name = "slice", VerticalAlignment = VerticalAlignment.Center
             }, L("slice"));
-            slice.SelectionChanged += (_, _) => { if (slice.SelectedIndex >= 0 && slice.SelectedIndex != vm.SliceIndex) vm.ShowSlice(slice.SelectedIndex); };
-            tools.Children.Add(slice);
+            var depth = Label(SliceLabel(p), 12, true); depth.MinWidth = 96;
+            slice.ValueChanged += (_, _) =>
+            {
+                int layer = (int)Math.Round(slice.Value);
+                if (layer == vm.SliceIndex) return;
+                // Rebuilding the window here would take the slider from the pointer.
+                vm.MoveSlice(layer); depth.Text = SliceLabel(p); surface?.Repaint();
+            };
+            var cut = Row(8);
+            foreach (var c in new Control[] { Label(L("front"), 12), slice, Label(L("back"), 12), depth }) cut.Children.Add(c);
+            tools.Children.Add(Card(cut, 4, 12));
         }
         tools.VerticalAlignment = VerticalAlignment.Top;
         tools.HorizontalAlignment = HorizontalAlignment.Center;
@@ -72,7 +97,7 @@ public partial class EditorWindow
         {
             int index = i;
             var q = p.Probes[i];
-            string text = $"{p.ProbeNames[i]}   ·   {q.X:F1}, {q.Y:F1}" + (p.Nz > 1 ? $", {q.Z:F1}" : "") + " mm";
+            string text = $"{vm.ProbeTitle(i)}   ·   {q.X:F1}, {q.Y:F1}" + (p.Nz > 1 ? $", {q.Z:F1}" : "") + " mm";
             var item = Named(new MenuItem { Header = text }, text);
             item.Click += (_, _) => EditProbe(index);
             menu.Items.Add(item);

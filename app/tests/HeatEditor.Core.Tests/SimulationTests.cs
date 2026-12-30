@@ -120,6 +120,29 @@ public class SimulationTests
         Assert.All(trace, s => Assert.Equal(-s.Time, s.Value));
     }
     [Fact]
+    public void PastInstantsAreExactOrInterpolated()
+    {
+        static Frame At(double t) => new(t, 1, [t * 10, -t], new double[6], false, false, .1) { Balance = new() { ["Stored"] = t } };
+        var history = new FieldHistory();
+        Assert.Null(history.At(1, true));
+        history.Add(At(0));
+        foreach (double t in new[] { 1d, 2, 4, 8 }) history.Add(At(t));
+        Assert.Equal(0d, history.At(-1, false)!.Time);
+        Assert.Equal(8d, history.At(99, false)!.Time);
+        Assert.Equal(new double[] { 30, -3 }, history.At(3, false)!.Temperature);
+        Assert.Equal(5d, history.At(.5, false)!.Temperature[0]);
+        // Exact instants keep the balance that was calculated with them.
+        var near = history.At(3.1, true)!;
+        Assert.Equal((4d, 4d, 40d), (near.Time, near.Balance["Stored"], near.Temperature[0]));
+        Assert.Equal(2d, history.At(2.9, true)!.Time);
+        // The initial field is not an exported frame, as before.
+        Assert.Equal(new double[] { 1, 2, 4, 8 }, history.Frames(At(8)).Select(f => f.Time));
+        for (int i = 9; i <= 9000; i++) history.Add(At(i));
+        foreach (double t in new[] { .25, 700.4, 8999.5, 9000 }) Assert.Equal(10 * t, history.At(t, false)!.Temperature[0], 6);
+        history.Clear();
+        Assert.Null(history.At(1, false));
+    }
+    [Fact]
     public void LargeQrIsRejectedBeforeAllocation()
     {
         var p = Wall with { Width = 46, Height = 46, Options = new() { Geometry = GeometryKind.Block, Layers = 46, Scheme = Integrator.BDF2, Method = LinearMethod.QR } };

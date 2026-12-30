@@ -29,6 +29,8 @@ sealed partial class PlateView : Panel
     readonly Plate p;
     Rect area;
     double zoom;
+    /// Without the tools at its left the part goes in the middle.
+    public bool Centered;
     Shape? preview;
     int target = -1, probe = -1;
     bool resize;
@@ -69,7 +71,7 @@ sealed partial class PlateView : Panel
     {
         zoom = vm.Magnification * Math.Max(.001, Math.Min((size.Width - 230) / p.Width, (size.Height - 110) / p.Height));
         double w = p.Width * zoom, h = p.Height * zoom;
-        area = new(vm.Pan.X + (size.Width - w + 76) / 2, vm.Pan.Y + (size.Height - h - 12) / 2, w, h);
+        area = new(vm.Pan.X + (size.Width - w + (Centered ? 0 : 76)) / 2, vm.Pan.Y + (size.Height - h - 12) / 2, w, h);
         Point[] centres = [new(area.Left,area.Center.Y),new(area.Right,area.Center.Y),
             new(area.Center.X,area.Top),new(area.Center.X,area.Bottom)];
         for (int i = 0; i < (p.OneDimensional ? 2 : 0); i++)

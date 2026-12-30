@@ -4,6 +4,7 @@ fn bar(n: usize, d: f64, order: u8, dt: f64, end: f64, accuracy: f64) -> Session
     let demo = n == 3;
     Input {
         loads: None,
+        surface: None,
         dims: [n, 1, 1],
         dx: d,
         spacing: Some([d, 0.01, 0.01]),
@@ -201,6 +202,7 @@ fn cube(side: usize, method: &str) -> Session {
     let n = side.pow(3);
     Input {
         loads: None,
+        surface: None,
         dims: [side; 3],
         dx: 1.,
         spacing: None,
@@ -315,20 +317,6 @@ fn automatic_steps_use_selected_integrator() {
 }
 
 #[test]
-#[ignore = "timing benchmark"]
-fn large_cube_costs() {
-    for side in [30, 50, 62] {
-        let mut s = cube(side, "CG");
-        assert!(s.step());
-        let start = std::time::Instant::now();
-        for _ in 0..5 {
-            assert!(s.step());
-        }
-        eprintln!("{side} mean {:?}", start.elapsed() / 5);
-    }
-}
-
-#[test]
 fn reproducible_parallel_cg() {
     let solve = |threads| {
         rayon::ThreadPoolBuilder::new()
@@ -342,6 +330,100 @@ fn reproducible_parallel_cg() {
             })
     };
     assert_eq!(solve(1), solve(4));
+}
+
+#[test]
+fn projected_ring() {
+    extern "C" fn ignore(_: usize) {}
+    for d in [1.1_f64, 0.55, 0.275] {
+        let n = (20. / d).ceil() as usize * 2 + 2;
+        let r = |i: usize| [(i % n) as f64, (i / n) as f64].map(|a| (a - (n - 1) as f64 / 2.) * d);
+        let k: Vec<_> = (0..n * n)
+            .map(|i| {
+                let [x, y] = r(i);
+                if (10. ..20.).contains(&x.hypot(y)) {
+                    45.
+                } else {
+                    0.
+                }
+            })
+            .collect();
+        for corrected in [false, true] {
+            let mut surface = SurfaceLoads {
+                laws: vec![(2, 100., 200., 0.), (2, 20., 100., 0.)],
+                ..Default::default()
+            };
+            for i in n..n * n - n {
+                if k[i] == 0. {
+                    continue;
+                }
+                for (s, j) in [i - 1, i + 1, i - n, i + n].into_iter().enumerate() {
+                    if k[j] != 0. {
+                        continue;
+                    }
+                    let mut a = r(i);
+                    a[s / 2] += if s % 2 == 0 { -d / 2. } else { d / 2. };
+                    let rad = a[0].hypot(a[1]);
+                    surface.faces.push((
+                        i,
+                        s,
+                        usize::from(rad > 15.),
+                        if corrected { a[s / 2].abs() / rad } else { 1. },
+                    ));
+                }
+            }
+            let mut solver = Input {
+                surface: Some(surface),
+                loads: None,
+                dims: [n, n, 1],
+                dx: d / 1000.,
+                spacing: Some([d / 1000., d / 1000., 1.]),
+                geometry: "Block".into(),
+                radius: 0.,
+                edges: vec![(0, 0., 0.); 6],
+                k: k.clone(),
+                capacity: vec![3.75e6; n * n],
+                initial: vec![20.; n * n],
+                fixed: vec![false; n * n],
+                dt: 0.,
+                end: 0.,
+                order: 1,
+                accuracy: 0.1,
+                method: "Automatic".into(),
+            }
+            .build()
+            .unwrap();
+            solver
+                .equilibrium(&Control {
+                    flag: &AtomicBool::new(false),
+                    report_fn: ignore,
+                })
+                .unwrap();
+            let mut q = [0.; 3];
+            unsafe {
+                hs_zone_flux(&solver, q.as_mut_ptr(), 3);
+            }
+            let error = 100. * (q[0] / 495.030 - 1.);
+            println!("{d} {corrected} {error:.5}% {q:?}");
+            assert!((q[0] + q[1]).abs() < 1e-4);
+            if corrected {
+                assert!(error.abs() < if d > 1. { 0.5 } else { 0.2 });
+            }
+        }
+    }
+}
+
+#[test]
+fn projected_sources() {
+    let data = serde_json::json!({"dims":[2,1,1],"dx":1.0,"geometry":"Block","radius":0,"edges":vec![[0,0,0];6],
+ "k":[1,1],"capacity":[1,1],"initial":[0,0],"fixed":[false,false],"dt":0.1,"end":1,"order":0,"accuracy":0.1,"method":"Automatic",
+ "surface":{"laws":[[2,100,10,9],[0,0,0,4]],"faces":[[0,0,0,0],[1,1,1,0.5]],"generation":[[0,3]],"points":[[[1,0.5,0.5],10]]}});
+    let mut sim = serde_json::from_value::<Input>(data)
+        .unwrap()
+        .build()
+        .unwrap();
+    assert!(sim.step());
+    assert!((sim.t[0] - 0.8).abs() < 1e-12 && (sim.t[1] - 0.7).abs() < 1e-12);
 }
 
 mod variable_loads {

@@ -23,6 +23,8 @@ public partial class EditorWindow
         {
             ((Control)Content!).IsHitTestVisible = false;
             RequestedThemeVariant = ThemeVariant.Light;
+            if (Environment.GetEnvironmentVariable("HEATSIM_SOLID")=="1")
+            { await ReviewSolid(directory,(name,window)=>Capture(name,window));Close();return; }
             vm.Mode(false);
             await Task.Delay(500);
             Capture("geometry");
@@ -118,7 +120,7 @@ public partial class EditorWindow
             vm.Speed = Playback.Fast;
             foreach (string id in new[] { "hole", "sink", "bridge" })
             {
-                Preset(id);
+                Preset(id); vm.Toggle();
                 double goal = id == "hole" ? 90 : 10;
                 var clock = Stopwatch.StartNew();
                 while ((vm.Frame?.Time ?? 0) < goal && vm.Running && clock.Elapsed.TotalSeconds < 25) await Task.Delay(30);
@@ -141,7 +143,7 @@ public partial class EditorWindow
                     if (ActualThemeVariant != ThemeVariant.Light || Dark) throw new InvalidOperationException("Light theme failed.");
                     ClickTheme(); await Task.Delay(300); Capture("dark");
                     var original = vm.Model;
-                    restart.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    vm.Restart();
                     if (!vm.Running || vm.Frame != null || vm.Traces.Any(t => t.Count != 1 || t[0].Time != 0))
                         throw new InvalidOperationException("Restart failed to reset the simulation.");
                     await Task.Delay(300);
@@ -156,9 +158,12 @@ public partial class EditorWindow
             // Exercise the postprocessing path with a completed simulation.
             vm.Speed = Playback.Max;
             Preset("sink");
+            if (vm.HasSession || vm.Frame != null || vm.Thermal || stop.IsVisible) throw new InvalidOperationException("The example started by itself.");
+            vm.Toggle();
             var watch = Stopwatch.StartNew();
             while (vm.Running && watch.Elapsed.TotalSeconds < 15) await Task.Delay(40);
             var completed = vm.Frame;
+            if (stop.IsVisible) throw new InvalidOperationException("A finished run still offers Stop.");
             if (completed?.Steady != true) throw new InvalidOperationException("Sink did not reach steady state.");
             vm.MoveProbe(0, new(5, 35));
             vm.MoveProbe(1, new(25, 40));
@@ -166,11 +171,52 @@ public partial class EditorWindow
             if (vm.Frame != completed || vm.Traces.Length != 3 || vm.Traces.Any(t => t.Count < 3 || t[^1].Time != completed.Time))
                 throw new InvalidOperationException("Probe histories lost after steady state.");
             await Task.Delay(200); Capture("probes");
+            vm.MoveProbe(1, new(25, 40));
+            Seek(.1 * vm.End); await Task.Delay(100);
+            double shown = vm.Frame!.Time, wanted = .1 * vm.End;
+            if (!vm.Rewound || Math.Abs(shown - wanted) > .02 * vm.End || vm.Frame.Temperature.SequenceEqual(completed.Temperature))
+                throw new InvalidOperationException($"Rewind showed {shown} s instead of {wanted} s.");
+            Capture("rewind");
+            using (var image = TakeScreenshot())
+            {
+                foreach (bool jpeg in new[] { false, true })
+                {
+                    string output = Path.Combine(directory, "screenshot." + (jpeg ? "jpg" : "png"));
+                    File.WriteAllBytes(output, Snapshots.Encode(image, jpeg));
+                    using var read = SkiaSharp.SKBitmap.Decode(output);
+                    if (read.Width != image.Width || read.Height != image.Height || read.Width < Bounds.Width) throw new InvalidOperationException("Screenshot failed.");
+                }
+                if (!vm.Rewound || vm.Frame.Time != shown || !inspector.IsVisible) throw new InvalidOperationException("The screenshot changed the window.");
+            }
+            Console.WriteLine("Screenshot verified.");
+            Seek(0);
+            if (vm.Frame.Time != 0 || vm.Frame.Temperature.Any(t => t != vm.Model.Initial && !vm.Model.Edges.Any(e => e.Type == Kind.Temperature && e.Value == t)))
+                throw new InvalidOperationException("Rewind did not return to the initial field.");
+            Seek(vm.Neighbour(true));
+            double second = vm.Frame.Time;
+            if (second <= 0 || second > .1 * vm.End) throw new InvalidOperationException("The next instant is missing.");
+            Seek(vm.Neighbour(false));
+            if (vm.Frame.Time != 0) throw new InvalidOperationException("The previous instant is missing.");
+            Seek(vm.End);
+            if (vm.Rewound || vm.Frame != completed) throw new InvalidOperationException("The cursor did not return to the last instant.");
+            Console.WriteLine("Rewind verified.");
+            var filming = Stopwatch.StartNew();
+            string film = Path.Combine(directory, "video.mp4");
+            if (!await Record(film, 5) || new FileInfo(film).Length < 50000) throw new InvalidOperationException("Video failed.");
+            if (vm.Frame != completed || !inspector.IsVisible || header.Content is not Grid) throw new InvalidOperationException("The video changed the window.");
+            Console.WriteLine($"Video verified. 180 pictures in {filming.Elapsed.TotalSeconds:F1} s, {new FileInfo(film).Length / 1024} KiB.");
+            var cancelled = Record(Path.Combine(directory, "cancelled.mp4"), 5);
+            await Task.Delay(300); recording!.Cancel();
+            if (await cancelled || recording != null) throw new InvalidOperationException("Video cancel failed.");
             vm.RemoveProbe(2);
             Console.WriteLine("Steady state probe reconstruction verified.");
+            Preset("processor");
+            if (string.Join("", Enumerable.Range(0, 4).Select(vm.ProbeLetter)) != "ABCD" || vm.ProbeTitle(0) != "A · Chip") throw new InvalidOperationException("Probe marks failed.");
+            vm.ChangeProbes(vm.Model.Probes, ["B", "Sink", "x", "Board"], vm.Model.ProbeColors);
+            if (string.Join("", Enumerable.Range(0, 4).Select(vm.ProbeLetter)) != "BAxC") throw new InvalidOperationException("Probe marks repeat a name.");
             foreach (var id in round.Concat(variable))
             {
-                Preset(id);
+                Preset(id); vm.Toggle();
                 watch.Restart();
                 while (vm.Running && watch.Elapsed.TotalSeconds < 20) await Task.Delay(40);
                 if (vm.Frame is not { Finished: true, Error: null }) throw new InvalidOperationException(id + " failed: " + vm.Frame?.Error);
@@ -179,7 +225,7 @@ public partial class EditorWindow
                 await Task.Delay(180); Capture(id);
                 Console.WriteLine(id + " verified.");
             }
-            Preset("chip"); vm.Stop(); openSource = 0; vm.Select(0);
+            Preset("chip"); openSource = 0; vm.Select(0);
             foreach (var type in Enum.GetValues<VariationKind>())
             {
                 await Task.Delay(150);
@@ -219,6 +265,15 @@ public partial class EditorWindow
                 watch.Restart();
                 while (vm.Running && watch.Elapsed.TotalSeconds < 10) await Task.Delay(40);
                 if (vm.Frame?.AtEnd != true || vm.Frame.Time != 2) throw new InvalidOperationException(kind + " failed: " + vm.Frame?.Error);
+                if (kind == GeometryKind.Block)
+                {
+                    var slice = this.GetVisualDescendants().OfType<Slider>().Single(s => s.Name == "slice");
+                    foreach (int layer in new[] { 0, test.Nz - 1 })
+                    {
+                        slice.Value = layer; await Task.Delay(150); Capture("slice-" + layer);
+                        if (vm.SliceIndex != layer || !slice.IsAttachedToVisualTree()) throw new InvalidOperationException("Slice slider failed.");
+                    }
+                }
                 vm.ShowSlice(test.Nz / 2);
                 await Task.Delay(180); Capture(kind.ToString().ToLowerInvariant());
                 File.WriteAllBytes(Path.Combine(directory, kind + "-plot.png"), RenderOutput("map"));

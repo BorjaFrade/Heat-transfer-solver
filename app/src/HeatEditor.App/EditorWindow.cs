@@ -10,7 +10,7 @@ public partial class EditorWindow : Window
     readonly EditorViewModel vm = new();
     readonly Avalonia.Media.Imaging.Bitmap logo;
     TextBlock appName = null!;
-    Button restart = null!, stop = null!;
+    Button stop = null!;
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
     readonly string[] presets = ["hole", "sink", "bridge", "bracket", "heater", "chip"];
     readonly string[] round = ["rod", "heated-rod", "pipe", "insulated-pipe", "ball", "hollow-sphere"];
@@ -20,6 +20,7 @@ public partial class EditorWindow : Window
     {
         DataContext = vm;
         ConnectFiles();
+        scrub.Seek = Seek; scrub.Neighbour = vm.Neighbour;
         Opened += Review;
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.ico")));
         using var image = Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.png"));
@@ -38,8 +39,8 @@ public partial class EditorWindow : Window
         vm.Changed += Refresh;
         SizeChanged += (_, _) => appName.IsVisible = Bounds.Width >= 1230;
         timer.Tick += (_, _) => { if (vm.Poll()) UpdateFrame(); else if (vm.Direct && vm.Running) status.Text = vm.Stage < 2 ? L("wait") : string.Format(L("solving"), vm.Stage - 2); }; timer.Start();
-        Closed += (_, _) => { timer.Stop(); vm.Reset(); logo.Dispose(); };
-        ActualThemeVariantChanged += (_, _) => Refresh();
+        Closed += (_, _) => { recording?.Cancel(); timer.Stop(); vm.Reset(); logo.Dispose(); };
+        ActualThemeVariantChanged += (_, _) => { if (recording == null) Refresh(); };
         Refresh();
         vm.InvalidateGrid();
     }
@@ -57,13 +58,7 @@ public partial class EditorWindow : Window
         var examples = Btn(L("examples"), () => { }, L("examples") + "  ▾");
         examples.Background = PanelColor;
         var menu = new MenuFlyout();
-        foreach (var id in presets.Concat(round).Concat(variable))
-        {
-            if (id == round[0] || id == variable[0]) menu.Items.Add(new Separator());
-            var item = Named(new MenuItem { Header = L(id) }, L(id));
-            item.Click += (_, _) => Preset(id);
-            menu.Items.Add(item);
-        }
+        AddExamples(menu.Items);
         examples.Flyout = menu;
         left.Children.Add(examples);
         foreach (var (key, icon) in new[]
@@ -75,8 +70,16 @@ public partial class EditorWindow : Window
             ("redo", "M15,4 L21,10 L15,16 M20,10 H9 A5,5 0 0 0 9,20 H13")
         })
         {
-            var b = Btn(L(key), () => Command(key), new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = Soft, StrokeThickness = 1.8, Width = 24, Height = 24 });
+            var b = Btn(L(key), () => { if (key != "new") Command(key); }, new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = Soft, StrokeThickness = 1.8, Width = 24, Height = 24 });
             b.Padding = new(6); b.Background = Brushes.Transparent;
+            if (key == "new")
+            {
+                var blank = Named(new MenuItem { Header = L("blank") }, L("blank"));
+                blank.Click += (_, _) => Command("new");
+                var from = Named(new MenuItem { Header = L("fromExample") }, L("fromExample"));
+                AddExamples(from.Items);
+                b.Flyout = new MenuFlyout { Items = { blank, from } };
+            }
             b.IsEnabled = key switch { "undo" => vm.History.CanUndo, "redo" => vm.History.CanRedo, _ => true };
             left.Children.Add(b);
         }
@@ -126,7 +129,6 @@ public partial class EditorWindow : Window
             right.Children.Add(button);
             return button;
         }
-        restart = Playback("restart", vm.Restart, "M4,4 V10 H10 M4,10 A8,8 0 1 1 5,16");
         stop = Playback("stop", vm.Stop, "M6,6 H18 V18 H6 Z");
         Place(top, right, 2); header.Content = top;
         var work = new Grid();
@@ -148,6 +150,16 @@ public partial class EditorWindow : Window
         footer.Content = Card(Label(L("initial")));
         Populate(work, run);
     }
+    void AddExamples(ItemCollection items)
+    {
+        foreach (var id in presets.Concat(round).Concat(variable))
+        {
+            if (id == round[0] || id == variable[0]) items.Add(new Separator());
+            var item = Named(new MenuItem { Header = L(id) }, L(id));
+            item.Click += (_, _) => Preset(id);
+            items.Add(item);
+        }
+    }
     void Command(string key)
     {
         if (key == "new")
@@ -159,10 +171,11 @@ public partial class EditorWindow : Window
         else if (key is "undo" or "redo") vm.Undo(key == "redo");
         else FileAction(key);
     }
+    // Shows the part. The user starts the simulation.
     void Preset(string key)
     {
+        vm.Thermal = false;
         vm.Edit(EditorViewModel.Example(key));
-        vm.Toggle();
     }
     partial void FileAction(string key);
     partial void Populate(Grid work, Button run);

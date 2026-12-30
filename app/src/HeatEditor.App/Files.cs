@@ -10,7 +10,7 @@ public partial class EditorWindow
         "HeatEditor", "last.json");
     static readonly FilePickerFileType Json = new("JSON") { Patterns = ["*.json"], AppleUniformTypeIdentifiers = ["public.json"] };
     // The first filter is active when the dialog opens, so list every readable type.
-    static readonly FilePickerFileType Supported = new(L("supportedFiles")) { Patterns = ["*.json", "*.dxf", "*.DXF", "*.dwg", "*.DWG"] };
+    static readonly FilePickerFileType Supported = new(L("supportedFiles")) { Patterns = ["*.json", "*.stl", "*.STL", "*.obj", "*.OBJ", "*.dxf", "*.DXF", "*.dwg", "*.DWG"] };
     static readonly string PlaybackFile = Path.Combine(Path.GetDirectoryName(Last)!, "playback.txt");
     bool restored;
     void ConnectFiles()
@@ -96,10 +96,29 @@ public partial class EditorWindow
         {
             if (key == "open")
             {
-                var files = await StorageProvider.OpenFilePickerAsync(new() { Title = L("open"), FileTypeFilter = [Supported, Json, new(L("cadDxf")) { Patterns=["*.dxf","*.DXF"] }, new(L("cadDwg")) { Patterns=["*.dwg","*.DWG"] }] });
+                var files = await StorageProvider.OpenFilePickerAsync(new() { Title = L("open"), FileTypeFilter = [Supported, Json, new(L("solidFiles")) { Patterns=["*.stl","*.STL","*.obj","*.OBJ"] }, new(L("cadDxf")) { Patterns=["*.dxf","*.DXF"] }, new(L("cadDwg")) { Patterns=["*.dwg","*.DWG"] }] });
                 if (files.Count == 0) return;
                 using var file = files[0];
                 string ext=Path.GetExtension(file.Name).ToLowerInvariant();
+                if(ext is ".stl" or ".obj")
+                {
+                    async Task<byte[]> Load(CancellationToken token)
+                    {
+                        await using var stream=await file.OpenReadAsync();
+                        using var data=new MemoryStream();
+                        byte[] buffer=new byte[65536];
+                        int n;
+                        while((n=await stream.ReadAsync(buffer,token))!=0)
+                        {
+                            if(data.Length+n>SolidImport.Limit)throw new InvalidDataException("64 MiB");
+                            await data.WriteAsync(buffer.AsMemory(0,n),token);
+                        }
+                        return data.ToArray();
+                    }
+                    var solid=new SolidWindow(file.Name,ext==".obj",Load){FontFamily=FontFamily,RequestedThemeVariant=ActualThemeVariant};
+                    await solid.ShowDialog(this);
+                    return;
+                }
                 if (ext is ".dxf" or ".dwg")
                 {
                     await using var input=await file.OpenReadAsync();
@@ -115,7 +134,18 @@ public partial class EditorWindow
                     return;
                 }
                 using var reader = new StreamReader(await file.OpenReadAsync());
-                var model = CaseFile.Read(await reader.ReadToEndAsync(), out var replaced);
+                var text=await reader.ReadToEndAsync();
+                bool isSolid=await Task.Run(()=>{
+                    using var document=JsonDocument.Parse(text);
+                    return document.RootElement.TryGetProperty("solid",out _);
+                });
+                if(isSolid)
+                {
+                    var solid=new SolidWindow(file.Name,false,json:text){FontFamily=FontFamily,RequestedThemeVariant=ActualThemeVariant};
+                    await solid.ShowDialog(this);
+                    return;
+                }
+                var model = CaseFile.Read(text,out var replaced);
                 vm.Edit(model);
                 if (replaced) await MigrationNotice();
                 restored = true;

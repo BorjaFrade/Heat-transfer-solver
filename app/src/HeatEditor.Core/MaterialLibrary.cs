@@ -86,7 +86,7 @@ public partial record Plate
     public MaterialSpec[] Extra {get;init;}=[];
     public IEnumerable<Material> Materials=>Enumerable.Range(0,5+Extra.Length)
         .Select(i=>(Material)i).Where(m=>m!=Material.Void && (m!=Material.Custom || Custom!=null));
-    public IEnumerable<Material> Used=>Shapes.Select(s=>s.Material).Prepend(Base).Where(m=>m!=Material.Void).Distinct();
+    public IEnumerable<Material> Used=>Shapes.Select(s=>s.Material).Concat(Imported?.File.Bodies??[]).Prepend(Base).Where(m=>m!=Material.Void).Distinct();
     public MaterialSpec Spec(Material m)=>m switch
     {
         Material.Steel or Material.Copper or Material.Aluminum=>MaterialLibrary.Defaults[(int)m],
@@ -102,6 +102,7 @@ public partial record Plate
         if((int)id<5 || (int)id>=5+Extra.Length || Used.Contains(id)) throw new InvalidOperationException("Material is reserved or in use.");
         Material Remap(Material m)=>(int)m>(int)id?m-1:m;
         return this with {Extra=Extra.Where((_,i)=>i+5!=(int)id).ToArray(),Base=Remap(Base),
+            Imported=Imported is {} solid?solid with {File=solid.File with {Bodies=solid.File.Bodies.Select(Remap).ToArray()}}:null,
             Outline=Outline is {} outline?outline with {Material=Remap(Base)}:null,
             Shapes=Shapes.Select(s=>s with {Material=Remap(s.Material)}).ToArray()};
     }
