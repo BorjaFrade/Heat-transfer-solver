@@ -51,11 +51,10 @@ sealed partial class SolidWindow : Window
         cuts.Children.Add(cut);cuts.Children.Add(axis);cuts.Children.Add(slider);
         cuts.Children.Add(Btn(L("material"),()=>{View.Thermal=false;UpdateView();}));
         cuts.Children.Add(Btn("°C",()=>{View.Thermal=true;UpdateView();}));
-        var camera=Btn(L("screenshot"),()=>{if(model!=null)Work(async _=>{
+        var camera=Film.CameraButton(()=>{if(model!=null)Work(async _=>{
             using var image=Picture();
             if(await Snapshots.Save(this,image,"HeatSim-solid"))status.Text=L("saved3");
-        });},new Avalonia.Controls.Shapes.Path{Data=Geometry.Parse(EditorWindow.CameraIcon),Stroke=Fg,StrokeThickness=1.8,Width=20,Height=20,Stretch=Stretch.Uniform});
-        camera.Name="screenshot3";camera.Padding=new(8,6);
+        });});
         cuts.Children.Add(camera);
         Place(scene,cuts,0,2);
         var note=Label(L("orbit3"),12);note.TextWrapping=TextWrapping.Wrap;Place(scene,note,0,3);

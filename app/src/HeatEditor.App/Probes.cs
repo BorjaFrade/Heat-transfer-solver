@@ -6,7 +6,7 @@ namespace HeatEditor.App;
 
 public partial class EditorViewModel
 {
-    static readonly string[] Colors = ["#B02A5F","#3986AB","#DD7711","#008C72","#8659D1","#847B11",
+    internal static readonly string[] Colors = ["#B02A5F","#3986AB","#DD7711","#008C72","#8659D1","#847B11",
         "#3682F7","#CB5240","#617C38","#C462AA","#79829D","#46ACB2"];
     public bool PlacingProbe { get; private set; }
     public void BeginProbe()
@@ -26,22 +26,29 @@ public partial class EditorViewModel
         ChangeProbes([.. Model.Probes, Model.OneDimensional ? Model.Center(Model.Index(q)) : q], [.. Model.ProbeNames, name], [.. Model.ProbeColors, color]);
         return true;
     }
-    /// Short mark for the drawing: the name when it is one character, or else
-    /// the first letter that no other probe uses.
-    public string ProbeLetter(int index)
-    {
-        var names = Model.ProbeNames;
-        if (names[index].Length == 1) return names[index];
-        int position = names.Take(index).Count(n => n.Length > 1);
-        return Enumerable.Range(0, 26).Select(n => ((char)('A' + n)).ToString())
-            .Where(n => !names.Contains(n, StringComparer.OrdinalIgnoreCase)).ElementAt(position);
-    }
-    public string ProbeTitle(int index) => Model.ProbeNames[index] is { Length: > 1 } name ? $"{ProbeLetter(index)} · {name}" : Model.ProbeNames[index];
+    public string ProbeLetter(int index) => Model.ProbeLetter(index);
+    public string ProbeTitle(int index) => Model.ProbeTitle(index);
     public void RemoveProbe(int index)
     {
         ChangeProbes(Model.Probes.Where((_, i) => i != index).ToArray(), Model.ProbeNames.Where((_, i) => i != index).ToArray(),
             Model.ProbeColors.Where((_, i) => i != index).ToArray());
     }
+}
+
+static class ProbeMarks
+{
+    /// Short mark for the drawing: the name when it is one character, or else
+    /// the first letter that no other probe uses.
+    public static string ProbeLetter(this Plate p, int index)
+    {
+        var names = p.ProbeNames;
+        if (names[index].Length == 1) return names[index];
+        int position = names.Take(index).Count(n => n.Length > 1);
+        return Enumerable.Range(0, 26).Select(n => ((char)('A' + n)).ToString())
+            .Where(n => !names.Contains(n, StringComparer.OrdinalIgnoreCase)).ElementAt(position);
+    }
+    public static string ProbeTitle(this Plate p, int index) =>
+        p.ProbeNames[index] is { Length: > 1 } name ? $"{p.ProbeLetter(index)} · {name}" : p.ProbeNames[index];
 }
 
 public partial class EditorWindow

@@ -48,8 +48,6 @@ static class Snapshots
 
 public partial class EditorWindow
 {
-    internal const string CameraIcon = "M3,7 H7 L9,4 H15 L17,7 H21 V20 H3 Z M16,13 A4,4 0 1 1 8,13 A4,4 0 1 1 16,13";
-
     /// Leaves only the part and the chart, without tools or side panel.
     bool presenting;
     void Present(bool on)
@@ -91,8 +89,8 @@ public partial class EditorWindow
     Control CaptureControls()
     {
         var row = Row(2);
-        row.Children.Add(IconButton("screenshot", CameraIcon, () => _ = Screenshot()));
-        row.Children.Add(VideoButton());
+        row.Children.Add(Film.CameraButton(() => _ = Screenshot()));
+        row.Children.Add(Film.VideoButton(seconds => _ = ExportVideo(seconds)));
         var card = Card(row, 3, 13);
         card.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
         card.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom;
