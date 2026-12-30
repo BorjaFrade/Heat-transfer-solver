@@ -1,7 +1,7 @@
 # HeatSim
 
-HeatSim models transient conduction in bars, plates, blocks and radial
-cylindrical or spherical shells. The Avalonia desktop app and C# console
+HeatSim models transient conduction in bars, plates, blocks and spheres,
+including tubes and hollow spheres. The Avalonia desktop app and C# console
 share a Rust engine via P/Invoke. Plates use triangular elements and blocks use extruded layers. ScottPlot renders results.
 Both clients use the same case reader, solver adapters and exporters.
 

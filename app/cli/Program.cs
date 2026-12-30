@@ -33,8 +33,8 @@ try
     }
     else
     {
-        using IThermalSolver solver = p.OneDimensional ? new Solver(p,cancel:cancel.Token) : new PlanarSolver(p,cancel.Token);
-        if (solver is PlanarSolver planar && planar.Grid.Unbounded && p.Options.FinalTime == 0)
+        using var solver = ThermalSolver.Create(p,cancel.Token);
+        if (solver.Grid?.Unbounded == true && p.Options.FinalTime == 0)
             throw new ArithmeticException("Unbounded source. Set a finite end time.");
         Record(solver.Snapshot());
         do

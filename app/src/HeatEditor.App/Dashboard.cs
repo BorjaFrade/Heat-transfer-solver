@@ -17,7 +17,7 @@ public partial class EditorWindow
     partial void Dashboard(Button run)
     {
         primary = run;
-        var grid = new Grid { ColumnDefinitions = new(vm.Direct ? "190,0,*,230" : "190,*,86,230"), ColumnSpacing = 12 };
+        var grid = new Grid { ColumnDefinitions = new(vm.Direct ? "190,0,*,230" : $"190,*,{(vm.Model.ProbeNames.Any(n => n.Length > 5) ? 126 : 86)},230"), ColumnSpacing = 12 };
         if (chart.Parent is Grid old)
         {
             old.Children.Remove(chart); ((ScrollViewer)values.Parent!).Content = null;

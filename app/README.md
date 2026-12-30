@@ -95,8 +95,53 @@ unit when changing modes. Blocks accept a depth interval for a point or
 line. A warning identifies isolated loads with no steady solution. Use
 a finite stop time to study them.
 
+**Over time** makes the power of a source change during the run. The small
+graph shows the resulting curve.
+
+| Choice | Use it for | Values |
+|---|---|---|
+| Constant | A steady load | Power |
+| Table | Measured or custom curves | One time and one power per row |
+| On and off | Duty cycles | Power, lowest power, time on, period |
+| Sine wave | Daily or periodic loads | Power, lowest power, period |
+| Gradual shutdown | Residual heat | Power, lowest power, time constant, start |
+
+Type or paste the table rows and choose **Apply table**, or use **Load file…**
+with a CSV, text or JSON file. Two rows with the same time make a jump. Columns
+copied from a spreadsheet work, also with decimal commas. The same curves can be
+written in the [case file](docs/file-format.md#heat-sources-that-vary-with-time).
+Sources that repeat need a final time.
+
 Try [the L bracket](../examples/bracket.json), [line heater](../examples/heater.json),
 [5 W chip](../examples/chip.json) or [convective heat sink](../examples/sink.json).
+Round parts have their own group in **Examples**. All of them have an exact
+solution, which the tests compare with the program.
+
+| Example | Part | Heat transfer | Result |
+|---|---|---|---|
+| [Solid cylinder](../examples/rod.json) | Carbon steel, Ø 50 mm | From 600 °C into oil at 40 °C, h = 600 | Centre 161.1 °C after 120 s |
+| [Heated cylinder](../examples/heated-rod.json) | Stainless steel, Ø 20 mm | 10 MW/m³ inside, water at 20 °C, h = 1000 | Centre 86.6 °C, surface 70 °C |
+| [Pipe](../examples/pipe.json) | Carbon steel, Ø 50 / 40 mm | Water at 80 °C, still air at 20 °C | Loses 93.0 W/m |
+| [Insulated pipe](../examples/insulated-pipe.json) | The same pipe with 30 mm of glass fiber | Steam at 150 °C, still air at 20 °C | Loses 34.4 W/m, surface 29.9 °C |
+| [Solid sphere](../examples/ball.json) | Glass, Ø 40 mm | From 300 °C in air at 20 °C, h = 50 | Centre 34.7 °C after 900 s |
+| [Hollow sphere](../examples/hollow-sphere.json) | Polystyrene foam, Ø 220 / 160 mm | Ice water inside, air at 25 °C | Gains 3.36 W |
+
+The last group has sources that change with time.
+
+| Example | Part | Heat source | Highest temperature |
+|---|---|---|---|
+| [Reactor fuel pebble](../examples/pebble.json) | Graphite sphere, Ø 60 mm, with fuel in the inner 50 mm | 595 W, then residual heat after shutdown | Centre 563 °C in helium at 500 °C |
+| [Hollow fuel rod](../examples/fuel-rod.json) | Uranium dioxide tube, helium gap and zirconium cladding, Ø 9.1 mm | 15.7 kW/m in two steps, then shutdown | Fuel 851 °C in water at 305 °C |
+| [Processor and heat sink](../examples/processor.json) | Section through a board, chip, thermal grease and finned aluminum | 35 W for 2 min, 5 W for 2 min | Chip 65.6 °C in air at 25 °C |
+
+The pebble follows the [HTR-PM reference model](https://virtualtestbed.inl.gov/htgr/htr-pm/core-multiphysics/model-description.html)
+(250 MW over 420,000 pebbles) and the rod the VVER-1000
+[dimensions](https://koreascience.kr/article/JAKO201711553399035.pdf) and
+[average load](https://data.epo.org/publication-server/rest/v1.2/patents/EP0986068NWA1/document.pdf).
+Film coefficients, graphite and helium properties are nominal values. Properties
+do not change with temperature, so use these cases to learn and compare, not for
+design. The processor is a section, so heat does not spread along its 40 mm depth.
+
 Choose **Heat flux** to see in-plane flux magnitude and arrows. Open
 **Energy balance** for signed heat rates and storage. Side labels give the
 region number (zero for the base), side and portion. W/m divides rates by
@@ -125,9 +170,11 @@ controls, Space activates a focused button, Enter applies valid changes
 and Escape cancels. Each section has its own **Restore defaults** action.
 
 1. **Geometry** selects the part and its dimensions in millimetres. A block
-   extrudes the drawing through its depth. For a cylinder or sphere, X
-   measures distance from the inner radius. Use an inner radius of zero for
-   a solid. Enter the initial temperature in °C.
+   extrudes the drawing through its depth. A sphere takes its
+   outer and inner diameters and shows the section through its centre. Use an
+   inner diameter of zero for a solid. For a cylinder choose Plate and draw a
+   circle, with another circle set to Void for a tube. HeatSim uses cylindrical
+   or spherical equations by itself when the part allows it. Enter the initial temperature in °C.
 2. **Mesh** shows the actual triangulation of a plate or block, including
    the node count, smallest angle and size range. Normal targets the short
    in-plane side divided by 12, 32 segments per circle, growth 0.20 and
@@ -135,7 +182,7 @@ and Escape cancels. Each section has its own **Restore defaults** action.
    curve resolution. Fine halves spacing and doubles resolution.
    Choose Custom to edit these values and the edge and hole sizes.
    The inspector accepts a local spacing for a shape or side.
-   For bars and radial models the preview uses the one-dimensional grid.
+   For bars the preview uses the one-dimensional grid.
 3. **Time** stops at the final time, at steady state or at the first of
    those limits. Choose seconds, minutes or hours. Automatic accuracy
    targets 0.5, 0.1 or 0.02 °C of local error per step for Low, Normal
@@ -184,7 +231,7 @@ to edit it. Use Ctrl (Cmd on macOS) with O, S, Z or Shift+Z for open,
 save, undo or redo. Delete removes the selected shape. The last case is
 stored under LocalApplicationData/HeatEditor/last.json on clean close.
 
-Use **PNG** to export a profile for a bar or radial model, the current
+Use **PNG** to export a profile for a bar, the current
 XY slice for a block, a temperature map for a plate or the probe histories
 at 1600 × 900.
 Both files are rendered by ScottPlot from the data at the moment of selection.
@@ -193,8 +240,8 @@ The interactive canvas retains smooth Skia geometry and contours.
 
 ## Scope
 
-Plates and blocks classify each triangle by its centroid. Bars and radial models sample
-the drawing along its centreline. Block regions can have individual depth ranges. The radial models assume no angular or axial variation.
+Plates and blocks classify each triangle by its centroid. Bars sample
+the drawing along its centreline. Block regions can have individual depth ranges. Spheres need concentric layers with one condition per surface.
 Materials have constant properties. STL import, radiation and phase
 change are outside the current model. The console in `cli/` uses the same JSON schema and Rust engine.
 
@@ -255,7 +302,7 @@ The material codes are 0 steel, 1 copper, 2 aluminum and 4 custom.
 Triangles use the original mesh. Wedges connect layer centres and extend
 to the lower and upper faces using the boundary temperature or a half-layer
 film approximation. Heat flux is evaluated at the element centre. For a
-bar or radial model use field CSV instead.
+bar use field CSV instead.
 
 Use **Open** to [import DXF or experimental DWG](docs/import-dxf.md).
 In Block mode select an inner region to set its start and end depth.

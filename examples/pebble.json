@@ -1,0 +1,259 @@
+{
+  "materials": {
+    "slot5": {
+      "name": "Graphite matrix A3",
+      "conductivity": 30,
+      "density": 1740,
+      "specific_heat": 1700,
+      "color": "#5E636E",
+      "reference_c": 500,
+      "source": "Nominal value for irradiated A3 matrix graphite near 500 \u00B0C"
+    },
+    "slot6": {
+      "name": "Fuel zone, TRISO in A3 matrix",
+      "conductivity": 30,
+      "density": 1810,
+      "specific_heat": 1650,
+      "color": "#8A5A50",
+      "reference_c": 500,
+      "source": "Nominal value, graphite matrix with 7 % of coated particles"
+    }
+  },
+  "version": 7,
+  "drawing": {
+    "outline": {
+      "fixed_temperature": null,
+      "path": [
+        {
+          "id": 0,
+          "start": {
+            "x": 30,
+            "y": 0,
+            "z": 0
+          },
+          "sweep": 360,
+          "parts": [
+            {
+              "start": 0,
+              "condition": {
+                "type": "Convection",
+                "value": 500,
+                "h": 2500,
+                "heat": 0,
+                "total": false
+              }
+            }
+          ],
+          "spacing": null
+        }
+      ],
+      "spacing": null,
+      "circle": true,
+      "x": 30,
+      "y": 30,
+      "w": 30,
+      "h": 0,
+      "material": "slot5"
+    },
+    "thickness_mm": 1000,
+    "refinement": {
+      "growth": 0.2,
+      "segments": 32,
+      "across": 3,
+      "edge": null,
+      "hole": null
+    },
+    "snap_mm": 1,
+    "per_metre": false,
+    "sources": [
+      {
+        "power": 595,
+        "total": true,
+        "region": 0,
+        "a": null,
+        "b": null,
+        "from": 0,
+        "to": null,
+        "variation": {
+          "type": "Table",
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              60,
+              595
+            ],
+            [
+              240,
+              595
+            ],
+            [
+              240,
+              35.8
+            ],
+            [
+              242,
+              31
+            ],
+            [
+              245,
+              25.7
+            ],
+            [
+              250,
+              22.2
+            ],
+            [
+              260,
+              19.2
+            ],
+            [
+              280,
+              16.5
+            ],
+            [
+              320,
+              14.2
+            ],
+            [
+              360,
+              13
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "settings": {
+    "geometry": {
+      "type": "Sphere",
+      "inner_radius": 0,
+      "depth_mm": 0,
+      "layers": 5
+    },
+    "mesh": {
+      "level": "Normal",
+      "spacing_mm": 5
+    },
+    "time": {
+      "mode": "Automatic",
+      "accuracy": "Normal",
+      "dt": 0,
+      "integrator": "BDF2",
+      "linear_solver": "Automatic",
+      "end": 360,
+      "steady_rate": 0
+    },
+    "view": {
+      "grid": false
+    }
+  },
+  "domain": {
+    "size_mm": [
+      60,
+      60
+    ],
+    "material": "slot5"
+  },
+  "initial_temperature": 500,
+  "shapes": [
+    {
+      "type": "circle",
+      "material": "slot6",
+      "contour": {
+        "fixed_temperature": null,
+        "path": [
+          {
+            "id": 0,
+            "start": {
+              "x": 25,
+              "y": 0,
+              "z": 0
+            },
+            "sweep": 360,
+            "parts": [
+              {
+                "start": 0,
+                "condition": {
+                  "type": "Insulated",
+                  "value": 20,
+                  "h": 50,
+                  "heat": 0,
+                  "total": false
+                }
+              }
+            ],
+            "spacing": null
+          }
+        ],
+        "spacing": null,
+        "circle": true,
+        "x": 30,
+        "y": 30,
+        "w": 25,
+        "h": 0,
+        "material": "slot6"
+      }
+    }
+  ],
+  "boundaries": {
+    "left": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "right": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "top": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "bottom": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "front": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    },
+    "back": {
+      "type": "insulated",
+      "heat": 0,
+      "total": false
+    }
+  },
+  "probes": [
+    {
+      "name": "Centre",
+      "color": "#B02A5F",
+      "position": [
+        30,
+        30
+      ]
+    },
+    {
+      "name": "Fuel edge",
+      "color": "#DD7711",
+      "position": [
+        55,
+        30
+      ]
+    },
+    {
+      "name": "Surface",
+      "color": "#3986AB",
+      "position": [
+        60,
+        30
+      ]
+    }
+  ]
+}

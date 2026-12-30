@@ -343,3 +343,132 @@ fn reproducible_parallel_cg() {
     };
     assert_eq!(solve(1), solve(4));
 }
+
+mod variable_loads {
+    use super::super::{Cell, Drives};
+    use super::super::{Session, fem::Integration, profile::*};
+
+    // One insulated cell of unit heat capacity integrates its source exactly.
+    fn tank(order: u8, dt: f64, end: f64, loss: f64, p: Profile) -> Session {
+        let row = Cell {
+            mass: 1.,
+            sum: loss,
+            ..Default::default()
+        };
+        Integration {
+            order,
+            dt,
+            end,
+            accuracy: 0.002,
+            method: "Cholesky".into(),
+        }
+        .start(
+            vec![row],
+            vec![0.],
+            vec![],
+            if loss > 0. { 1. / loss } else { 1. },
+            [1, 1, 1],
+            Drives {
+                profiles: vec![p],
+                loads: vec![(0, 1., 0)],
+            },
+        )
+        .unwrap()
+    }
+    fn run(mut s: Session) -> (f64, usize) {
+        let mut steps = 0;
+        while s.time < s.end {
+            assert!(s.step());
+            steps += 1;
+        }
+        (s.t[0], steps)
+    }
+
+    #[test]
+    fn pulses_release_their_exact_energy() {
+        // Five pulses of 0.7 s, far shorter than the step they are given.
+        let p = Profile::Pulses {
+            power: 30.,
+            low: 0.,
+            period: 100.,
+            on: 0.7,
+            start: 10.,
+        };
+        for order in 0..=3 {
+            for dt in [0., 25.] {
+                if order == 0 && dt == 0. {
+                    continue;
+                }
+                let (t, _) = run(tank(order, dt, 500., 0., p.clone()));
+                assert!((t - 105.).abs() < 1e-6, "order {order} dt {dt}: {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn first_order_response_to_a_step_and_shutdown() {
+        // dT/dt = q - T with q = 10 on [2, 6] and zero elsewhere.
+        let p = Profile::Table {
+            points: vec![[2., 0.], [2., 10.], [6., 10.], [6., 0.]],
+            repeat: false,
+        };
+        let exact = 10. * (1. - (-4_f64).exp()) * (-3_f64).exp();
+        for order in 1..=3 {
+            let (t, steps) = run(tank(order, 0., 9., 1., p.clone()));
+            assert!((t - exact).abs() < 0.03, "order {order}: {t} {exact}");
+            assert!(steps < 2000);
+        }
+    }
+
+    #[test]
+    fn sine_and_decay_match_the_analytic_response() {
+        let w = std::f64::consts::TAU / 5.;
+        // Steady periodic response of dT/dt = 1 - cos(wt) - T plus its transient.
+        let sine = |t: f64| {
+            let d = 1. + w * w;
+            1. - ((w * t).cos() + w * (w * t).sin()) / d - (1. - 1. / d) * (-t).exp()
+        };
+        let decay = |t: f64| 2. * ((-t / 2.).exp() - (-t).exp());
+        for order in 1..=3 {
+            let p = Profile::Sine {
+                power: 2.,
+                low: 0.,
+                period: 5.,
+                start: 0.,
+            };
+            let (t, _) = run(tank(order, 0., 12., 1., p));
+            assert!((t - sine(12.)).abs() < 0.03, "{order} {t} {}", sine(12.));
+            let p = Profile::Decay {
+                power: 1.,
+                low: 0.,
+                period: 2.,
+                start: 0.,
+            };
+            let (t, _) = run(tank(order, 0., 3., 1., p));
+            assert!((t - decay(3.)).abs() < 0.02, "{order} {t} {}", decay(3.));
+        }
+    }
+
+    #[test]
+    fn fixed_steps_keep_their_order() {
+        let exact = {
+            let w = std::f64::consts::TAU / 5.;
+            let d = 1. + w * w;
+            let t: f64 = 4.;
+            1. - ((w * t).cos() + w * (w * t).sin()) / d - (1. - 1. / d) * (-t).exp()
+        };
+        for (order, ratio) in [(0, 1.8), (1, 1.8), (2, 3.5), (3, 7.)] {
+            let error = |dt| {
+                let p = Profile::Sine {
+                    power: 2.,
+                    low: 0.,
+                    period: 5.,
+                    start: 0.,
+                };
+                (run(tank(order, dt, 4., 1., p)).0 - exact).abs()
+            };
+            let (coarse, fine) = (error(0.02), error(0.01));
+            assert!(coarse / fine > ratio, "order {order}: {coarse} {fine}");
+        }
+    }
+}

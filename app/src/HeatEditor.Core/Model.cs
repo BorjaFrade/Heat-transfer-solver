@@ -21,8 +21,9 @@ public partial record Plate(double Width, double Height, double Cell, Material B
     public Settings Options { get; init; } = new();
     public string[] ProbeNames { get; init; } = ["A", "B"];
     public string[] ProbeColors { get; init; } = ["#B02A5F", "#3986AB"];
-    public bool OneDimensional => Options.Geometry is GeometryKind.Bar or GeometryKind.Cylinder or GeometryKind.Sphere;
-    public bool Radial => Options.Geometry is GeometryKind.Cylinder or GeometryKind.Sphere;
+    public bool OneDimensional => Options.Geometry == GeometryKind.Bar || Radial;
+    /// Strip along a radius. Only the solver and older files use it.
+    public bool Radial => Options.Geometry is GeometryKind.Cylinder or GeometryKind.Sphere && Outline == null;
     public int SideCount => OneDimensional ? 2 : Options.Geometry == GeometryKind.Block ? 6 : 4;
     public int Nz => Options.Geometry == GeometryKind.Block ? Options.Layers : 1;
     public int Plane => Nx * Ny;
@@ -32,7 +33,7 @@ public partial record Plate(double Width, double Height, double Cell, Material B
     public double Dy => Height / Ny;
     public double Dz => Depth / Nz;
     public string SpacingText => string.Join(" × ", (OneDimensional ? new[] { Dx } : Options.Geometry == GeometryKind.Block ? new[] { Dx, Dy, Dz } : new[] { Dx, Dy }).Select(d => d.ToString("G6", System.Globalization.CultureInfo.InvariantCulture)).Distinct()) + " mm";
-    public string SizeText => (Radial ? $"{Options.InnerRadius:G6}–{Options.InnerRadius + Width:G6}" : OneDimensional ? $"{Width:G6}" : $"{Width:G6} × {Height:G6}" + (Options.Geometry == GeometryKind.Block ? $" × {Depth:G6}" : "")) + " mm";
+    public string SizeText => (Spherical ? $"Ø {Width:G6}" : Radial ? $"{Options.InnerRadius:G6}–{Options.InnerRadius + Width:G6}" : OneDimensional ? $"{Width:G6}" : $"{Width:G6} × {Height:G6}" + (Options.Geometry == GeometryKind.Block ? $" × {Depth:G6}" : "")) + " mm";
     public int Slice(double z) => Math.Clamp((int)(z / Dz), 0, Nz - 1);
     public Position Center(int index) => new((index % Nx + .5) * Dx, OneDimensional ? Height / 2 : (index / Nx % Ny + .5) * Dy, Nz > 1 ? (index / Plane + .5) * Dz : 0);
     public bool Solid(Position position)

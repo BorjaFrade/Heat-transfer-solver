@@ -168,6 +168,30 @@ public partial class EditorWindow
             await Task.Delay(200); Capture("probes");
             vm.RemoveProbe(2);
             Console.WriteLine("Steady state probe reconstruction verified.");
+            foreach (var id in round.Concat(variable))
+            {
+                Preset(id);
+                watch.Restart();
+                while (vm.Running && watch.Elapsed.TotalSeconds < 20) await Task.Delay(40);
+                if (vm.Frame is not { Finished: true, Error: null }) throw new InvalidOperationException(id + " failed: " + vm.Frame?.Error);
+                if (vm.Traces.Any(t => t.Count < 20)) throw new InvalidOperationException(id + " lost its history.");
+                if (id == "fuel-rod" && vm.Traces[0].Max(t => t.Value) < 845) throw new InvalidOperationException("The history missed the highest temperature.");
+                await Task.Delay(180); Capture(id);
+                Console.WriteLine(id + " verified.");
+            }
+            Preset("chip"); vm.Stop(); openSource = 0; vm.Select(0);
+            foreach (var type in Enum.GetValues<VariationKind>())
+            {
+                await Task.Delay(150);
+                var overTime = this.GetVisualDescendants().OfType<ComboBox>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == L("overTime"));
+                overTime.SelectedIndex = 1 + (int)type;
+                if (vm.Model.Sources[0].Variation is not { Valid: true } v || v.Type != type || v.Periodic && vm.Model.Options.FinalTime == 0)
+                    throw new InvalidOperationException(type + " source was not applied.");
+                await Task.Delay(150); Capture("source-" + type.ToString().ToLowerInvariant());
+            }
+            for (int i = 0; i < 4; i++) vm.Undo(false);
+            if (vm.Model.Sources[0].Variation != null || vm.Model.Options.FinalTime != 0) throw new InvalidOperationException("Source undo failed.");
+            Console.WriteLine("Variable sources verified.");
             foreach (var kind in new[] { GeometryKind.Block, GeometryKind.Bar, GeometryKind.Cylinder, GeometryKind.Sphere })
             {
                 var test = EditorViewModel.Example("hole") with
@@ -187,6 +211,10 @@ public partial class EditorWindow
                     }
                 };
                 test.Edges[4] = new Edge(Kind.Temperature, 70);
+                // Round parts are circles on a plate or spheres of a given diameter.
+                if (kind == GeometryKind.Cylinder) test = CaseFile.Read(CaseFile.Write(test));
+                if (kind == GeometryKind.Sphere) test = (test with { Options = test.Options with { InnerRadius = 0 } }).AsSphere(60, 20)
+                    .ChangeSides([new(-1, 0, 0)], (_, _) => new Edge(Kind.Convection, 90, 400));
                 vm.Load(test); vm.Toggle();
                 watch.Restart();
                 while (vm.Running && watch.Elapsed.TotalSeconds < 10) await Task.Delay(40);

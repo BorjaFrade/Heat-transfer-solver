@@ -28,6 +28,7 @@ public partial class EditorViewModel
             var grid = await Task.Run(() => { using var solver = new PlanarSolver(p, source.Token); return solver.Grid; }, source.Token);
             if (source.IsCancellationRequested) return;
             previewGrid = grid;
+            if (!ThermalSolver.Supports(p, out var reason)) MeshError = reason;
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) { if (source.IsCancellationRequested) return; MeshError = ex.Message; }
@@ -103,7 +104,7 @@ public partial class EditorViewModel
             p = p with { Points = p.Points.Where((_, j) => j != i).ToArray() };
             p = p.ChangeRegion(p.Shapes.Length - 1, disk with { FixedTemperature = t });
         }
-        else p = p with { Sources = Replace(p.Sources, i, new Source(p.Sources[i].Power, Region: p.Shapes.Length - 1)) };
+        else p = p with { Sources = Replace(p.Sources, i, new Source(p.Sources[i].Power, Region: p.Shapes.Length - 1) { Variation = p.Sources[i].Variation }) };
         Edit(p, p.Shapes.Length - 1);
     }
 }
@@ -168,7 +169,8 @@ public partial class EditorWindow
         bool gridPending() => vm.MeshError == null && vm.Triangulation == null;
         if (vm.MeshError != null) Add(Note(vm.MeshError));
         if (vm.Drawing != null) Add(Note(L(vm.Drawing is "outline" or "polygon" ? "polygonHelp" : "sourceHelp")));
-        if (i < 0 && !vm.Thermal) Add(Actions(("rect", () => MakeOutline(p, "rect")), ("circle", () => MakeOutline(p, "circle")), ("L", () => MakeOutline(p, "L")), ("T", () => MakeOutline(p, "T")), ("outline", () => vm.BeginDrawing("outline"))));
+        if (p.Spherical) Add(Note(L("section")));
+        if (i < 0 && !vm.Thermal && !p.Spherical) Add(Actions(("rect", () => MakeOutline(p, "rect")), ("circle", () => MakeOutline(p, "circle")), ("L", () => MakeOutline(p, "L")), ("T", () => MakeOutline(p, "T")), ("outline", () => vm.BeginDrawing("outline"))));
         var shape = p.Region(i); var path = p.Boundary(i);
         Add(Actions(("allSides", () => vm.SelectAllSides(i)), ("clearSides", () => vm.Select(i))));
         var grid = vm.Triangulation;
@@ -269,13 +271,95 @@ public partial class EditorWindow
         }
         rates.Text = string.Join("\n", f.Balance.Select(kv => $"{Name(kv.Key)}   {factor * kv.Value:G6} {unit}"));
     }
+    int openSource = -1;
+    void VariationFields(StackPanel fields, Source l, string units, Action<Source, double?> set)
+    {
+        string[] keys = ["constant", "table", "pulses", "sine", "decay"];
+        var v = l.Variation;
+        var choice = Named(new ComboBox
+        {
+            ItemsSource = keys.Select(L).ToArray(), SelectedIndex = v == null ? 0 : 1 + (int)v.Type,
+            Background = Field, FontSize = 12, Padding = new(8, 4), MinHeight = 28, HorizontalAlignment = HorizontalAlignment.Stretch
+        }, L("overTime"));
+        double end = vm.Model.Options.FinalTime;
+        // A repeating source never settles, so it needs a final time.
+        void Change(Source next) => set(next, end == 0 && next.Variation?.Periodic == true
+            ? 10 * (next.Variation.Type == VariationKind.Table ? next.Variation.Points![^1][0] : next.Variation.Period) : null);
+        choice.SelectionChanged += (_, _) =>
+        {
+            int i = choice.SelectedIndex - 1;
+            if (i < -1 || i == (v == null ? -1 : (int)v.Type)) return;
+            double span = end > 0 ? end : 600;
+            Variation? next = i switch
+            {
+                -1 => null,
+                (int)VariationKind.Table => new(VariationKind.Table) { Points = [[0, 0], [span / 10, l.Power], [span / 2, l.Power], [span / 2, 0]] },
+                (int)VariationKind.Pulses => new(VariationKind.Pulses) { Period = span / 5, On = span / 10 },
+                (int)VariationKind.Sine => new(VariationKind.Sine) { Period = span / 5 },
+                _ => new(VariationKind.Decay) { Period = span / 10, Start = span / 4 }
+            };
+            Change(l with { Variation = next });
+        };
+        fields.Children.Add(Stack(Note(L("overTime")), choice));
+        if (v == null) return;
+        fields.Children.Add(new PowerCurve(l, units));
+        if (v.Type == VariationKind.Table) { TableFields(fields, l, units, Change); return; }
+        void Time(string key, double value, Func<double, Variation> next, double min, double max = 1e10) =>
+            fields.Children.Add(ValueBox(key, value, "s", x => Change(l with { Variation = next(x) }), min, max));
+        fields.Children.Add(ValueBox("lowPower", v.Low, units, x => Change(l with { Variation = v with { Low = x } })));
+        if (v.Type == VariationKind.Pulses) Time("onTime", v.On, x => v with { On = x }, 1e-6, v.Period * (1 - 1e-9));
+        Time(v.Type == VariationKind.Decay ? "timeConstant" : "period", v.Period, x => v with { Period = x },
+            v.Type == VariationKind.Pulses ? v.On * (1 + 1e-9) : 1e-6);
+        Time("startTime", v.Start, x => v with { Start = x }, 0);
+    }
+    void TableFields(StackPanel fields, Source l, string units, Action<Source> change)
+    {
+        var v = l.Variation!;
+        string Format(double x) => x.ToString("R", CultureInfo.InvariantCulture);
+        var text = Named(new TextBox
+        {
+            Text = string.Join("\n", v.Points!.Select(r => Format(r[0]) + "  " + Format(r[1]))), AcceptsReturn = true, AcceptsTab = true,
+            Background = Field, FontSize = 12, Padding = new(6, 4), MaxHeight = 150, MinHeight = 70
+        }, L("table"));
+        var error = Note(""); error.Foreground = Accent; error.IsVisible = false;
+        void Use(string data)
+        {
+            try
+            {
+                var rows = Variation.Parse(data);
+                change(l with { Power = rows.MaxBy(r => Math.Abs(r[1]))![1], Variation = v with { Points = rows } });
+            }
+            catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException) { error.Text = e.Message; error.IsVisible = true; }
+        }
+        async Task Load()
+        {
+            try
+            {
+                var type = new Avalonia.Platform.Storage.FilePickerFileType("CSV, TXT, JSON") { Patterns = ["*.csv", "*.txt", "*.json"] };
+                using var file = (await StorageProvider.OpenFilePickerAsync(new() { Title = L("loadTable"), FileTypeFilter = [type] })).FirstOrDefault();
+                if (file == null) return;
+                using var reader = new StreamReader(await file.OpenReadAsync());
+                Use(await reader.ReadToEndAsync());
+            }
+            catch (IOException e) { error.Text = e.Message; error.IsVisible = true; }
+        }
+        var repeat = new CheckBox { Content = L("repeat"), IsChecked = v.Repeat, FontSize = 12, Foreground = Fg };
+        repeat.IsCheckedChanged += (_, _) =>
+        {
+            var next = v with { Repeat = repeat.IsChecked == true };
+            if (next.Valid) change(l with { Variation = next });
+        };
+        fields.Children.Add(Stack(Note($"{L("tableRows")}  s, {units}"), text, error));
+        fields.Children.Add(Actions(("applyTable", () => Use(text.Text ?? "")), ("loadTable", () => _ = Load())));
+        fields.Children.Add(repeat);
+    }
     Control SourcePanel(Plate p, int selection)
     {
         var box = Stack();
         if (!p.OneDimensional)
         {
             if (vm.Triangulation?.Unbounded == true) box.Children.Add(Note(L("unbounded")));
-            box.Children.Add(Actions(("lineSource", () => vm.BeginDrawing("lineSource")), ("spotSource", () => vm.BeginDrawing("spotSource"))));
+            if (!p.Spherical) box.Children.Add(Actions(("lineSource", () => vm.BeginDrawing("lineSource")), ("spotSource", () => vm.BeginDrawing("spotSource"))));
         }
         if (p.OneDimensional && (p.Sources.Length > 0 || p.Edges.Take(2).Any(e => e.Heat != 0)))
         {
@@ -299,13 +383,20 @@ public partial class EditorWindow
             }
         }
         if (selection >= -1 && p.Region(selection).Material != Material.Void)
-            box.Children.Add(Actions((selection == -1 ? "whole" : "zone", () => vm.Edit(p with { Sources = [.. p.Sources, new(5, Region: selection)] }, selection))));
+            box.Children.Add(Actions((selection == -1 ? "whole" : "zone", () => { openSource = p.Sources.Length; vm.Edit(p with { Sources = [.. p.Sources, new(5, Region: selection)] }, selection); })));
         for (int i = 0; i < p.Sources.Length; i++)
         {
             int index = i; var l = p.Sources[i];
             void Set(Source next) => vm.Edit(p with { Sources = EditorViewModel.Replace(p.Sources, index, next) }, selection);
             bool spot = l.Region == null && l.B == null;
-            var fields = Stack(ValueBox("power", l.Power, l.Total ? "W" : l.Region != null ? "W/m³" : "W/m²", v => Set(l with { Power = v })));
+            string units = l.Total ? "W" : l.Region != null ? "W/m³" : "W/m²";
+            var fields = Stack();
+            if (l.Variation?.Type != VariationKind.Table) fields.Children.Add(ValueBox("power", l.Power, units, v => Set(l with { Power = v })));
+            VariationFields(fields, l, units, (next, end) => vm.Edit(p with
+            {
+                Sources = EditorViewModel.Replace(p.Sources, index, next),
+                Options = p.Options with { FinalTime = end ?? p.Options.FinalTime }
+            }, selection));
             if (spot) { fields.Children.Add(Note(L("singular"))); fields.Children.Add(Actions(("disk", () => vm.ConvertDisk(index, false)))); }
             else fields.Children.Add(Actions((l.Total ? "densityMode" : "totalMode", () => Set(l with { Total = !l.Total }))));
             if (p.Nz > 1 && l.Region == null)
@@ -314,12 +405,21 @@ public partial class EditorWindow
                 fields.Children.Add(ValueBox("toZ", l.To ?? p.Depth, "mm", v => Set(l with { To = v }), l.From, p.Depth));
             }
             fields.Children.Add(Actions(("delete", () => vm.Edit(p with { Sources = p.Sources.Where((_, j) => j != index).ToArray() }, selection))));
-            box.Children.Add(new Expander { Header = $"{index + 1} · {L(spot ? "spotSource" : l.B != null ? "lineSource" : "zone")}  {l.Power:G4}", Content = fields, HorizontalAlignment = HorizontalAlignment.Stretch });
+            var entry = new Expander
+            {
+                Header = $"{index + 1} · {L(spot ? "spotSource" : l.B != null ? "lineSource" : "zone")}  {l.Power:G4}{(l.Variation == null ? "" : " · " + L("varies"))}",
+                Content = fields, IsExpanded = openSource == index, HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            // Edits rebuild this panel. Keep the entry in use open.
+            entry.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) openSource = entry.IsExpanded ? index : openSource == index ? -1 : openSource; };
+            box.Children.Add(entry);
         }
         if (!p.OneDimensional)
         {
             rates = Note(""); UpdateRates();
-            box.Children.Add(Actions(("fluxView", () => { vm.Flux = !vm.Flux; surface?.Repaint(); }), ("units", () => { vm.History.Commit(p with { PerMetre = !p.PerMetre }); Refresh(); })));
+            (string, Action) flux = ("fluxView", () => { vm.Flux = !vm.Flux; surface?.Repaint(); });
+            // Heat per metre has no meaning for a sphere.
+            box.Children.Add(p.Spherical ? Actions(flux) : Actions(flux, ("units", () => { vm.History.Commit(p with { PerMetre = !p.PerMetre }); Refresh(); })));
             box.Children.Add(new Expander { Header = L("balance"), Content = rates, HorizontalAlignment = HorizontalAlignment.Stretch });
         }
         return box;

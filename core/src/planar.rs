@@ -1,6 +1,6 @@
 //! SI wire representation. The caller owns an opaque session; the cancel
 //! flag has a separate lifetime so it can be set while meshing.
-use crate::{fem::*, geometry::*, mesh::*};
+use crate::{engine::profile::Profile, fem::*, geometry::*, mesh::*};
 use serde::Deserialize;
 use std::sync::Arc;
 use std::{
@@ -29,6 +29,8 @@ struct Load {
     power: f64,
     total: bool,
     z: [f64; 2],
+    /// Replaces `power` when the source changes with time.
+    profile: Option<Profile>,
 }
 #[derive(Deserialize)]
 struct Request {
@@ -214,6 +216,12 @@ impl Request {
         }
         let dz = p.thickness / p.layers as f64;
         for (j, l) in self.loads.iter().enumerate() {
+            // Variable sources are assembled as one unit of power.
+            let driven = l.profile.as_ref().map(|v| {
+                p.profiles.push(v.clone());
+                p.profiles.len() - 1
+            });
+            let power = if driven.is_some() { 1. } else { l.power };
             if let Some(region) = l.region {
                 let area = m
                     .triangles
@@ -241,17 +249,22 @@ impl Request {
                     return Err(format!("Source {} has no active area", j + 1));
                 }
                 let density = if l.total {
-                    l.power / (area * p.thickness)
+                    power / (area * p.thickness)
                 } else {
-                    l.power
+                    power
                 };
                 // Region zero denotes the complete solid, including material inserts.
-                if region == 0 {
-                    for i in 0..contours.len() {
+                let regions = if region == 0 {
+                    0..contours.len()
+                } else {
+                    region..region + 1
+                };
+                for i in regions {
+                    if let Some(k) = driven {
+                        p.driven_volume.push((i, density, k));
+                    } else {
                         *p.volume.entry(i).or_default() += density;
                     }
-                } else {
-                    *p.volume.entry(region).or_default() += density;
                 }
                 continue;
             }
@@ -277,14 +290,22 @@ impl Request {
                 }
                 if l.b.is_some() {
                     let density = if l.total {
-                        l.power / (length * (hi - lo))
+                        power / (length * (hi - lo))
                     } else {
-                        l.power
+                        power
                     };
+                    if let Some(k) = driven {
+                        p.driven_lines.insert(tag, k);
+                    }
                     p.layer_lines.insert((tag, z), density * overlap / dz);
                 } else {
-                    *p.watts.entry(node(&m, a)? + z * n).or_default() +=
-                        l.power * overlap / (hi - lo);
+                    let i = node(&m, a)? + z * n;
+                    let watts = power * overlap / (hi - lo);
+                    if let Some(k) = driven {
+                        p.driven_watts.push((i, watts, k));
+                    } else {
+                        *p.watts.entry(i).or_default() += watts;
+                    }
                 }
             }
         }
