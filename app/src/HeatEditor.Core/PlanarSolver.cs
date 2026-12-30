@@ -7,7 +7,12 @@ namespace HeatEditor.Core;
 
 // A region of -1 covers all solid material. Line and point sources have no region.
 public record Source(double Power, bool Total = true, int? Region = null, Position? A = null,
-    Position? B = null, double From = 0, double? To = null);
+    Position? B = null, double From = 0, double? To = null)
+{
+    /// Constant when null.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Variation? Variation { get; init; }
+}
 public record Refinement(double Growth = .2, int Segments = 32, int Across = 3, double? Edge = null, double? Hole = null);
 public partial record Plate
 {
@@ -148,7 +153,7 @@ public sealed class PlanarSolver : IThermalSolver
     public double Time { get; private set; }
     public double StepSize { get; private set; }
     public double Rate { get; private set; } = double.PositiveInfinity;
-    bool Steady => Rate < plate.Options.SteadyTolerance;
+    bool Steady => Rate < plate.Options.SteadyTolerance && plate.Settled(Time);
     bool End => plate.Options.FinalTime > 0 && Time >= plate.Options.FinalTime;
     public bool Finished => Steady || End;
     public void Dispose() { registration.Dispose(); cancellation.Dispose(); handle.Dispose(); }
@@ -194,6 +199,7 @@ public sealed class PlanarSolver : IThermalSolver
                 b = l.B is Position b ? XY(b) : null,
                 power = l.Power,
                 total = l.Total,
+                profile = l.Variation?.Wire(l.Power),
                 z = new[] { l.From / 1000, (l.To ?? p.ThicknessMm) / 1000 }
             }),
             max = p.Target / 1000,

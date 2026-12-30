@@ -76,7 +76,24 @@ Fixed-step BDF2 starts with one backward Euler step. BDF3 starts with two
 extrapolated levels, each using two half steps and one full backward Euler
 step. A shortened final BDF2 step uses the actual step ratio. Fixed-step BDF3 uses
 backward Euler for a shortened last step. Each run starts with clean
-history and constant loads.
+history.
+
+### Heat sources that vary with time
+
+Rust evaluates each curve ([profile.rs](../../core/src/profile.rs)) at the end of
+an implicit step and at the start of an explicit one. A step always ends where
+the power jumps or changes slope. After a jump the integrator restarts with its
+first step, because its history no longer describes the solution. Automatic
+steps cover at most 1/20 of a sine period and 1/5 of a ramp or time constant.
+Long tables therefore need at least five steps per sloped row.
+
+The steady-state stop waits until the last change. Sources that repeat never
+settle, so these cases need a final time. Direct steady state uses the mean
+power of a repeating source and the final power of the others.
+
+Three pulses of 1.5 s over a base load released 256.0000 J of 256 J in an
+insulated slab with all four integrators, even when a requested step was longer
+than the pulse. The balance of every step closed within 1e-9 W.
 
 The default steady criterion is max |ΔT|/Δt below 0.002 K/s. Adaptive
 runs also check max |f − KT|/C at the accepted endpoint. The enabled

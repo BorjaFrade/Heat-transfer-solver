@@ -129,6 +129,31 @@ the shape list. A null region with position `a` gives a point. Adding
 interval runs from `from` to `to` in mm, defaulting to full depth.
 Density units are W/m³ for zones and W/m² for lines. Point loads use W.
 
+### Heat sources that vary with time
+
+A source may include a `variation` object. Without it the power is constant.
+All powers use the units of the source and all times are in seconds.
+
+| `type` | Fields | Power |
+|---|---|---|
+| `Table` | `points`, `repeat` | Straight lines between `[time, power]` rows |
+| `Pulses` | `low`, `period`, `on`, `start` | `power` during the first `on` seconds of each period, `low` otherwise |
+| `Sine` | `low`, `period`, `start` | From `low` to `power` and back in each period |
+| `Decay` | `low`, `period`, `start` | `power` until `start`, then exponential towards `low` with time constant `period` |
+
+```json
+"sources": [
+  {"power":35,"total":true,"region":2,"variation":{"type":"Pulses","low":5,"period":240,"on":120}},
+  {"power":595,"total":true,"region":0,"variation":{"type":"Table","points":[[0,0],[60,595],[240,595],[240,35.5]]}}
+]
+```
+
+Two rows with the same time make a jump. The first and last powers are held
+outside the table, or the table starts again with `"repeat": true`. A table
+ignores `power`. Omitted fields are zero. Tables accept up to 10,000 rows.
+Files without variations keep the previous format. Earlier versions of
+HeatSim reject files that contain one.
+
 ## Migration
 
 Version 1 files such as [hole.json](../../examples/hole.json) restore the

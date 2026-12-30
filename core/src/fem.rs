@@ -1,6 +1,9 @@
 //! §5 nodal triangles and extruded layers. Lengths are metres, rates
 //! are watts into the solid. Only free unknowns enter the shared session.
-use super::{Cell, Session};
+use super::{
+    Cell, Session,
+    profile::{Drives, Profile},
+};
 use crate::{geometry::*, mesh::Mesh};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
@@ -82,6 +85,12 @@ pub struct Problem {
     pub layer_lines: BTreeMap<(Tag, usize), f64>,
     pub watts: BTreeMap<usize, f64>,
     pub fixed: BTreeMap<usize, f64>,
+    /// Loads that follow a profile, given per unit of power: volumetric load
+    /// by region, lines whose `layer_lines` entries are unit loads, and nodes.
+    pub profiles: Vec<Profile>,
+    pub driven_volume: Vec<(usize, f64, usize)>,
+    pub driven_lines: BTreeMap<Tag, usize>,
+    pub driven_watts: Vec<(usize, f64, usize)>,
 }
 impl Default for Problem {
     fn default() -> Self {
@@ -98,6 +107,10 @@ impl Default for Problem {
             layer_lines: Default::default(),
             watts: Default::default(),
             fixed: Default::default(),
+            profiles: vec![],
+            driven_volume: vec![],
+            driven_lines: Default::default(),
+            driven_watts: vec![],
         }
     }
 }
@@ -110,6 +123,8 @@ pub struct Model {
     rows: Vec<Cell>,
     fixed: BTreeMap<usize, BTreeMap<Port, f64>>,
     loads: Vec<(Port, usize, f64, f64)>,
+    // Port, node, load per unit of power and profile.
+    driven: Vec<(Port, usize, f64, usize)>,
     free: Vec<usize>,
     temperature: Vec<f64>,
     session: Session,
@@ -166,6 +181,11 @@ impl Problem {
         let mut temp = vec![self.initial; count];
         let mut fixed: BTreeMap<usize, BTreeMap<Port, f64>> = BTreeMap::new();
         let mut loads = vec![];
+        let mut driven: Vec<_> = self
+            .driven_watts
+            .iter()
+            .map(|&(i, q, p)| (Port::Point(i), i, q, p))
+            .collect();
         for (&i, &q) in &self.watts {
             loads.push((Port::Point(i), i, q, 0.))
         }
@@ -240,6 +260,9 @@ impl Problem {
                     if let Some(q) = self.volume.get(&region) {
                         loads.push((Port::Region(region), i, q * share * dz, 0.))
                     }
+                    for &(_, q, p) in self.driven_volume.iter().filter(|v| v.0 == region) {
+                        driven.push((Port::Region(region), i, q * share * dz, p))
+                    }
                     for (face, b) in self.faces.iter().enumerate() {
                         if (face == 0 && z == 0) || (face == 1 && z + 1 == self.layers) {
                             // Layer centres are half a spacing from each exterior face.
@@ -285,13 +308,12 @@ impl Problem {
                     .get(&(tag, z))
                     .or_else(|| self.lines.get(&tag))
                 {
+                    let load = q * dist(m.points[a], m.points[b]) * dz / 2.;
                     for i in [a + off, b + off] {
-                        loads.push((
-                            Port::Line(tag),
-                            i,
-                            q * dist(m.points[a], m.points[b]) * dz / 2.,
-                            0.,
-                        ))
+                        match self.driven_lines.get(&tag) {
+                            Some(&p) => driven.push((Port::Line(tag), i, load, p)),
+                            None => loads.push((Port::Line(tag), i, load, 0.)),
+                        }
                     }
                 }
             }
@@ -304,6 +326,15 @@ impl Problem {
             rows[i].reference |= h > 0.;
             rows[i].sum += h;
         }
+        if driven
+            .iter()
+            .any(|&(_, i, q, p)| i >= count || !q.is_finite() || p >= self.profiles.len())
+        {
+            return Err("Invalid thermal load".into());
+        }
+        if !self.profiles.iter().all(Profile::valid) {
+            return Err("Invalid variation of a heat source".into());
+        }
         for (&i, ports) in &fixed {
             if i >= count || ports.values().any(|t| !t.is_finite()) {
                 return Err("Invalid prescribed node".into());
@@ -315,7 +346,9 @@ impl Problem {
         if !self.slices.is_empty()
             && loads
                 .iter()
-                .any(|&(_, i, q, _)| q != 0. && rows[i].mass == 0.)
+                .map(|&(_, i, q, _)| (i, q))
+                .chain(driven.iter().map(|&(_, i, q, _)| (i, q)))
+                .any(|(i, q)| q != 0. && rows[i].mass == 0.)
         {
             return Err(
                 "A source falls inside an inactive layer. Adjust the depth interval.".into(),
@@ -368,12 +401,21 @@ impl Problem {
                 vec![],
                 limit,
                 dims,
+                Drives {
+                    profiles: self.profiles.clone(),
+                    loads: driven
+                        .iter()
+                        .filter(|d| map[d.1] != usize::MAX)
+                        .map(|&(_, i, q, p)| (map[i], q, p))
+                        .collect(),
+                },
             )
             .ok_or("Invalid integration settings")?;
         Ok(Model {
             rows,
             fixed,
             loads,
+            driven,
             free,
             temperature: temp,
             session,
@@ -427,9 +469,18 @@ impl Model {
         for &(port, i, q, h) in &self.loads {
             *inward.entry(port).or_default() += q - h * t[i]
         }
+        // Heat released at a prescribed node leaves through its support.
+        let mut released: BTreeMap<usize, f64> = BTreeMap::new();
+        for &(port, i, q, p) in &self.driven {
+            let heat = q * self.session.applied[p];
+            *inward.entry(port).or_default() += heat;
+            if self.fixed.contains_key(&i) {
+                *released.entry(i).or_default() += heat;
+            }
+        }
         for (&i, ports) in &self.fixed {
             let r = &self.rows[i];
-            let residual = r.sum * t[i] - r.off(t) - r.source;
+            let residual = r.sum * t[i] - r.off(t) - r.source - released.get(&i).unwrap_or(&0.);
             for &port in ports.keys() {
                 *inward.entry(port).or_default() += residual / ports.len() as f64
             }
@@ -489,6 +540,10 @@ impl Model {
     /// Detect insulated components with a nonzero net source. Keep running
     /// transient cases even when no equilibrium exists.
     pub fn unbounded(&self) -> bool {
+        let mut sources: Vec<_> = self.rows.iter().map(|r| r.source).collect();
+        for &(_, i, q, p) in &self.driven {
+            sources[i] += q * self.session.drives.profiles[p].settled();
+        }
         let mut seen = vec![false; self.rows.len()];
         for seed in 0..seen.len() {
             if seen[seed] {
@@ -505,7 +560,7 @@ impl Model {
                 let r = &self.rows[i];
                 let conductance: f64 = r.neighbors.iter().map(|v| v.1).sum();
                 sink |= self.fixed.contains_key(&i) || r.sum - conductance > 1e-12 * r.sum.abs();
-                power += r.source;
+                power += sources[i];
                 queue.extend(r.neighbors.iter().filter(|v| v.1 != 0.).map(|v| v.0));
             }
             if !sink && power.abs() > 1e-12 {

@@ -23,7 +23,9 @@ public static class Equilibrium
             catch { PlanarHandle.hs_cancel(flag); }
         }
         var selected = method ?? (plate.Nz > 1 ? LinearMethod.CG : LinearMethod.Cholesky);
-        var p = plate with { Options = plate.Options with { Scheme = Integrator.Implicit, Method = selected } };
+        var p = plate with { Options = plate.Options with { Scheme = Integrator.Implicit, Method = selected,
+            // The equilibrium of a repeating source uses its mean and needs no final time.
+            FinalTime = plate.Endless ? 1 : plate.Options.FinalTime } };
         using var solver = ThermalSolver.Create(p,token);
         var radial = solver as RadialSolver;
         var code = (solver as Solver ?? radial?.Cells) is { } cells ? hs_steady(cells.Handle, flag, Report)

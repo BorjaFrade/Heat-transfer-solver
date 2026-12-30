@@ -5,6 +5,7 @@ public static class ThermalSolver
 {
     public static IThermalSolver Create(Plate p, CancellationToken cancel = default)
     {
+        if (p.Endless) throw new InvalidDataException(Plate.EndlessRule);
         if (p.OneDimensional) return new Solver(p, cancel: cancel);
         if (Shells.From(p) is { } shells) return new RadialSolver(p, shells, cancel);
         if (!Supports(p, out var reason)) throw new InvalidDataException(reason);
@@ -85,7 +86,8 @@ internal sealed record Shells(Position Center, double Inner, double Outer, SideK
             Options = p.Options with { Geometry = p.Spherical ? GeometryKind.Sphere : GeometryKind.Cylinder,
                 InnerRadius = Inner, Level = MeshLevel.Custom, Layers = 1, DepthMm = 0 },
             Sources = p.Sources.Select(l => new Source(l.Total ? l.Power / metres : l.Power, l.Total,
-                l.Region < 0 ? -1 : Array.FindIndex(Layers, a => a.Region == l.Region) - skip)).ToArray()
+                l.Region < 0 ? -1 : Array.FindIndex(Layers, a => a.Region == l.Region) - skip)
+                { Variation = l.Variation?.Scaled(l.Total ? 1 / metres : 1) }).ToArray()
         };
     }
 
@@ -202,11 +204,13 @@ public sealed class RadialSolver : IThermalSolver
         Surface(shells.Core, flux[0]);
         Surface(shells.Surface, flux[1]);
         double all = shells.Layers.Sum(l => Volume(l.From, l.To));
-        foreach (var source in plate.Sources)
+        // The line is one metre long, so its totals are per metre.
+        var powers = Cells.Powers();
+        foreach (var (source, value) in plate.Sources.Zip(powers))
             foreach (var layer in shells.Layers.Where(l => source.Region < 0 || l.Region == source.Region))
             {
                 double volume = Volume(layer.From, layer.To);
-                double watts = source.Total ? source.Power * volume / (source.Region < 0 ? all : volume) : source.Power * volume * metres;
+                double watts = value * volume * metres / (source.Total ? source.Region < 0 ? all : volume : 1);
                 string name = $"Region({layer.Region + 1})";
                 rates[name] = rates.GetValueOrDefault(name) + watts;
             }

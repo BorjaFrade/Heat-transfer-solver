@@ -151,7 +151,8 @@ public static class CaseFile
             foreach (var l in drawing.Sources)
             {
                 if (l == null || Math.Abs(l.Power) > 1e12 || l.Region is int r && (r < -1 || r >= shapes.Length || l.A != null || l.B != null) ||
-                    l.Region == null && (l.A == null || l.A == l.B || l.B == null && !l.Total) || l.From < 0 || l.To <= l.From)
+                    l.Region == null && (l.A == null || l.A == l.B || l.B == null && !l.Total) || l.From < 0 || l.To <= l.From ||
+                    l.Variation is { Valid: false })
                     throw new InvalidDataException("sources");
             }
             plate = plate with

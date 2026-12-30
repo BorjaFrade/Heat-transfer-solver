@@ -2,8 +2,11 @@
 //! The client supplies cell-centred material properties and prescribed cells.
 #[path = "fem.rs"]
 pub mod fem;
+#[path = "profile.rs"]
+pub mod profile;
 #[path = "sparse.rs"]
 mod sparse;
+use profile::{Drives, Profile};
 use rayon::prelude::*;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -68,7 +71,8 @@ struct Input {
 struct CellLoads {
     #[serde(default)]
     regions: Vec<usize>,
-    zones: Vec<(usize, f64, bool)>,
+    // region, power, total and optional variation in time
+    zones: Vec<(usize, f64, bool, Option<Profile>)>,
     ends: [(f64, bool); 2],
 }
 #[derive(Default, Clone)]
@@ -117,6 +121,13 @@ pub(super) struct Session {
     peak_error: f64,
     factor: sparse::Cache,
     cg: Vec<f64>,
+    // Loads that change with time. `base` keeps the constant part of the
+    // sources and `applied` the powers used by the last accepted step.
+    drives: Drives,
+    base: Vec<f64>,
+    applied: Vec<f64>,
+    first_dt: f64,
+    restart: bool,
 }
 
 impl Input {
@@ -176,11 +187,12 @@ impl Input {
             return None;
         }
         let mut generation = vec![0.; n];
+        let mut drives = Drives::default();
         if let Some(loads) = &self.loads {
             if loads.regions.len() != n || ny * nz != 1 {
                 return None;
             }
-            for &(region, power, total) in &loads.zones {
+            for &(region, power, total, ref profile) in &loads.zones {
                 let active =
                     |i: usize| (region == 0 || loads.regions[i] == region) && self.k[i] > 0.;
                 let volume: f64 = (0..n)
@@ -189,6 +201,14 @@ impl Input {
                     .sum();
                 if volume <= 0. {
                     return None;
+                }
+                if let Some(p) = profile {
+                    for i in (0..n).filter(|&i| active(i) && !self.fixed[i]) {
+                        let share = self.metric(i).0 / if total { volume } else { 1. };
+                        drives.loads.push((i, share, drives.profiles.len()));
+                    }
+                    drives.profiles.push(p.clone());
+                    continue;
                 }
                 for (i, q) in generation.iter_mut().enumerate() {
                     if active(i) {
@@ -306,7 +326,7 @@ impl Input {
             accuracy: self.accuracy,
             method: self.method,
         }
-        .start(rows, self.initial, faces, limit, self.dims)
+        .start(rows, self.initial, faces, limit, self.dims, drives)
     }
 }
 impl fem::Integration {
@@ -317,9 +337,11 @@ impl fem::Integration {
         faces: Vec<(usize, usize, f64, f64)>,
         limit: f64,
         dims: [usize; 3],
+        mut drives: Drives,
     ) -> Option<Session> {
         let n = rows.len();
-        if self.order > 3
+        if !drives.profiles.iter().all(Profile::valid)
+            || self.order > 3
             || !self.dt.is_finite()
             || self.dt < 0.
             || !self.end.is_finite()
@@ -353,6 +375,9 @@ impl fem::Integration {
         }
         // Store explicit weights directly, avoiding a division on each step.
         if self.order == 0 {
+            for (i, share, _) in &mut drives.loads {
+                *share *= dt / rows[*i].mass;
+            }
             for row in &mut rows {
                 if row.pinned {
                     continue;
@@ -365,6 +390,12 @@ impl fem::Integration {
                 }
             }
         }
+        let base = if drives.loads.is_empty() {
+            Vec::new()
+        } else {
+            rows.iter().map(|r| r.source).collect()
+        };
+        let applied = drives.profiles.iter().map(|p| p.at(0., false)).collect();
         Some(Session {
             rows,
             faces,
@@ -401,6 +432,11 @@ impl fem::Integration {
             peak_error: 0.,
             factor: Default::default(),
             cg: vec![0.; 3 * n],
+            drives,
+            base,
+            applied,
+            first_dt: dt,
+            restart: false,
         })
     }
 }
@@ -449,6 +485,16 @@ impl Session {
     #[cfg(test)]
     pub(super) fn neighbor_count(&self, i: usize) -> usize {
         self.rows[i].neighbors.len()
+    }
+
+    fn load(&mut self, power: impl Fn(&Profile) -> f64) {
+        for &(i, _, _) in &self.drives.loads {
+            self.rows[i].source = self.base[i];
+        }
+        let values: Vec<_> = self.drives.profiles.iter().map(power).collect();
+        for &(i, share, p) in &self.drives.loads {
+            self.rows[i].source += share * values[p];
+        }
     }
 
     // §6 written for increments x = T^(n+1) - T^n. This lets all methods
@@ -550,17 +596,22 @@ impl Session {
     // Two extrapolated BE levels preserve third-order accuracy at startup.
     fn trial(&mut self, h: f64) -> bool {
         self.extrapolated = false;
+        let end = self.time + h;
         if self.order == 0 {
+            let start = self.time;
+            self.load(|p| p.at(start, false));
             for (i, r) in self.rows.iter().enumerate() {
                 self.work[i] = (h / self.dt) * (r.source - r.sum * self.t[i] + r.off(&self.t));
             }
             return true;
         }
         if self.order == 3 && self.h2 == 0. && (self.adaptive || h == self.dt) {
+            self.load(|p| p.at(end, true));
             if !self.implicit(h, 1) {
                 return false;
             }
             let full = self.work.clone();
+            self.load(|p| p.at(end - h / 2., true));
             if !self.implicit(h / 2., 1) {
                 return false;
             }
@@ -571,6 +622,7 @@ impl Session {
                 self.extrema[0] = self.extrema[0].min(*v);
                 self.extrema[1] = self.extrema[1].max(*v);
             }
+            self.load(|p| p.at(end, true));
             let ok = self.implicit(h / 2., 1);
             self.t = original;
             // Preserve the second half increment for the extrapolated heat balance.
@@ -587,6 +639,7 @@ impl Session {
             3 if h == self.dt && self.h1 == h && self.h2 == h => 3,
             _ => 1,
         };
+        self.load(|p| p.at(end, true));
         self.implicit(h, order)
     }
 
@@ -598,13 +651,26 @@ impl Session {
 
     fn local_error(&self, h: f64) -> f64 {
         if self.order == 1 {
-            // Half the step times the change in slope, for constant loads.
+            // Half the step times the change in slope.
+            let mut change = vec![0.; self.base.len()];
+            let powers: Vec<_> = self
+                .drives
+                .profiles
+                .iter()
+                .map(|p| p.at(self.time + h, true) - p.at(self.time, false))
+                .collect();
+            for &(i, share, p) in &self.drives.loads {
+                change[i] += share * powers[p];
+            }
             return self
                 .rows
                 .iter()
                 .enumerate()
                 .filter(|(_, r)| !r.pinned)
-                .map(|(i, r)| 0.5 * h * (r.off(&self.work) - r.sum * self.work[i]).abs() / r.mass)
+                .map(|(i, r)| {
+                    let load = change.get(i).unwrap_or(&0.);
+                    0.5 * h * (r.off(&self.work) - r.sum * self.work[i] + load).abs() / r.mass
+                })
                 .fold(0., f64::max);
         }
         if self.order == 3 && self.h3 > 0. {
@@ -646,9 +712,31 @@ impl Session {
         if self.time >= stop {
             return true;
         }
+        // End a step at every corner of the variable loads. A jump also
+        // discards the history, since no polynomial fits both of its sides.
+        for p in &self.drives.profiles {
+            stop = stop.min(p.next(self.time));
+            if self.adaptive {
+                self.dt = self.dt.min(p.stride(self.time));
+            }
+        }
+        if std::mem::take(&mut self.restart) {
+            self.h1 = 0.;
+            self.h2 = 0.;
+            self.h3 = 0.;
+            if self.adaptive {
+                self.dt = self.dt.min(self.first_dt);
+            }
+        }
         let mut h = self.dt.min(stop - self.time);
         if self.dt - h <= self.dt * 1e-12 {
             h = self.dt;
+        }
+        // Share the last stretch before a corner instead of leaving a sliver,
+        // which would hold back the steps after it.
+        let left = stop - self.time;
+        if self.adaptive && stop != self.end && left > h && left < 2. * h {
+            h = left / 2.;
         }
         loop {
             if self.time + h <= self.time || !h.is_finite() {
@@ -712,6 +800,21 @@ impl Session {
             self.time = stop;
         }
         self.rate = max / h;
+        if !self.drives.profiles.is_empty() {
+            // Startup extrapolation cancels the full step and leaves the
+            // midpoint load. The explicit method uses the initial one.
+            let (used, before) = match (self.order, self.extrapolated) {
+                (0, _) => (self.time - h, false),
+                (_, true) => (self.time - h / 2., true),
+                _ => (self.time, true),
+            };
+            for (v, p) in self.applied.iter_mut().zip(&self.drives.profiles) {
+                *v = p.at(used, before);
+            }
+            let now = self.time;
+            self.restart = self.drives.profiles.iter().any(|p| p.jumps(now));
+            self.load(|p| p.at(now, false));
+        }
         // Large adaptive steps can hide a nonzero endpoint heat imbalance.
         // Require both the observed increment and the physical rate to settle.
         if self.adaptive {
@@ -823,6 +926,8 @@ impl Session {
             }
         }
         ctrl.report(2);
+        self.load(Profile::settled);
+        self.applied = self.drives.profiles.iter().map(Profile::settled).collect();
         for (i, r) in self.rows.iter_mut().enumerate() {
             r.mass = 0.;
             self.rhs[i] = if r.pinned { self.t[i] } else { r.source };
@@ -867,6 +972,17 @@ unsafe extern "C" fn hs_steady(
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_extrema(s: *const Session, out: *mut f64) {
     unsafe { std::ptr::copy_nonoverlapping((*s).extrema.as_ptr(), out, 2) }
+}
+
+// Current power of each variable load, in input order.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_applied(s: *const Session, out: *mut f64, n: usize) -> bool {
+    let v = unsafe { &(*s).applied };
+    if v.len() != n {
+        return false;
+    }
+    unsafe { std::ptr::copy_nonoverlapping(v.as_ptr(), out, n) };
+    true
 }
 
 // The opaque flag originates in hs_flag. The session owns a separate Arc.
