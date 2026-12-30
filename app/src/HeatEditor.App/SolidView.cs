@@ -29,6 +29,9 @@ sealed class SolidView : Control
     public bool Thermal;
     public double Peak {get;private set;}
     public (double Lo,double Hi) Range=(0,100);
+    // Position of the cell axes on the last raster, to place the probes.
+    Vector3 origin;
+    readonly Vector3[] axes=new Vector3[3];
     public HashSet<int> Hidden=new();
 
     public async Task Rebuild(Plate p,int axis=-1,int slice=0,bool section=false)
@@ -124,8 +127,8 @@ sealed class SolidView : Control
         Array.Fill(depth,float.NegativeInfinity);Array.Fill(hits,-1);
         var (s,c)=MathF.SinCos((float)yaw);var (t,r)=MathF.SinCos((float)pitch);
         float scale=(float)(zoom*.9*Math.Min(width,height)/Math.Sqrt((double)p.Nx*p.Nx+(double)p.Ny*p.Ny+(double)p.Nz*p.Nz));
-        Vector3[] axes=[new(c,s*t,s*r),new(s,-c*t,-c*r),new(0,-r,t)];
-        Vector3 origin=new((float)(width*(.5+pan.X/Bounds.Width)),(float)(height*(.5+pan.Y/Bounds.Height)),0);
+        axes[0]=new(c,s*t,s*r);axes[1]=new(s,-c*t,-c*r);axes[2]=new(0,-r,t);
+        origin=new((float)(width*(.5+pan.X/Bounds.Width)),(float)(height*(.5+pan.Y/Bounds.Height)),0);
         origin-=(axes[0]*p.Nx+axes[1]*p.Ny+axes[2]*p.Nz)*(scale/2);
         for(int i=0;i<3;i++)axes[i]*=scale;
         for(int k=0;k<faces.Length;k++)
@@ -181,5 +184,20 @@ sealed class SolidView : Control
         using(var target=image!.Lock())
             for(int y=0;y<h;y++)Marshal.Copy(pixels,y*w,target.Address+y*target.RowBytes,w);
         context.DrawImage(image,new Rect(Bounds.Size));
+        for(int i=0;i<p.Probes.Length;i++)DrawProbe(context,p,i);
+    }
+    // A probe behind the visible faces is drawn faint.
+    void DrawProbe(DrawingContext context,Plate p,int i)
+    {
+        var q=p.Probes[i];
+        var at=origin+axes[0]*(float)(q.X/p.Dx)+axes[1]*(float)(q.Y/p.Dy)+axes[2]*(float)(q.Z/p.Dz);
+        int x=(int)at.X,y=(int)at.Y;
+        if((uint)x>=width||(uint)y>=height)return;
+        var center=new Point(at.X*Bounds.Width/width,at.Y*Bounds.Height/height);
+        using var fade=context.PushOpacity(depth[x+y*width]>at.Z+axes.Max(a=>a.Length())?.6:1);
+        context.DrawEllipse(PanelColor,new Pen(new SolidColorBrush(Color.Parse(p.ProbeColors[i])),2.5),center,11,11);
+        var text=new FormattedText(p.ProbeLetter(i),System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+            new Typeface(Avalonia.Controls.Documents.TextElement.GetFontFamily(this)),13,Fg);
+        context.DrawText(text,center-new Point(text.Width/2,text.Height/2));
     }
 }

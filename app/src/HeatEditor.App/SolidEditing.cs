@@ -154,9 +154,11 @@ sealed partial class SolidWindow
             if(model.Probes.Length>=12)throw new InvalidDataException(L("probeLimit3"));
             int i=model.Probes.Length;
             var names=model.ProbeNames.Take(i).ToArray();
-            string name=Enumerable.Range(1,13).Select(j=>"P"+j).First(n=>!names.Contains(n));
-            model=model with {Probes=[..model.Probes,q],ProbeNames=[..names,name],ProbeColors=[..model.ProbeColors.Take(i),"#B02A5F"]};
-            Readings();return;
+            string name=Enumerable.Range(0,26).Select(j=>((char)('A'+j)).ToString()).First(n=>!names.Contains(n,StringComparer.OrdinalIgnoreCase));
+            var colors=model.ProbeColors.Take(i).ToArray();
+            string color=EditorViewModel.Colors.First(c=>!colors.Contains(c,StringComparer.OrdinalIgnoreCase));
+            model=model with {Probes=[..model.Probes,q],ProbeNames=[..names,name],ProbeColors=[..colors,color]};
+            UpdateView();Readings();return;
         }
         if(mode==1)
         {
@@ -167,7 +169,7 @@ sealed partial class SolidWindow
     }
     void Readings()
     {
-        var probes=model.Probes.Select((q,i)=>$"{model.ProbeNames[i]} · {q.X:G4}, {q.Y:G4}, {q.Z:G4} mm · {frame?.Temperature[model.Index(q)]??model.Initial:G6} °C");
+        var probes=model.Probes.Select((q,i)=>$"{model.ProbeTitle(i)} · {q.X:G4}, {q.Y:G4}, {q.Z:G4} mm · {frame?.Temperature[model.Index(q)]??model.Initial:G6} °C");
         readings.Text=string.Join("\n",probes.Concat(model.Points.Select(pt=>$"{pt.Position.X:G4}, {pt.Position.Y:G4}, {pt.Position.Z:G4} mm · {pt.Temperature:G6} °C"))
             .Concat(model.Sources.Select(l=>$"{l.A?.X:G4}, {l.A?.Y:G4}, {l.A?.Z:G4} mm · {l.Power:G6} W")));
     }
