@@ -29,6 +29,9 @@ sealed class SolidView : Control
     public bool Thermal;
     public double Peak {get;private set;}
     public (double Lo,double Hi) Range=(0,100);
+    double detail=1;
+    /// Pixels drawn per screen unit. Pictures use more than the screen.
+    public double Detail {get=>detail;set{if(detail!=value){detail=value;Refresh();}}}
     // Position of the cell axes on the last raster, to place the probes.
     Vector3 origin;
     readonly Vector3[] axes=new Vector3[3];
@@ -70,7 +73,8 @@ sealed class SolidView : Control
         faces=next;flat=section;model=p;
         if(section)Camera(axis);else Refresh();
     }
-    public void FieldData(Plate p,Frame? f)
+    /// `seen` holds the extremes of the whole run, so its colors do not change.
+    public void FieldData(Plate p,Frame? f,(double Lo,double Hi)? seen=null)
     {
         model=p;frame=f;
         double lo=p.Initial,hi=lo;
@@ -82,6 +86,7 @@ sealed class SolidView : Control
             Peak=Math.Max(Peak,f.Temperature[i]);
             lo=Math.Min(lo,f.Temperature[i]);hi=Math.Max(hi,f.Temperature[i]);
         }
+        if(f!=null && seen is {} run){lo=Math.Min(lo,run.Lo);hi=Math.Max(hi,run.Hi);}
         Range=(lo,Math.Max(lo+1,hi));
         InvalidateVisual();
     }
@@ -159,7 +164,8 @@ sealed class SolidView : Control
     {
         context.DrawRectangle(Ui.Field,null,new Rect(Bounds.Size),12,12);
         if(model is not {} p || Bounds.Width<1 || Bounds.Height<1)return;
-        int w=Math.Min(1600,(int)Bounds.Width),h=Math.Min(1200,(int)Bounds.Height);
+        double fit=Math.Min(Detail,Math.Min(1600/Bounds.Width,1200/Bounds.Height));
+        int w=Math.Max(1,(int)(Bounds.Width*fit)),h=Math.Max(1,(int)(Bounds.Height*fit));
         if(w!=width||h!=height)
         {
             width=w;height=h;

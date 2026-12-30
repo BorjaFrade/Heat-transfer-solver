@@ -12,7 +12,9 @@ sealed partial class SolidWindow : Window
     readonly TextBlock status=Label("",13),stats=Label("",13),legend=Label("",13,true);
     readonly ComboBox cut=new(){Width=145},axis=new(){ItemsSource=new[]{"X","Y","Z"},SelectedIndex=2};
     readonly Slider slider=new(){Minimum=0,Maximum=1,TickFrequency=1,IsSnapToTickEnabled=true,Width=164};
-    readonly Button stop;
+    readonly Button stop,camera,video;
+    readonly StackPanel cuts=Row(),lead=Row();
+    Button? primary;
     readonly StackPanel colorBar;
 
     CancellationTokenSource? active;
@@ -32,10 +34,10 @@ sealed partial class SolidWindow : Window
         Title=L("solidTitle")+" · "+name; Width=1160;Height=770;MinWidth=980;MinHeight=590;
         Background=Bg;Foreground=Fg;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         source=load;saved=json;obj=isObj;
-        var grid=new Grid {Margin=new(18),Background=Bg,ColumnDefinitions=new("*,357"),RowDefinitions=new("Auto,*,Auto,Auto"),ColumnSpacing=14,RowSpacing=10};
+        var grid=new Grid {Margin=new(18),ColumnDefinitions=new("*,357"),RowDefinitions=new("Auto,*,Auto,Auto"),ColumnSpacing=14,RowSpacing=10};
         Place(grid,tools,0,0);
         Place(grid,Label(L("solidTitle"),20,true),1,0);
-        var scene=new Grid {RowDefinitions=new("*,Auto,Auto,Auto"),RowSpacing=8};
+        var scene=new Grid {RowDefinitions=new("*,Auto,Auto,Auto,Auto"),RowSpacing=8};
         Place(scene,View,0,0);
         var scale=Row(0);scale.IsVisible=false;
         for(int i=0;i<32;i++)
@@ -46,29 +48,27 @@ sealed partial class SolidWindow : Window
         var legendRow=Row(10);
         legendRow.Children.Add(scale);legendRow.Children.Add(legend);Place(scene,legendRow,0,1);
         colorBar=scale;
-        var cuts=Row();
+        footer=BuildFooter(chart,time,values);ConnectChart();
+        Place(scene,footer,0,2);
         cut.ItemsSource=new[]{L("surface3"),L("cut3"),L("section3")};cut.SelectedIndex=0;
         cuts.Children.Add(cut);cuts.Children.Add(axis);cuts.Children.Add(slider);
         cuts.Children.Add(Btn(L("material"),()=>{View.Thermal=false;UpdateView();}));
         cuts.Children.Add(Btn("°C",()=>{View.Thermal=true;UpdateView();}));
-        var camera=Film.CameraButton(()=>{if(model!=null)Work(async _=>{
-            using var image=Picture();
-            if(await Snapshots.Save(this,image,"HeatSim-solid"))status.Text=L("saved3");
-        });});
-        cuts.Children.Add(camera);
-        Place(scene,cuts,0,2);
-        var note=Label(L("orbit3"),12);note.TextWrapping=TextWrapping.Wrap;Place(scene,note,0,3);
+        Place(scene,cuts,0,3);
+        var note=Label(L("orbit3"),12);note.TextWrapping=TextWrapping.Wrap;Place(scene,note,0,4);
         Place(grid,scene,0,1);
         Place(grid,Card(new ScrollViewer {Content=form}),1,1);
         stats.TextWrapping=status.TextWrapping=TextWrapping.Wrap;
         Place(grid,stats,0,2,2);
         var line=Row();
-        stop=Btn(L("stop"),()=>active?.Cancel());stop.IsEnabled=false;
-        line.Children.Add(stop);line.Children.Add(actions);
+        stop=Btn(L("stop"),()=>(filming??active)?.Cancel());stop.IsEnabled=false;stop.Name="stop";
+        line.Children.Add(lead);line.Children.Add(stop);line.Children.Add(actions);
         Place(grid,line,0,3);Place(grid,status,1,3);
-        Content=grid;
+        Content=new Border {Background=Bg,Child=grid};
         foreach(var (label,d) in new[]{(L("fit"),-2),("3D",-1),("X",0),("Y",1),("Z",2)})
             tools.Children.Add(Btn(label,()=>{if(d!=-2)cut.SelectedIndex=0;View.Camera(d);}));
+        camera=Film.CameraButton(Screenshot);video=Film.VideoButton(ExportVideo);
+        tools.Children.Add(camera);tools.Children.Add(video);
         axis.SelectionChanged+=(_,_)=>Slice(true);
         cut.SelectionChanged+=(_,_)=>Slice(true);
         slider.ValueChanged+=(_,_)=>Slice(false);
@@ -83,17 +83,17 @@ sealed partial class SolidWindow : Window
             var info=await Task.Run(()=>SolidImport.Inspect(bytes,new(obj,1,WeldMm:.0000001),token),token);
             Wizard(info);
         });
-        Closed+=(_,_)=>active?.Cancel();
+        Closed+=(_,_)=>{filming?.Cancel();active?.Cancel();};
     }
     async void Work(Func<CancellationToken,Task> job)
     {
         if(active!=null)return;
         using var cts=new CancellationTokenSource();active=cts;
-        form.IsEnabled=actions.IsEnabled=false;stop.IsEnabled=true;status.Text=L("checking");
+        form.IsEnabled=actions.IsEnabled=false;stop.IsEnabled=true;UpdateRun();status.Text=L("checking");
         try {await job(cts.Token);if(status.Text==L("checking"))status.Text="";}
         catch(OperationCanceledException){status.Text=L("cancelled3");}
         catch(Exception e){status.Text=e.Message;}
-        finally {active=null;form.IsEnabled=actions.IsEnabled=true;stop.IsEnabled=false;}
+        finally {active=null;form.IsEnabled=actions.IsEnabled=true;stop.IsEnabled=false;UpdateRun();}
     }
     void Progress(int n)=>Dispatcher.UIThread.Post(()=>{if(Busy)status.Text=$"{n}%";});
     void Section(string key)=>form.Children.Add(Label(L(key),16,true));
@@ -169,15 +169,6 @@ sealed partial class SolidWindow : Window
         stats.Text=AuditText(info);
         Estimate();
     }
-    // The solid with its color scale, as it is on screen.
-    internal SkiaSharp.SKBitmap Picture()
-    {
-        var root=(Control)Content!;
-        var a=View.TranslatePoint(default,root)!.Value;
-        var row=(Control)legend.Parent!;
-        var b=row.TranslatePoint(new(0,row.Bounds.Height),root)!.Value;
-        return Snapshots.Render(root,new(a.X,a.Y,View.Bounds.Width,b.Y-a.Y+6),2);
-    }
     static string AuditText(SolidAudit a)=>string.Format(L("audit3"),a.Triangles,a.Open,a.Multiple,a.Mixed,a.Degenerate,a.Shells,a.Names.Length);
     async Task ShowModel(Plate p)
     {
@@ -215,7 +206,7 @@ sealed partial class SolidWindow : Window
     {
         if(model==null)return;
         colorBar.IsVisible=View.Thermal&&frame!=null;
-        View.FieldData(model,frame);
+        View.FieldData(model,frame,seen);
         legend.Text=(View.Thermal&&frame!=null?$"{View.Range.Lo:G5} – {View.Range.Hi:G5} °C":L("material"))+
             (cut.SelectedIndex>0?$"    {axis.SelectedItem} = {(slider.Value+.5)*model.Cell:G5} mm":"");
         if(accepted && frame!=null && zones.SelectedIndex>=0)

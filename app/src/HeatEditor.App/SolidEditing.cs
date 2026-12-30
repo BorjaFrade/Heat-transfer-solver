@@ -1,5 +1,4 @@
 using Avalonia.Platform.Storage;
-using System.Diagnostics;
 
 namespace HeatEditor.App;
 
@@ -66,11 +65,13 @@ sealed partial class SolidWindow
             if(visible.IsChecked==true)View.Hidden.Remove(bodies.SelectedIndex);else View.Hidden.Add(bodies.SelectedIndex);
             Slice(false);
         };
-        ActionButton("run",()=>Run(false),true);
+        primary=Btn(L("run"),Toggle);primary.Name="run";
+        primary.Background=Accent;primary.Foreground=Ink("#FFFFFF","#240F18");primary.MinWidth=118;
+        lead.Children.Add(primary);
         ActionButton("steady",()=>Run(true));
         ActionButton("save",()=>Save(false));
         vtk=ActionButton("vtk3",()=>Save(true));vtk.IsEnabled=false;
-        SelectZone();Enable();Readings();
+        ClearRun();SelectZone();Enable();Readings();
     }
     void SelectBody()
     {
@@ -111,7 +112,7 @@ sealed partial class SolidWindow
     void Changed(Plate p)
     {
         model=p;frame=null;vtk.IsEnabled=View.Thermal=false;
-        UpdateView();Readings();status.Text=L("changed3");
+        ClearRun();UpdateView();Readings();status.Text=L("changed3");
     }
     void Apply()
     {
@@ -158,7 +159,7 @@ sealed partial class SolidWindow
             var colors=model.ProbeColors.Take(i).ToArray();
             string color=EditorViewModel.Colors.First(c=>!colors.Contains(c,StringComparer.OrdinalIgnoreCase));
             model=model with {Probes=[..model.Probes,q],ProbeNames=[..names,name],ProbeColors=[..colors,color]};
-            UpdateView();Readings();return;
+            TraceProbes();DrawChart();UpdateView();Readings();return;
         }
         if(mode==1)
         {
@@ -184,28 +185,9 @@ sealed partial class SolidWindow
     {
         frame=f;View.Thermal=vtk.IsEnabled=true;
         UpdateView();Readings();
-        status.Text=$"{f.Time:G6} s · {View.Peak:G6} °C · ΔQ {f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored"):G4} W";
-
+        DrawChart();
+        if(filming==null)status.Text=Rewound?L("rewound"):(steady?L("steady")+" · ":"")+$"{View.Peak:G6} °C · ΔQ {f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored"):G4} W";
     }
-    internal void Run(bool direct)=>Work(async token=>{
-        Apply();Configure();
-        var p=model;
-        if(direct)Display(await Task.Run(()=>Equilibrium.Solve(p,token),token));
-        else await Task.Run(async ()=>{
-            using var solver=new Solver(p,cancel:token);
-            var timer=Stopwatch.StartNew();
-            do{
-                token.ThrowIfCancellationRequested();
-                solver.Step();
-                if(timer.ElapsedMilliseconds>=80||solver.Finished)
-                {
-                    var snapshot=solver.Snapshot();
-                    await Dispatcher.UIThread.InvokeAsync(()=>Display(snapshot));
-                    timer.Restart();
-                }
-            }while(!solver.Finished);
-        },token);
-    });
     void Save(bool export)=>Work(async token=>{
         var ext=export?"vtu":"json";
         using var file=await StorageProvider.SaveFilePickerAsync(new(){Title=L(export?"vtk3":"save"),DefaultExtension=ext,SuggestedFileName="solid."+ext});

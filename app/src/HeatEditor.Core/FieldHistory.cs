@@ -1,10 +1,9 @@
 namespace HeatEditor.Core;
 
-// Keep complete displayed fields under a fixed memory budget. At capacity
+// Keep complete displayed fields under a memory budget in MiB. At capacity
 // halve temporal resolution, preserving the initial sample and latest frame.
-public sealed class FieldHistory
+public sealed class FieldHistory(int budget = 64)
 {
-    const int Budget = 64 * 1024 * 1024;
     readonly List<(double Time, double[] Values, Frame? Frame)> fields = [];
     int stride = 1, sequence;
     (double Time, double[] Values, Frame? Frame)? latest;
@@ -50,7 +49,7 @@ public sealed class FieldHistory
     {
         if (time <= 0 || time <= latest?.Time) return;
         latest = (time, values, frame);
-        int limit = Math.Min(2048, Budget / (values.Length * sizeof(double)));
+        int limit = (int)Math.Clamp(budget * 1048576L / (values.Length * sizeof(double)), 4, 2048);
         if (fields.Count >= limit)
         {
             int keep = 0;

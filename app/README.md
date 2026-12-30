@@ -312,7 +312,7 @@ side panel are left out.
 The camera saves a PNG or JPG with twice the resolution of the window. It is
 taken when you press the button, so a running simulation does not change it.
 Move the line of the chart first to save an earlier instant. The window of
-imported solids has the same button.
+imported solids has the same two buttons and the same chart.
 
 The film camera saves an MP4 video from time zero to the last instant, which is
 steady state or the final time once the run ends. Choose its length: 5, 10, 20 or 40

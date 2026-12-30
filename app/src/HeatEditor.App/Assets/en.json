@@ -4,6 +4,8 @@
   "surface3": "Surface",
   "cut3": "Cutaway",
   "section3": "2D section",
+  "max3": "Maximum",
+  "min3": "Minimum",
   "orbit3": "Drag to rotate, right-drag to pan and scroll to zoom. Click a face or section to select its cell.",
   "cancelled3": "Cancelled",
   "prepare3": "Prepare the mesh",

@@ -66,6 +66,16 @@ options are under Advanced. Temperatures use the existing Inferno scale.
 Heat sources in imported solids are constant. A case that gives one a
 `variation` is rejected.
 
+**Simulate** draws the temperature of the probes against time, or the
+maximum and minimum of the solid when it has no probes. The same button
+pauses, resumes and starts again. Drag the vertical line of the chart, or
+use the arrow keys, to see an earlier instant. The camera saves a PNG or
+JPG of the solid with its chart. The film camera saves an MP4 of the whole
+run from the current point of view. You can rotate the solid while it
+records. The window keeps up to 256 MiB of fields, about 32 instants for a
+million cells. The video interpolates between them. A probe is drawn faint
+when it lies behind the visible faces.
+
 **Save** in the solid window preserves the input inside the JSON. Save
 before closing that window. The underlying drawing stays open separately.
 **Export VTK** writes the displayed field as hexahedral cells with body,
