@@ -89,3 +89,4 @@ and does not create releases.
 The macOS bundle is ad hoc signed locally. It has no Developer ID signature
 or Apple notarization. Windows binaries have no Authenticode signature.
 Operating systems may warn or block installation. Linux packages are unsigned.
+The [installation steps](../README.md#install-a-release-package) explain how to open them.
