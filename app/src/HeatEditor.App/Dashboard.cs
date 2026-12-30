@@ -77,8 +77,8 @@ public partial class EditorWindow
         if (f?.OutsideRange == true) status.Text = L("rangeWarning");
         if (f?.Error != null) status.Text = f.Error;
         UpdateRates();
-        restart.IsVisible = vm.HasSession && vm.Live?.Finished != true;
-        stop.IsVisible = vm.HasSession;
+        // A finished run can only start again.
+        stop.IsVisible = vm.HasSession && vm.Live?.Finished != true;
         ToolTip.SetTip(status, f?.Error ?? (f == null ? "" : $"Δt = {f.Dt:G6} s · {f.Rate:G4} K/s"));
         string title = L(vm.Running ? "pause" : vm.Live?.Finished == true ? "restart" : vm.HasSession ? "resume" : "run");
         if (vm.Direct)

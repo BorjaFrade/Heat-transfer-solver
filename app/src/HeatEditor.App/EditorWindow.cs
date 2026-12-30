@@ -10,7 +10,7 @@ public partial class EditorWindow : Window
     readonly EditorViewModel vm = new();
     readonly Avalonia.Media.Imaging.Bitmap logo;
     TextBlock appName = null!;
-    Button restart = null!, stop = null!;
+    Button stop = null!;
     readonly ContentControl stage = new(), inspector = new(), footer = new(), header = new();
     readonly string[] presets = ["hole", "sink", "bridge", "bracket", "heater", "chip"];
     readonly string[] round = ["rod", "heated-rod", "pipe", "insulated-pipe", "ball", "hollow-sphere"];
@@ -127,7 +127,6 @@ public partial class EditorWindow : Window
             right.Children.Add(button);
             return button;
         }
-        restart = Playback("restart", vm.Restart, "M4,4 V10 H10 M4,10 A8,8 0 1 1 5,16");
         stop = Playback("stop", vm.Stop, "M6,6 H18 V18 H6 Z");
         Place(top, right, 2); header.Content = top;
         var work = new Grid();
@@ -160,10 +159,11 @@ public partial class EditorWindow : Window
         else if (key is "undo" or "redo") vm.Undo(key == "redo");
         else FileAction(key);
     }
+    // Shows the part. The user starts the simulation.
     void Preset(string key)
     {
+        vm.Thermal = false;
         vm.Edit(EditorViewModel.Example(key));
-        vm.Toggle();
     }
     partial void FileAction(string key);
     partial void Populate(Grid work, Button run);

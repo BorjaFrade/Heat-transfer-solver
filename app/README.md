@@ -216,12 +216,11 @@ Set the steady rate in °C/s or toggle the canvas grid in this section.
 
 ### Simulation
 
-**Simulate** starts integration. Space toggles playback. **Pause** keeps
-the current field and probe history for **Resume**. During a run or pause,
-the circular arrow (**Restart**) starts again at time zero. The square
-(**Stop**) returns to the initial temperature and waits for **Simulate**.
-Both clear probe histories and preserve the case and probe locations.
-At steady state the main button becomes **Restart**.
+Opening an example or a file only shows the part. **Simulate** starts the
+calculation and becomes **Pause**. Space does the same. A paused run keeps its
+field and probe history until **Resume**, and the square (**Stop**) discards it
+and returns to the initial temperature. Once the run reaches steady state or its
+final time, the button offers **Restart**.
 
 ### Going back in time
 
