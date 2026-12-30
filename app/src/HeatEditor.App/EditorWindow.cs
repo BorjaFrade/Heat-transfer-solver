@@ -135,7 +135,7 @@ public partial class EditorWindow : Window
                 new TextBlock{Text=icon,FontSize=22,HorizontalAlignment=HorizontalAlignment.Center},Label(L(key=="rect"?"short":key),12)}
             });
             b.Background = Brushes.Transparent; b.Width = 64; b.Padding = new(1, 5);
-            b.IsEnabled = key == "polygon" ? !vm.Model.OneDimensional : key is "rect" or "circle" or "fit" || vm.Selection >= 0 || (key == "delete" && vm.PointIndex >= 0);
+            b.IsEnabled = vm.Model.Spherical && key is "polygon" or "rect" ? false : key == "polygon" ? !vm.Model.OneDimensional : key is "rect" or "circle" or "fit" || vm.Selection >= 0 || (key == "delete" && vm.PointIndex >= 0);
             dock.Children.Add(b);
         }
         var tools = Card(dock, 5, 16); tools.HorizontalAlignment = HorizontalAlignment.Left; tools.VerticalAlignment = VerticalAlignment.Center;

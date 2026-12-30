@@ -179,6 +179,10 @@ public partial class EditorWindow
                     }
                 };
                 test.Edges[4] = new Edge(Kind.Temperature, 70);
+                // Round parts are circles on a plate or spheres of a given diameter.
+                if (kind == GeometryKind.Cylinder) test = CaseFile.Read(CaseFile.Write(test));
+                if (kind == GeometryKind.Sphere) test = (test with { Options = test.Options with { InnerRadius = 0 } }).AsSphere(60, 20)
+                    .ChangeSides([new(-1, 0, 0)], (_, _) => new Edge(Kind.Convection, 90, 400));
                 vm.Load(test); vm.Toggle();
                 watch.Restart();
                 while (vm.Running && watch.Elapsed.TotalSeconds < 10) await Task.Delay(40);

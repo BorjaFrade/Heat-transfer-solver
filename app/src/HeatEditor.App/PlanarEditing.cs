@@ -28,6 +28,7 @@ public partial class EditorViewModel
             var grid = await Task.Run(() => { using var solver = new PlanarSolver(p, source.Token); return solver.Grid; }, source.Token);
             if (source.IsCancellationRequested) return;
             previewGrid = grid;
+            if (!ThermalSolver.Supports(p, out var reason)) MeshError = reason;
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) { if (source.IsCancellationRequested) return; MeshError = ex.Message; }
@@ -168,7 +169,8 @@ public partial class EditorWindow
         bool gridPending() => vm.MeshError == null && vm.Triangulation == null;
         if (vm.MeshError != null) Add(Note(vm.MeshError));
         if (vm.Drawing != null) Add(Note(L(vm.Drawing is "outline" or "polygon" ? "polygonHelp" : "sourceHelp")));
-        if (i < 0 && !vm.Thermal) Add(Actions(("rect", () => MakeOutline(p, "rect")), ("circle", () => MakeOutline(p, "circle")), ("L", () => MakeOutline(p, "L")), ("T", () => MakeOutline(p, "T")), ("outline", () => vm.BeginDrawing("outline"))));
+        if (p.Spherical) Add(Note(L("section")));
+        if (i < 0 && !vm.Thermal && !p.Spherical) Add(Actions(("rect", () => MakeOutline(p, "rect")), ("circle", () => MakeOutline(p, "circle")), ("L", () => MakeOutline(p, "L")), ("T", () => MakeOutline(p, "T")), ("outline", () => vm.BeginDrawing("outline"))));
         var shape = p.Region(i); var path = p.Boundary(i);
         Add(Actions(("allSides", () => vm.SelectAllSides(i)), ("clearSides", () => vm.Select(i))));
         var grid = vm.Triangulation;
@@ -275,7 +277,7 @@ public partial class EditorWindow
         if (!p.OneDimensional)
         {
             if (vm.Triangulation?.Unbounded == true) box.Children.Add(Note(L("unbounded")));
-            box.Children.Add(Actions(("lineSource", () => vm.BeginDrawing("lineSource")), ("spotSource", () => vm.BeginDrawing("spotSource"))));
+            if (!p.Spherical) box.Children.Add(Actions(("lineSource", () => vm.BeginDrawing("lineSource")), ("spotSource", () => vm.BeginDrawing("spotSource"))));
         }
         if (p.OneDimensional && (p.Sources.Length > 0 || p.Edges.Take(2).Any(e => e.Heat != 0)))
         {
@@ -319,7 +321,9 @@ public partial class EditorWindow
         if (!p.OneDimensional)
         {
             rates = Note(""); UpdateRates();
-            box.Children.Add(Actions(("fluxView", () => { vm.Flux = !vm.Flux; surface?.Repaint(); }), ("units", () => { vm.History.Commit(p with { PerMetre = !p.PerMetre }); Refresh(); })));
+            (string, Action) flux = ("fluxView", () => { vm.Flux = !vm.Flux; surface?.Repaint(); });
+            // Heat per metre has no meaning for a sphere.
+            box.Children.Add(p.Spherical ? Actions(flux) : Actions(flux, ("units", () => { vm.History.Commit(p with { PerMetre = !p.PerMetre }); Refresh(); })));
             box.Children.Add(new Expander { Header = L("balance"), Content = rates, HorizontalAlignment = HorizontalAlignment.Stretch });
         }
         return box;
