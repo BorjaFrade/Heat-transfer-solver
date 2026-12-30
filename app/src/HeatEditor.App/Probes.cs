@@ -26,6 +26,17 @@ public partial class EditorViewModel
         ChangeProbes([.. Model.Probes, Model.OneDimensional ? Model.Center(Model.Index(q)) : q], [.. Model.ProbeNames, name], [.. Model.ProbeColors, color]);
         return true;
     }
+    /// Short mark for the drawing: the name when it is one character, or else
+    /// the first letter that no other probe uses.
+    public string ProbeLetter(int index)
+    {
+        var names = Model.ProbeNames;
+        if (names[index].Length == 1) return names[index];
+        int position = names.Take(index).Count(n => n.Length > 1);
+        return Enumerable.Range(0, 26).Select(n => ((char)('A' + n)).ToString())
+            .Where(n => !names.Contains(n, StringComparer.OrdinalIgnoreCase)).ElementAt(position);
+    }
+    public string ProbeTitle(int index) => Model.ProbeNames[index] is { Length: > 1 } name ? $"{ProbeLetter(index)} · {name}" : Model.ProbeNames[index];
     public void RemoveProbe(int index)
     {
         ChangeProbes(Model.Probes.Where((_, i) => i != index).ToArray(), Model.ProbeNames.Where((_, i) => i != index).ToArray(),
@@ -79,7 +90,7 @@ public partial class EditorWindow
         {
             int index = i;
             var q = p.Probes[i];
-            string text = $"{p.ProbeNames[i]}   ·   {q.X:F1}, {q.Y:F1}" + (p.Nz > 1 ? $", {q.Z:F1}" : "") + " mm";
+            string text = $"{vm.ProbeTitle(i)}   ·   {q.X:F1}, {q.Y:F1}" + (p.Nz > 1 ? $", {q.Z:F1}" : "") + " mm";
             var item = Named(new MenuItem { Header = text }, text);
             item.Click += (_, _) => EditProbe(index);
             menu.Items.Add(item);

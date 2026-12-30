@@ -17,7 +17,7 @@ public partial class EditorWindow
     partial void Dashboard(Button run)
     {
         primary = run;
-        var grid = new Grid { ColumnDefinitions = new(vm.Direct ? "190,0,*,230" : $"190,*,{(vm.Model.ProbeNames.Any(n => n.Length > 5) ? 126 : 86)},230"), ColumnSpacing = 12 };
+        var grid = new Grid { ColumnDefinitions = new(vm.Direct ? "190,0,*,230" : $"190,*,{(vm.Model.ProbeNames.Any(n => n.Length > 3) ? 150 : 86)},230"), ColumnSpacing = 12 };
         if (scrub.Parent is Grid old)
         {
             old.Children.Remove(scrub); ((ScrollViewer)values.Parent!).Content = null;
@@ -112,7 +112,7 @@ public partial class EditorWindow
                 }
             }
             var value = vm.Temperature(vm.Model.Probes[i]);
-            readings[i].Text = (vm.Model.ProbeNames[i] + "  ") + (value is double t ? $"{t:F1}°" : "—");
+            readings[i].Text = (vm.ProbeTitle(i) + "  ") + (value is double t ? $"{t:F1}°" : "—");
             readings[i].Foreground = color;
             readings[i].TextTrimming = TextTrimming.CharacterEllipsis;
         }

@@ -210,6 +210,10 @@ public partial class EditorWindow
             if (await cancelled || recording != null) throw new InvalidOperationException("Video cancel failed.");
             vm.RemoveProbe(2);
             Console.WriteLine("Steady state probe reconstruction verified.");
+            Preset("processor");
+            if (string.Join("", Enumerable.Range(0, 4).Select(vm.ProbeLetter)) != "ABCD" || vm.ProbeTitle(0) != "A · Chip") throw new InvalidOperationException("Probe marks failed.");
+            vm.ChangeProbes(vm.Model.Probes, ["B", "Sink", "x", "Board"], vm.Model.ProbeColors);
+            if (string.Join("", Enumerable.Range(0, 4).Select(vm.ProbeLetter)) != "BAxC") throw new InvalidOperationException("Probe marks repeat a name.");
             foreach (var id in round.Concat(variable))
             {
                 Preset(id); vm.Toggle();

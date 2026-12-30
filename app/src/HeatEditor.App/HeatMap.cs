@@ -110,7 +110,7 @@ sealed partial class PlateView
             var point = Pixel(q.X, q.Y);
             pen.Color = SKColor.Parse(p.ProbeColors[i]); c.DrawCircle(point, 18, pen);
             pen.Color = C(PanelColor); c.DrawCircle(point, 15, pen);
-            pen.Color = C(Fg); c.DrawText(p.ProbeNames[i][..Math.Min(2, p.ProbeNames[i].Length)], point.X, point.Y + 6, SKTextAlign.Center, font, pen);
+            pen.Color = C(Fg); c.DrawText(vm.ProbeLetter(i), point.X, point.Y + 6, SKTextAlign.Center, font, pen);
         }
     }
     partial void ProbeDrag(Position q, bool finish)

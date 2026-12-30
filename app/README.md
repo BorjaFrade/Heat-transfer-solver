@@ -237,6 +237,7 @@ whole run.
 
 Choose **+ Add probe** and click a solid location. Use **Probes** to edit the
 name, colour or coordinates, or remove a probe. Up to 12 are supported.
+A name such as Heat sink appears next to the chart. The drawing shows its letter.
 Moving or adding a probe resamples the retained fields, even after steady
 state. Long runs retain fewer intermediate times to limit memory.
 

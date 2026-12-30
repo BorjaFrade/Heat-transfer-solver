@@ -142,7 +142,7 @@ public partial class EditorWindow
                     history = [(time, value)];
                 if (history.Length == 0) continue;
                 var curve = plot.Add.Scatter(history.Select(q => q.Time).ToArray(), history.Select(q => q.Value).ToArray());
-                curve.LegendText = $"{L("probe")} {p.ProbeNames[i]} · {history[^1].Value:F1} °C";
+                curve.LegendText = $"{vm.ProbeTitle(i)} · {history[^1].Value:F1} °C";
                 curve.LineWidth = 3;
                 curve.MarkerSize = history.Length == 1 ? 9 : 0;
                 curve.Color = SP.Color.FromHex(p.ProbeColors[i][1..]);
