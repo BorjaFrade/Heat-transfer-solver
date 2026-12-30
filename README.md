@@ -8,7 +8,7 @@ Both clients use the same case reader, solver adapters and exporters.
 | Task | Guide |
 |---|---|
 | Set up a simulation and inspect probes | [Desktop guide](app/README.md) |
-| Write or migrate a desktop case | [JSON v4–v7](app/docs/file-format.md) |
+| Write or migrate a desktop case | [JSON v4–v8](app/docs/file-format.md) |
 | Check equations and numerical limits | [Theory](heat-conduction.tex) · [Implemented methods](app/docs/numerics.md) |
 | Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
 | Generate the six release files | [Packaging](packaging/README.md) |
@@ -159,3 +159,7 @@ the resulting document to editable contours and saves those in the case.
 See also the [material data and sources](app/docs/materials.md).
 
 The isolated [3D decision probes](app/docs/decisions/geometry.md) use Apache-2.0 truck-stepio to check STEP units and the existing Avalonia/Skia stack for rendering. Neither STEP prototype ships.
+
+Use **Open** for [STL and OBJ solids](app/docs/import-3d.md). The Rust
+engine builds a uniform cubic finite-volume grid for imported parts.
+Plates and ordinary blocks keep their triangular discretization.

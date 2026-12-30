@@ -1,4 +1,4 @@
-# HeatSim desktop and console JSON v4–v7
+# HeatSim desktop and console JSON v4–v8
 
 Desktop cases store the problem definition in millimetres, seconds and °C.
 A reopened case starts at time zero. The [console](../../README.md#run-a-desktop-case-from-the-console) uses the same files.
@@ -186,7 +186,7 @@ these extensions can still use v4 or v5. See [CAD import](import-dxf.md).
 
 ## Material copies in version 7
 
-The desktop writes v7 on save, including autosave. The core also supports
+The desktop writes v7 for conventional cases on save, including autosave. The core also supports
 round-tripping legacy definitions in the earlier compact formats until
 they are upgraded. Loading v1–6 retains the historical constants, bar
 section and optional custom data. New cases embed a `materials` object
@@ -200,3 +200,20 @@ copy of a legacy custom definition against `custom_material`.
 Each value has the same format as a [library entry](materials.md).
 The file also supports v6 depth limits and groups, and optional
 `bar_area_mm2`. No material lookup needs an external file.
+
+## Embedded solids in version 8
+
+A v8 case identifies a uniform Block with a required top-level `solid`
+record. Its `gzip` is the original STL or OBJ compressed and Base64
+encoded. `sha256` hashes the original bytes. `transform` stores the OBJ
+flag, mm per unit, Y-up rotation, weld distance in mm, zone angle in
+degrees and best-effort choice. Reopening verifies the digest, rebuilds
+the grid and checks dimensions, body and zone counts. The source path
+is never used. Storage scales with input size. Reopening takes meshing
+time and depends on the deterministic geometry algorithm.
+
+Body material keys, W/m³ and boundary laws are indexed by `bodies`,
+`watts_per_m3` and `boundaries`. Cell centres, point loads and probes
+use domain coordinates in mm, including the empty margin. Position A
+identifies a point source in watts. Cases through v7 retain their own
+geometry and require no solid record.

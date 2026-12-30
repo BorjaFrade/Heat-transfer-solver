@@ -191,7 +191,7 @@ The interactive canvas retains smooth Skia geometry and contours.
 
 Plates and blocks classify each triangle by its centroid. Bars and radial models sample
 the drawing along its centreline. Block regions can have individual depth ranges. The radial models assume no angular or axial variation.
-Materials have constant properties. STL import, radiation and phase
+Materials have constant properties. Radiation and phase
 change are outside the current model. The console in `cli/` uses the same JSON schema and Rust engine.
 
 ## Distribution
@@ -255,3 +255,6 @@ bar or radial model use field CSV instead.
 
 Use **Open** to [import DXF or experimental DWG](docs/import-dxf.md).
 In Block mode select an inner region to set its start and end depth.
+
+For solids, [prepare an STL or OBJ](docs/import-3d.md) and use **Open**.
+The dedicated 3D window has its own Save and Export VTK actions.
