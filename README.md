@@ -114,7 +114,8 @@ For a clean build and tests without launching, run `bash run.sh --test-only`.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The packages include other components under
+[their own licenses](THIRD-PARTY-NOTICES.txt).
 
 ## Sparse solver dependency
 

@@ -138,7 +138,7 @@ publish_app() {
     local target=$1 destination=$2 cross=$3
     dotnet publish "$project/HeatEditor.App.csproj" -c Release -r "$target" --self-contained true \
         -p:HeatSimCrossPublish="$cross" -p:Version="$version" -p:DebugType=None -p:DebugSymbols=false -o "$destination"
-    cp LICENSE "$project/Assets/OFL.txt" "$destination/"
+    cp LICENSE THIRD-PARTY-NOTICES.txt "$project/Assets/OFL.txt" "$destination/"
     for example in hole sink bridge; do test -s "$destination/examples/$example.json"; done
 }
 step 2 "$(label "$rid"): publish and package"

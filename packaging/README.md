@@ -54,6 +54,10 @@ Use `bash run.sh --test-only` for the same clean build and tests without
 packaging. Every package includes .NET, the Rust solver, examples and license
 files. The end user does not need a Rust toolchain or .NET SDK.
 
+After changing a NuGet package or a Rust crate, build once and run
+`python3 packaging/notices.py`. It rewrites `THIRD-PARTY-NOTICES.txt` with the
+versions and licenses in use. The tests on GitHub fail when the file lacks one.
+
 | Target | Files for version 1.2.3 | How to run |
 |---|---|---|
 | Windows x64 | HeatSim-1.2.3-win-x64.zip | Extract the entire folder and run HeatSim.exe |
