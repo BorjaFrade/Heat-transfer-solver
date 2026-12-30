@@ -29,7 +29,10 @@ sealed class Session(Plate plate, Playback speed, bool direct)
             var clock = Stopwatch.StartNew();
             var paint = Stopwatch.StartNew();
             int samples = 0;
-            int earlyLimit = Math.Min(12, 4_000_000 / Math.Max(1, solver.Grid?.Points.Length * plate.Nz ?? plate.Count));
+            // Small cases can finish between two paints. Keep each of their first
+            // steps, or the history would join the start to the end with a line.
+            int size = Math.Max(1, solver.Grid?.Points.Length * plate.Nz ?? plate.Count);
+            int earlyLimit = Math.Max(Math.Min(12, 4_000_000 / size), Math.Min(512, 1_000_000 / size));
             while (!stop.IsCancellationRequested)
             {
                 if (Paused)
@@ -152,7 +155,8 @@ public partial class EditorViewModel
     {
         var next = session?.Latest;
         if (next == null || next == Frame) return false;
-        while (session!.Early.TryDequeue(out var sample)) Record(sample);
+        // The worker may already have queued steps after the one shown now.
+        while (session!.Early.TryPeek(out var sample) && sample.Time < next.Time && session.Early.TryDequeue(out sample)) Record(sample);
         bool firstGrid = Frame?.Grid == null && next.Grid != null;
         Frame = next;
         Record(next);
