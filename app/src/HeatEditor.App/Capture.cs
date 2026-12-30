@@ -92,6 +92,7 @@ public partial class EditorWindow
     {
         var row = Row(2);
         row.Children.Add(IconButton("screenshot", CameraIcon, () => _ = Screenshot()));
+        row.Children.Add(VideoButton());
         var card = Card(row, 3, 13);
         card.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
         card.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom;

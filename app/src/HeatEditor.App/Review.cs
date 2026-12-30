@@ -197,6 +197,14 @@ public partial class EditorWindow
             Seek(vm.End);
             if (vm.Rewound || vm.Frame != completed) throw new InvalidOperationException("The cursor did not return to the last instant.");
             Console.WriteLine("Rewind verified.");
+            var filming = Stopwatch.StartNew();
+            string film = Path.Combine(directory, "video.mp4");
+            if (!await Record(film, 5) || new FileInfo(film).Length < 50000) throw new InvalidOperationException("Video failed.");
+            if (vm.Frame != completed || !inspector.IsVisible || header.Content is not Grid) throw new InvalidOperationException("The video changed the window.");
+            Console.WriteLine($"Video verified. 180 pictures in {filming.Elapsed.TotalSeconds:F1} s, {new FileInfo(film).Length / 1024} KiB.");
+            var cancelled = Record(Path.Combine(directory, "cancelled.mp4"), 5);
+            await Task.Delay(300); recording!.Cancel();
+            if (await cancelled || recording != null) throw new InvalidOperationException("Video cancel failed.");
             vm.RemoveProbe(2);
             Console.WriteLine("Steady state probe reconstruction verified.");
             foreach (var id in round.Concat(variable))

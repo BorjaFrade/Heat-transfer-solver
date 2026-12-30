@@ -103,7 +103,7 @@ public partial class EditorWindow
                 curve.Color = PlotColor(color); curve.LineWidth = 2.3f; curve.MarkerSize = series.Count == 1 ? 5 : 0;
                 if (i % 2 == 1) curve.LinePattern = SP.LinePattern.Dashed;
                 // A past instant fades the part of the curve that comes later.
-                if (vm.Rewound) curve.Color = curve.Color.WithAlpha(.3);
+                if (vm.Rewound) curve.Color = curve.Color.WithAlpha(recording == null ? .3 : 0);
                 if (vm.Rewound && vm.Temperature(vm.Model.Probes[i]) is double now)
                 {
                     var past = series.TakeWhile(q => q.Time < seconds).Append((Time: seconds, Value: now)).ToArray();

@@ -5,6 +5,7 @@ pub mod geometry;
 pub mod mesh;
 mod planar;
 pub mod solid;
+mod video;
 
 #[cfg(test)]
 use tests::Case;

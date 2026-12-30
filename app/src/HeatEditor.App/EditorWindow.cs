@@ -39,8 +39,8 @@ public partial class EditorWindow : Window
         vm.Changed += Refresh;
         SizeChanged += (_, _) => appName.IsVisible = Bounds.Width >= 1230;
         timer.Tick += (_, _) => { if (vm.Poll()) UpdateFrame(); else if (vm.Direct && vm.Running) status.Text = vm.Stage < 2 ? L("wait") : string.Format(L("solving"), vm.Stage - 2); }; timer.Start();
-        Closed += (_, _) => { timer.Stop(); vm.Reset(); logo.Dispose(); };
-        ActualThemeVariantChanged += (_, _) => Refresh();
+        Closed += (_, _) => { recording?.Cancel(); timer.Stop(); vm.Reset(); logo.Dispose(); };
+        ActualThemeVariantChanged += (_, _) => { if (recording == null) Refresh(); };
         Refresh();
         vm.InvalidateGrid();
     }
