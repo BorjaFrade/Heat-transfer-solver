@@ -47,6 +47,10 @@ insulated steel plate. Select a side and choose **Fixed temperature** or
 handle, then select a material. Use the layer arrows to change precedence.
 Press Enter or leave a numeric field to apply a valid edit.
 
+HeatSim follows the light or dark theme of the system. Click the moon or sun
+next to **Settings** to choose one. The choice is remembered on this computer
+and is not saved in the case.
+
 ### Drawing a part
 
 Select **Geometry** and click empty canvas space to select the base.
