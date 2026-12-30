@@ -22,7 +22,7 @@ public partial class EditorWindow : Window
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.ico")));
         using var image = Avalonia.Platform.AssetLoader.Open(new Uri(Assets + "HeatSim.png"));
         logo = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(image, 96);
-        Title = L("title"); Width = 1360; Height = 860; MinWidth = 960; MinHeight = 640;
+        Title = L("title"); Width = 1360; Height = 860; MinWidth = 1000; MinHeight = 640;
         FontFamily = new(Assets + "#Onest");
         FontSize = 14;
         var grid = new Grid { Margin = new(12), ColumnDefinitions = new("*,292"), RowDefinitions = new("46,*,132"), RowSpacing = 12, ColumnSpacing = 12 };
@@ -80,6 +80,7 @@ public partial class EditorWindow : Window
         left.Children.Add(ExportMenu());
         Place(top, left, 0);
         var right = Row(3);
+        right.Children.Add(Appearance.Switch());
         right.Children.Add(Btn(L("settings"), ConfigureSimulation));
         right.Children.Add(Btn(L("materials"), () => EditMaterial(false)));
         var modes = Row(0);

@@ -43,6 +43,8 @@
   "previousSides": "Previous sides",
   "nextSides": "More sides",
   "nodes": "nodes",
+  "darkTheme": "Dark theme",
+  "lightTheme": "Light theme",
   "rangeWarning": "Warning · Temperature outside physical bounds. Reduce the step or refine the mesh.",
   "solveMode": "Calculation mode",
   "transient": "Transient",

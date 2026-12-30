@@ -130,8 +130,16 @@ public partial class EditorWindow
                     await Task.Delay(200); Capture("light");
                     foreach (var key in new[] { "map", "traces" })
                         File.WriteAllBytes(Path.Combine(directory, key + ".png"), RenderOutput(key));
-                    RequestedThemeVariant = ThemeVariant.Dark;
-                    await Task.Delay(300); Capture("dark");
+                    void ClickTheme() => this.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "theme")
+                        .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    // Let the application decide from here on, as in normal use.
+                    ClearValue(RequestedThemeVariantProperty);
+                    Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+                    await Task.Delay(200); ClickTheme(); await Task.Delay(300);
+                    if (ActualThemeVariant != ThemeVariant.Dark || !Dark) throw new InvalidOperationException("Dark theme failed.");
+                    ClickTheme(); await Task.Delay(200);
+                    if (ActualThemeVariant != ThemeVariant.Light || Dark) throw new InvalidOperationException("Light theme failed.");
+                    ClickTheme(); await Task.Delay(300); Capture("dark");
                     var original = vm.Model;
                     restart.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                     if (!vm.Running || vm.Frame != null || vm.Traces.Any(t => t.Count != 1 || t[0].Time != 0))
