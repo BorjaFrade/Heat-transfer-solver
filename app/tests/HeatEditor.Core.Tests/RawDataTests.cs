@@ -72,7 +72,7 @@ public class RawDataTests
             Assert.Equal(frames[^1].Time, steps[^1].GetProperty("time").GetDouble());
             Assert.Equal(root.GetProperty("nodes").GetArrayLength(), steps[0].GetProperty("temperatures").GetArrayLength());
             Assert.Equal(CaseFile.Write(p), CaseFile.Write(CaseFile.Read(root.GetProperty("case").GetRawText())));
-            Assert.True(steps[1].GetProperty("balance").EnumerateObject().Any(b => b.Name == "Side 2 of the part"));
+            Assert.Contains(steps[1].GetProperty("balance").EnumerateObject(), b => b.Name == "Side 2 of the part");
         }
         finally { File.Delete(path); }
     }

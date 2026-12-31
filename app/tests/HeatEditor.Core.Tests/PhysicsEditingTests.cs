@@ -49,7 +49,7 @@ public class PhysicsEditingTests
         var p = WithLaws(Part());
         var fewer = Commit(p, p with { Points = [p.Points[1]] });
         Assert.Same(Ramp, fewer.Physics!.Fixed![0]);
-        Assert.Equal(1, fewer.Physics.Fixed.Count);
+        Assert.Single(fewer.Physics.Fixed);
         // The left side of the rectangle is the left end of the bar.
         var bar = Commit(p, p with { Shapes = [], Points = [], Options = new() { Geometry = GeometryKind.Bar } });
         Assert.Equal(0, Assert.Single(bar.Physics!.Boundaries).Index);
