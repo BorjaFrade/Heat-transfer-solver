@@ -71,4 +71,25 @@ public class PhysicsTests(Xunit.Abstractions.ITestOutputHelper log)
             Assert.True(f.Temperature[0]>20);
         }
     }
+
+    [Theory]
+    [InlineData(GeometryKind.Bar)]
+    [InlineData(GeometryKind.Plate)]
+    public void ContactWall(GeometryKind kind)
+    {
+        const double rc=.002;
+        var p=Bar(20);
+        p.Edges[0]=new(Kind.Temperature,100);p.Edges[1]=new(Kind.Temperature,0);
+        p=p with{Shapes=[new(false,50,0,50,10,Material.Copper)],Thickness=10,
+            Options=p.Options with{Geometry=kind},Physics=new([],Contacts:[new(0,1,rc)])};
+        var f=Equilibrium.Solve(p);
+        double q=100/(.05/45+rc+.05/400);
+        double flux=f.Balance.Values.Max()/(kind==GeometryKind.Bar?1:.0001);
+        log.WriteLine($"Contact {kind} {flux/q-1:E5}");
+        Assert.True(Abs(flux/q-1)<1e-6);
+        if(f.Grid is {} grid){
+            var t=grid.Points.Select((pt,i)=>(pt,i)).Where(x=>Abs(x.pt[0]-.05)<1e-9).Select(x=>f.Temperature[x.i]).ToArray();
+            Assert.True(Abs((t.Max()-t.Min())/(q*rc)-1)<1e-6);
+        }else Assert.True(Abs((f.Temperature[9]-f.Temperature[10])/q-.0025/45-.0025/400-rc)<1e-9);
+    }
 }

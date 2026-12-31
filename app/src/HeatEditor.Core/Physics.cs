@@ -4,9 +4,10 @@ using System.Text.Json;
 
 namespace HeatEditor.Core;
 
+public record Contact(int A,int B,double Resistance);
 public record BoundaryLaw(int Index, Variation? Temperature = null, Variation? Film = null, Variation? Flux = null);
 public record ThermalPhysics(BoundaryLaw[] Boundaries, double? Instant = null,
-    Dictionary<int,Variation>? Generation = null, Dictionary<int,Variation>? Fixed = null)
+    Dictionary<int,Variation>? Generation = null, Dictionary<int,Variation>? Fixed = null, Contact[]? Contacts=null)
 {
     public IEnumerable<Variation> Tables() => Boundaries.SelectMany(b => new[] { b.Temperature, b.Film, b.Flux })
         .OfType<Variation>().Concat(Generation?.Values.AsEnumerable() ?? []).Concat(Fixed?.Values.AsEnumerable() ?? []);
@@ -14,7 +15,10 @@ public record ThermalPhysics(BoundaryLaw[] Boundaries, double? Instant = null,
     public void Validate(Plate p)
     {
         var edges = p.PhysicsEdges();
-        if (Boundaries == null || Boundaries.Any(b => b == null || b.Index < 0 || b.Index >= edges.Length)
+        int max=p.Imported?.File.Bodies.Length??(5+p.Extra.Length);
+        if (Contacts?.Any(c=>c==null||c.A==c.B||Math.Min(c.A,c.B)<0||Math.Max(c.A,c.B)>=max||!(c.Resistance>=0))==true ||
+            Contacts?.DistinctBy(c=>(Math.Min(c.A,c.B),Math.Max(c.A,c.B))).Count()!=Contacts?.Length ||
+            Boundaries == null || Boundaries.Any(b => b == null || b.Index < 0 || b.Index >= edges.Length)
             || Boundaries.Select(b => b.Index).Distinct().Count() != Boundaries.Length || Instant < 0
             || Tables().Any(v => v == null || v.Type != VariationKind.Table || !v.Valid)
             || Boundaries.Any(b => b.Temperature?.Points!.Any(r=>r[1]<-273.15)==true ||
@@ -35,7 +39,7 @@ public partial record Plate
     {
         var o=Options;
         return new {
-            initial=Initial,
+            initial=Initial,contacts=(Physics!.Contacts??[]).Where(c=>c.Resistance>0).Select(c=>new object[]{c.A,c.B,c.Resistance}),
             settings=new {order=(int)o.Scheme,dt=o.Dt,end=o.FinalTime,method=o.Method.ToString(),accuracy=.1},
             points=Points.Select((pt,i)=>new object?[]{Index(pt.Position),pt.Temperature,Physics!.Fixed?.GetValueOrDefault(i)?.Wire(0)}),
             laws=edges.Select((e,i)=>{
@@ -98,7 +102,7 @@ internal sealed class PhysicsSolver : IThermalSolver
                 regions[i]=p.Imported?.Grid.Cells[i]??(p.Hit(q.X,q.Y)+1);
             }
             var data=JsonSerializer.SerializeToUtf8Bytes(new {
-                spec=p.PhysicsWire(p.PhysicsEdges()),ids,regions,
+                projection=p.Imported?.Grid.Contacts,spec=p.PhysicsWire(p.PhysicsEdges()),ids,regions,
                 materials=Enumerable.Range(0,5+p.Extra.Length).Select(i=>(Material)i)
                     .Select(m=>m==Material.Custom&&p.Custom==null?new double[]{0,0}:new[]{p.Conductivity(m),p.Capacity(m)}),
                 sources=p.Imported is {} solid ? solid.File.WattsPerM3.Select((w,i)=>new object?[]{i,w,false,p.Physics.Generation?.GetValueOrDefault(i)?.Wire(w)})

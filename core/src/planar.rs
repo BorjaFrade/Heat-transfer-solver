@@ -122,7 +122,7 @@ impl Request {
                 c.material.get_or_insert(0);
             }
         }
-        let m = generate(&scaffold, &points, &lines, &sizing, cancel)?;
+        let mut m = generate(&scaffold, &points, &lines, &sizing, cancel)?;
         let mut p = Problem {
             thickness: self.thickness,
             layers: self.layers,
@@ -193,6 +193,9 @@ impl Request {
             }
         } else {
             p.apply_sides(&m, &self.sides)?;
+        }
+        if let Some(spec) = &mut self.physics {
+            spec.split(&mut m, &mut p);
         }
         let n = m.points.len();
         for (region, t) in self.disks {

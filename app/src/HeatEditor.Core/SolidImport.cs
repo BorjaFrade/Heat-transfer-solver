@@ -8,7 +8,7 @@ namespace HeatEditor.Core;
 
 public record SolidOptions(bool Obj,double MmPerUnit,bool YUp=false,double WeldMm=.00001,double Angle=30,bool BestEffort=false);
 public record SolidAudit(int Open,int Multiple,int Mixed,int Degenerate,int Shells,double Area,double Volume,double[] Size,string[] Names,int Triangles);
-public record VoxelGrid(int[] Dims,int[] Cells,double[][] Faces,int[] Zones,int Differences,int Thin,int[] Counts,double Area,double Volume,double[] Offset);
+public record VoxelGrid(int[] Dims,int[] Cells,double[][] Faces,int[] Zones,int Differences,int Thin,int[] Counts,double Area,double Volume,double[] Offset,double[][]? Contacts=null);
 public record SolidArchive(SolidOptions Transform,string Sha256,byte[] Gzip,Material[] Bodies,Edge[] Boundaries,double[] WattsPerM3);
 public record ImportedSolid(SolidArchive File,SolidAudit Audit,VoxelGrid Grid)
 {

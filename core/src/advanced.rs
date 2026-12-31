@@ -17,6 +17,9 @@ struct Law {
 }
 #[derive(Deserialize)]
 pub(crate) struct Spec {
+    contacts: Vec<(usize, usize, f64)>,
+    #[serde(skip)]
+    joints: Vec<(usize, usize, f64, f64)>,
     laws: Vec<Law>,
     settings: fem::Integration,
     initial: f64,
@@ -48,6 +51,95 @@ pub(crate) struct System {
     steps: Vec<f64>,
     past: Vec<Vec<f64>>,
     next: f64,
+}
+impl Spec {
+    fn rc(&self, a: usize, b: usize) -> f64 {
+        self.contacts
+            .iter()
+            .find(|&&(x, y, _)| (x, y) == (a, b) || (x, y) == (b, a))
+            .map_or(0., |t| t.2)
+    }
+    // Use the original edge incidence to assign each exposed edge to its
+    // owning element. A vertex shared by three materials can have three copies.
+    pub(crate) fn split(&mut self, m: &mut Mesh, p: &mut fem::Problem) {
+        if self.contacts.is_empty() {
+            return;
+        }
+        let mut edges: BTreeMap<[usize; 2], Vec<usize>> = BTreeMap::new();
+        let mut copies: BTreeMap<usize, BTreeMap<Vec<Option<usize>>, usize>> = BTreeMap::new();
+        let mut mapping = vec![];
+        let mut columns = vec![];
+        for (j, t) in m.triangles.iter_mut().enumerate() {
+            let col: Vec<_> = (0..p.layers)
+                .map(|z| {
+                    p.slices
+                        .get(z)
+                        .map_or(Some(t.material), |l| l.cells[j].map(|x| x.1))
+                })
+                .collect();
+            let original = t.nodes;
+            for k in 0..3 {
+                let mut e = [original[k], original[(k + 1) % 3]];
+                e.sort();
+                edges.entry(e).or_default().push(j);
+                let i = original[k];
+                let group = copies.entry(i).or_default();
+                let id = if let Some(&v) = group.get(&col) {
+                    v
+                } else {
+                    let v = if group.is_empty() {
+                        i
+                    } else {
+                        m.points.push(m.points[i]);
+                        m.points.len() - 1
+                    };
+                    group.insert(col.clone(), v);
+                    v
+                };
+                t.nodes[k] = id;
+            }
+            mapping.push((original, t.nodes));
+            columns.push(col);
+        }
+        let id =
+            |j: usize, i: usize| mapping[j].1[mapping[j].0.iter().position(|&k| k == i).unwrap()];
+        let remap = |edge: &mut [usize; 2], z: usize| {
+            let mut key = *edge;
+            key.sort();
+            if let Some(&j) = edges
+                .get(&key)
+                .and_then(|js| js.iter().find(|&&j| columns[j][z].is_some()))
+            {
+                *edge = edge.map(|i| id(j, i));
+            }
+        };
+        for (edge, _) in m.boundary.iter_mut().chain(&mut m.lines) {
+            remap(edge, 0);
+        }
+        for (z, l) in p.slices.iter_mut().enumerate() {
+            for (edge, _) in &mut l.boundary {
+                remap(edge, z);
+            }
+        }
+        let n = m.points.len();
+        let dz = p.thickness / p.layers as f64;
+        for ([a, b], js) in edges {
+            let &[j, k] = js.as_slice() else { continue };
+            for z in 0..p.layers {
+                let (Some(x), Some(y)) = (columns[j][z], columns[k][z]) else {
+                    continue;
+                };
+                let r = if x == y { 0. } else { self.rc(x, y) };
+                for i in [a, b] {
+                    let (u, v) = (id(j, i) + n * z, id(k, i) + n * z);
+                    if u != v {
+                        self.joints
+                            .push((u, v, dist(m.points[a], m.points[b]) * dz / 2., r));
+                    }
+                }
+            }
+        }
+    }
 }
 impl System {
     pub(crate) fn planar(
@@ -119,9 +211,37 @@ impl System {
                 spec.points.push((i, v, None));
             }
         }
+        let mut rows = model.rows.clone();
+        for &(i, j, area, r) in &spec.joints {
+            fem::connect(&mut rows, i, j, area / r.max(1e-12));
+        }
+        if !spec.contacts.is_empty() {
+            for z in 1..p.slices.len() {
+                for (j, t) in m.triangles.iter().enumerate() {
+                    if let (Some((_, a)), Some((_, b))) =
+                        (p.slices[z - 1].cells[j], p.slices[z].cells[j])
+                    {
+                        let r = spec.rc(a, b);
+                        if a == b || r == 0. {
+                            continue;
+                        }
+                        let area = fem::element(t.nodes.map(|i| m.points[i]), 1.).0 / 3.;
+                        let base = dz / 2. * (1. / p.materials[a].0 + 1. / p.materials[b].0);
+                        for i in t.nodes {
+                            fem::connect(
+                                &mut rows,
+                                i + n * z,
+                                i + n * (z - 1),
+                                area * (1. / (base + r) - 1. / base),
+                            );
+                        }
+                    }
+                }
+            }
+        }
         Self::new(
             spec,
-            model.rows.clone(),
+            rows,
             walls,
             heat,
             p.profiles.clone(),
@@ -448,6 +568,7 @@ impl System {
 struct Cells {
     spec: Spec,
     input: Input,
+    projection: Option<Vec<(usize, usize, f64)>>,
     ids: Vec<usize>,
     regions: Vec<i32>,
     materials: Vec<(f64, f64)>,
@@ -455,6 +576,12 @@ struct Cells {
 }
 impl Cells {
     fn build(self) -> Option<System> {
+        let projection: BTreeMap<_, _> = self
+            .projection
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(i, d, f)| ((i, d), f))
+            .collect();
         let d = self.input;
         let [nx, ny, nz] = d.dims;
         let n = nx.checked_mul(ny)?.checked_mul(nz)?;
@@ -502,7 +629,28 @@ impl Cells {
                     let j = i + stride;
                     let other = self.materials[self.ids[j]].0;
                     if other > 0. {
-                        fem::connect(&mut rows, i, j, 1. / (half(k, true) + half(other, false)));
+                        let rc = if d.surface.is_some() {
+                            if self.regions[i] == self.regions[j] {
+                                0.
+                            } else {
+                                self.spec
+                                    .rc(self.regions[i] as usize, self.regions[j] as usize)
+                            }
+                        } else if self.ids[i] != self.ids[j] {
+                            self.spec.rc(self.ids[i], self.ids[j])
+                        } else {
+                            0.
+                        };
+                        let f = projection.get(&(i, dir)).copied().unwrap_or(1.);
+                        if rc == 0. || f > 0. {
+                            let r = if rc == 0. { 0. } else { rc / (f * area) };
+                            fem::connect(
+                                &mut rows,
+                                i,
+                                j,
+                                1. / (half(k, true) + r + half(other, false)),
+                            );
+                        }
                     }
                 }
             }
