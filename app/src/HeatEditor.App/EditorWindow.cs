@@ -84,7 +84,7 @@ public partial class EditorWindow : Window
             b.IsEnabled = key switch { "undo" => vm.History.CanUndo, "redo" => vm.History.CanRedo, _ => true };
             left.Children.Add(b);
         }
-        left.Children.Add(ExportMenu());
+        left.Children.Add(ExportControls());
         Place(top, left, 0);
         var right = Row(3);
         right.Children.Add(Appearance.Switch());

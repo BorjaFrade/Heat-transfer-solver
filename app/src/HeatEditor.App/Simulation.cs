@@ -15,6 +15,8 @@ sealed class Session(Plate plate, Playback speed, bool direct)
     // Keep early samples even when Max finishes before the first UI poll.
     public readonly System.Collections.Concurrent.ConcurrentQueue<Frame> Early = new();
     public volatile bool Paused;
+    long worked; int steps, unknowns;
+    public RunStats Stats => new(Stopwatch.GetElapsedTime(0, Interlocked.Read(ref worked)).TotalSeconds, steps, unknowns);
     public void Cancel() => stop.Cancel();
     public void Start() => _ = Task.Run(async () =>
     {
@@ -22,16 +24,22 @@ sealed class Session(Plate plate, Playback speed, bool direct)
         {
             if (direct)
             {
-                Latest = Equilibrium.Solve(plate, stop.Token, n => Stage = n);
+                long started = Stopwatch.GetTimestamp();
+                var solved = Equilibrium.Solve(plate, stop.Token, n => Stage = n);
+                worked = Stopwatch.GetTimestamp() - started; unknowns = solved.Temperature.Length;
+                Latest = solved;
                 return;
             }
+            long begin = Stopwatch.GetTimestamp();
             using var solver = ThermalSolver.Create(plate, stop.Token);
+            Interlocked.Add(ref worked, Stopwatch.GetTimestamp() - begin);
             var clock = Stopwatch.StartNew();
             var paint = Stopwatch.StartNew();
             int samples = 0;
             // Small cases can finish between two paints. Keep each of their first
             // steps, or the history would join the start to the end with a line.
             int size = Math.Max(1, solver.Grid?.Points.Length * plate.Nz ?? plate.Count);
+            unknowns = plate.Imported?.Grid.Counts.Sum() ?? size;
             int earlyLimit = Math.Max(Math.Min(12, 4_000_000 / size), Math.Min(512, 1_000_000 / size));
             // Later changes, such as the end of a pulse, can also fall between two
             // paints. Sample the whole run evenly, with fewer fields when they are large.
@@ -45,7 +53,9 @@ sealed class Session(Plate plate, Playback speed, bool direct)
                 {
                     clock.Stop(); await Task.Delay(20, stop.Token); clock.Start(); continue;
                 }
+                begin = Stopwatch.GetTimestamp();
                 solver.Step();
+                Interlocked.Add(ref worked, Stopwatch.GetTimestamp() - begin); steps++;
                 // Wait before publication, including the final frame. A long step
                 // should not make simulated time jump ahead of the playback clock.
                 while (speed != Playback.Max && solver.Time > clock.Elapsed.TotalSeconds * (speed == Playback.Fast ? 10 : 1))
@@ -91,6 +101,7 @@ public partial class EditorViewModel
     [ObservableProperty] private Frame? frame;
     public Frame? Live { get; private set; }
     public double End => Live?.Time ?? 0;
+    internal RunStats? Stats => session?.Stats;
     public bool Rewound { get; private set; }
     public bool CanRewind => !Direct && Live is { Error: null, Time: > 0 };
     /// Shows a past instant and pauses the calculation. The last one returns to it.

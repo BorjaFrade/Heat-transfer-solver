@@ -6,30 +6,27 @@ namespace HeatEditor.App;
 
 public partial class EditorWindow
 {
-    Button ExportMenu()
+    Button ExportControls()
     {
-        var menu = new MenuFlyout();
-        foreach (var key in new[] { "map", "traces" })
-        {
-            var title = L(key == "map" && vm.Model.OneDimensional ? "profile" : key);
-            var item = Named(new MenuItem { Header = title }, title);
-            item.IsEnabled = key != "traces" || vm.Model.Probes.Length > 0;
-            item.Click += async (_, _) => await Export(key);
-            menu.Items.Add(item);
-        }
-        foreach (var key in new[] { "fieldCsv", "probeCsv", "vtkSeries", "mdReport" })
-        {
-            if (key == "vtkSeries" && vm.Model.OneDimensional) continue;
-            if (key == "probeCsv" && vm.Model.Probes.Length == 0) continue;
-            var item = new MenuItem { Header = L(key) };
-            item.Click += async (_, _) => await ExportData(key);
-            menu.Items.Add(item);
-        }
-        var button = Btn(L("export"), () => { }, L("export")+" ▾");
-        button.Background = PanelColor;
-        button.Flyout = menu;
-        return button;
+        var p = vm.Model;
+        (string, Action, bool) Picture(string key) => (L(key == "map" && p.OneDimensional ? "profile" : key), () => _ = Export(key), key != "traces" || p.Probes.Length > 0);
+        (string, Action, bool) Values(string key) => (L(key), () => _ = ExportData(key), key != "vtkSeries" || !p.OneDimensional);
+        return ExportMenu.Create(() => Command("save"), () => OpenExport(ExportWindow.Data),
+            seconds => _ = ExportVideo(seconds), () => _ = Screenshot(),
+            Picture("map"), Picture("traces"), Values("fieldCsv"), Values("vtkSeries"), Values("mdReport"));
     }
+    async void OpenExport(Func<Window, ExportSource, ExportWindow> dialog)
+    {
+        try
+        {
+            if (vm.Live is not { Error: null } || !vm.Direct && vm.End <= 0) { await Message(L("export"), L("runFirst")); return; }
+            // The export repeats the run up to here, so it has to stand still.
+            vm.Pause(); Refresh();
+            await dialog(this, Source()).ShowDialog(this);
+        }
+        catch (Exception e) { await Report(e); }
+    }
+    ExportSource Source() => new(vm.Model, vm.End, vm.Direct, vm.Stats);
 
     async Task ExportData(string key)
     {
@@ -40,7 +37,6 @@ public partial class EditorWindow
             // Histories cover the whole run. The field and report describe the screen.
             var live=vm.Live ?? f;
             var frames=vm.Retained(live);
-            var traces=vm.Traces.Select(t=>t.ToArray()).ToArray();
             var folders=await StorageProvider.OpenFolderPickerAsync(new() { Title=L("export") });
             if (folders.FirstOrDefault()?.TryGetLocalPath() is not string folder) return;
             var dir=Path.Combine(folder,"HeatSim-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
@@ -51,13 +47,6 @@ public partial class EditorWindow
                 if (key=="vtkSeries") DataExport.Series(FileName("series.pvd"),p,frames);
                 else if (key=="fieldCsv") DataExport.Field(FileName("field.csv"),p,f);
                 else if (key=="mdReport") DataExport.Report(FileName("report.md"),p,f);
-                else
-                {
-                    var columns=traces.Select(t=>t.ToDictionary(v=>v.Time,v=>v.Value)).ToArray();
-                    var rows=columns.SelectMany(c=>c.Keys).Append(live.Time).Distinct().Order().Select(t=>
-                        (t,p.Probes.Select((q,i)=>t==live.Time ? DataExport.Probe(p,live,q) : columns[i].GetValueOrDefault(t,double.NaN)).ToArray()));
-                    DataExport.Probes(FileName("probes.csv"),p,rows);
-                }
             });
             await Message(L("export"),dir);
         }

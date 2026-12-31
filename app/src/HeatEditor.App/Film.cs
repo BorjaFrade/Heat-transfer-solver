@@ -7,6 +7,8 @@ namespace HeatEditor.App;
 static class Film
 {
     const int Fps = 30;
+    /// Lengths on offer, in seconds.
+    public static readonly int[] Lengths = [5, 10, 20, 40];
 
     public static Button IconButton(string key, string path, Action action)
     {
@@ -24,7 +26,7 @@ static class Film
     {
         var button = IconButton("video", "M3,6 H15 V18 H3 Z M15,10 L21,6 V18 L15,14", () => { });
         var menu = new MenuFlyout();
-        foreach (int seconds in new[] { 5, 10, 20, 40 })
+        foreach (int seconds in Lengths)
         {
             string text = string.Format(L("videoLength"), seconds);
             var item = Named(new MenuItem { Header = text }, text);

@@ -105,6 +105,7 @@ public partial class EditorWindow
             if(await cancelled)throw new InvalidOperationException("Solid video cancel failed.");
             dialog.Show(1e9,true);
             if(dialog.Result!=last)throw new InvalidOperationException("The solid did not return to its last instant.");
+            await ExportWindow.Data(dialog,dialog.Source()).WriteData(new RawData(dialog.Model){AllNodes=true,Every=10,Format=RawFormat.Json},Path.Combine(directory,"solid-data.json"));
             // Pause, look back, resume and stop a run that would take hours.
             var tree=dialog.GetVisualDescendants().OfType<Expander>().Single();
             tree.IsExpanded=true;await Task.Delay(300);

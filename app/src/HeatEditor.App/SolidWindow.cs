@@ -12,7 +12,7 @@ sealed partial class SolidWindow : Window
     readonly TextBlock status=Label("",13),stats=Label("",13),legend=Label("",13,true);
     readonly ComboBox cut=new(){Width=145},axis=new(){ItemsSource=new[]{"X","Y","Z"},SelectedIndex=2};
     readonly Slider slider=new(){Minimum=0,Maximum=1,TickFrequency=1,IsSnapToTickEnabled=true,Width=164};
-    readonly Button stop,camera,video;
+    readonly Button stop,camera,video,exports;
     readonly StackPanel cuts=Row(),lead=Row();
     Button? primary;
     readonly StackPanel colorBar;
@@ -68,7 +68,10 @@ sealed partial class SolidWindow : Window
         foreach(var (label,d) in new[]{(L("fit"),-2),("3D",-1),("X",0),("Y",1),("Z",2)})
             tools.Children.Add(Btn(label,()=>{if(d!=-2)cut.SelectedIndex=0;View.Camera(d);}));
         camera=Film.CameraButton(Screenshot);video=Film.VideoButton(ExportVideo);
-        tools.Children.Add(camera);tools.Children.Add(video);
+        exports=ExportMenu.Create(()=>Save(false),()=>OpenExport(ExportWindow.Data),
+            ExportVideo,Screenshot,(L("vtk3"),()=>Save(true),true));
+        exports.IsEnabled=false;
+        tools.Children.Add(camera);tools.Children.Add(video);tools.Children.Add(exports);
         axis.SelectionChanged+=(_,_)=>Slice(true);
         cut.SelectionChanged+=(_,_)=>Slice(true);
         slider.ValueChanged+=(_,_)=>Slice(false);

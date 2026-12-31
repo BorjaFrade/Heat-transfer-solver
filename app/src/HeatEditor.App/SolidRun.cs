@@ -12,6 +12,7 @@ sealed partial class SolidWindow
     readonly List<(double Time,double Value)> highest=[],lowest=[];
     List<(double Time,double Value)>[] traces=[];
     Session? session;
+    RunStats? cost;
     Frame? live;
     bool steady,presenting;
     CancellationTokenSource? filming;
@@ -104,7 +105,7 @@ sealed partial class SolidWindow
                 Poll();
             }
         }
-        finally {session=null;}
+        finally {cost=session.Stats;session=null;}
     });
     // The main button simulates, pauses, resumes and starts again.
     void Toggle()
@@ -124,7 +125,7 @@ sealed partial class SolidWindow
         stop.IsEnabled=active!=null||filming!=null;
         cuts.IsEnabled=filming==null;
         form.IsEnabled=actions.IsEnabled=active==null&&filming==null;
-        camera.IsEnabled=video.IsEnabled=filming==null;
+        camera.IsEnabled=video.IsEnabled=exports.IsEnabled=filming==null;
         DrawChart();
     }
     internal void Show(double seconds,bool exact)
@@ -173,6 +174,18 @@ sealed partial class SolidWindow
             presenting=false;
             if(filming==null){View.Detail=1;DrawChart();}
         }
+    }
+    internal ExportSource Source()=>new(model,End,steady,session?.Stats??cost);
+    async void OpenExport(Func<Window,ExportSource,ExportWindow> dialog)
+    {
+        if(filming!=null)return;
+        if(live==null||!steady&&End<=0){status.Text=L("runFirst");return;}
+        try
+        {
+            if(Running){session!.Paused=true;UpdateRun();}
+            await dialog(this,Source()).ShowDialog(this);
+        }
+        catch(Exception e){status.Text=e.Message;}
     }
     async void Screenshot()
     {

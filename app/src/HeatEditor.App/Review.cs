@@ -367,9 +367,37 @@ public partial class EditorWindow
                     .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 if((await physicsResult.WaitAsync(TimeSpan.FromSeconds(2)))?.Physics==null)throw new InvalidOperationException("Thermal conditions lost.");
             }
+            await ReviewExports(directory, Capture);
             Console.WriteLine("Review complete");
         }
         catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }
         Close();
+    }
+
+    // The dialogs are filled in like a user would, without the file picker.
+    async Task ReviewExports(string directory, Action<string, Window?> capture)
+    {
+        foreach (var name in new[] { "processor", "radiative-plate", "thermal-cycle", "block", "chip", "hollow-sphere" })
+        {
+            vm.Edit(CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", name + ".json"))));
+            vm.StartMode(name == "chip");
+            for (int i = 0; i < 1200 && vm.Live?.Finished != true; i++) await Task.Delay(25);
+            if (vm.Live is not { Finished: true, Error: null }) throw new InvalidOperationException("Export run failed: " + name);
+            var data = ExportWindow.Data(this, Source());
+            var closed = data.ShowDialog(this);
+            await Task.Delay(150);
+            if (name == "processor")
+            {
+                data.GetVisualDescendants().OfType<RadioButton>().Single(b => b.Name == "dataNodes").IsChecked = true;
+                await Task.Delay(150);
+                capture("export-data", data);
+            }
+            string folder = Path.Combine(directory, name + "-data");
+            await data.WriteData(new RawData(vm.Model) { AllNodes = true, Every = 5 }, folder);
+            if (File.ReadLines(Path.Combine(folder, "temperatures.csv")).Count() < (vm.Direct ? 2 : 3)) throw new InvalidOperationException("Data export failed: " + name);
+            data.Close(); await closed;
+        }
+        var menu = (MenuFlyout)header.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "export").Flyout!;
+        if (menu.Items.OfType<MenuItem>().Count() != 5) throw new InvalidOperationException("Export menu is incomplete.");
     }
 }

@@ -10,7 +10,6 @@ sealed partial class SolidWindow
     ComboBox method=null!,scheme=null!;
     CheckBox visible=null!;
     TextBlock readings=null!;
-    Button vtk=null!;
     Material[] choices=[];
     bool selecting;
     ImportedSolid Solid=>model.Imported!;
@@ -71,7 +70,7 @@ sealed partial class SolidWindow
         lead.Children.Add(primary);
         ActionButton("steady",()=>Run(true));
         ActionButton("save",()=>Save(false));
-        vtk=ActionButton("vtk3",()=>Save(true));vtk.IsEnabled=false;
+        exports.IsEnabled=true;
         ClearRun();SelectZone();Enable();Readings();
     }
     void SelectBody()
@@ -117,7 +116,7 @@ sealed partial class SolidWindow
             scheme.ItemsSource=(p.Physics?.Nonlinear==true?new[]{"explicit","implicit","bdf2","bdf3","semi5"}:new[]{"explicit","implicit","bdf2","bdf3"}).Select(L).ToArray();
             scheme.SelectedIndex=chosen==4&&p.Physics?.Nonlinear!=true?2:chosen;
         }
-        model=p;frame=null;vtk.IsEnabled=View.Thermal=false;
+        model=p;frame=null;View.Thermal=false;
         ClearRun();UpdateView();Readings();status.Text=L("changed3");
     }
     void Apply()
@@ -189,12 +188,13 @@ sealed partial class SolidWindow
     }
     void Display(Frame f)
     {
-        frame=f;View.Thermal=vtk.IsEnabled=true;
+        frame=f;View.Thermal=true;
         UpdateView();Readings();
         DrawChart();
         if(filming==null)status.Text=(f.OutsideRange?L("rangeWarning")+" · ":"")+(model.Physics?.Nonlinear==true?$"{L("nonlinear5")} · {f.Iterations} {L("iterations5")} · ":"")+(Rewound?L("rewound"):(steady?L("steady")+" · ":"")+$"{View.Peak:G6} °C · ΔQ {f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored"):G4} W");
     }
     void Save(bool export)=>Work(async token=>{
+        if(export&&frame==null)throw new InvalidOperationException(L("runFirst"));
         var ext=export?"vtu":"json";
         using var file=await StorageProvider.SaveFilePickerAsync(new(){Title=L(export?"vtk3":"save"),DefaultExtension=ext,SuggestedFileName="solid."+ext});
         if(file==null)return;
