@@ -1,0 +1,1657 @@
+% Build with pdflatex user-guide.tex (three times) or tectonic user-guide.tex
+\documentclass[11pt,a4paper,oneside]{report}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\DisableLigatures[-]{family=tt*}
+\usepackage[margin=25mm,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb,graphicx,xcolor,booktabs,array,longtable,tabularx}
+\usepackage{caption,enumitem,fancyhdr,titlesec,parskip,verbatim}
+\definecolor{ink}{HTML}{1E1726}
+\definecolor{wine}{HTML}{B02A5F}
+\definecolor{tint}{HTML}{FBEAF0}
+\definecolor{soft}{HTML}{6B6375}
+\usepackage[colorlinks,linkcolor=wine,urlcolor=wine,citecolor=wine,
+ pdftitle={HeatSim user guide},pdfsubject={Transient heat conduction in solids}]{hyperref}
+\graphicspath{{figures/}}
+\newcommand{\hsversion}{0.2.0}
+\newcommand{\docversion}{1.0}
+\newcommand{\docdate}{31 December 2026}
+\newcommand{\ui}[1]{\textsf{\textbf{#1}}}
+\newcommand{\go}{\,{\small$\triangleright$}\,}
+\newcommand{\key}[1]{{\setlength{\fboxsep}{2pt}\fcolorbox{soft}{white}{\footnotesize\textsf{#1}}}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\degc}{\,\textdegree C}
+\newcommand{\um}[1]{\,\mathrm{#1}}
+\newcommand{\note}[2]{\par\medskip\noindent{\setlength{\fboxsep}{8pt}\colorbox{tint}{\parbox{\dimexpr\linewidth-2\fboxsep}{\setlength{\parskip}{4pt}\textcolor{wine}{\textsf{\textbf{#1}}}\par#2}}}\par\medskip}
+\newcommand{\shot}[4][1]{\begin{figure}[htbp]\centering{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{black!25}{white}{\includegraphics[width=#1\linewidth]{#2}}}\caption{#3}\label{fig:#4}\end{figure}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\titleformat{\chapter}{\normalfont\sffamily\Huge\bfseries\color{ink}}{\textcolor{wine}{\thechapter}}{0.6em}{}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+\titleformat{\section}{\normalfont\sffamily\Large\bfseries\color{ink}}{\textcolor{wine}{\thesection}}{0.6em}{}
+\titleformat{\subsection}{\normalfont\sffamily\large\bfseries\color{ink}}{\textcolor{wine}{\thesubsection}}{0.6em}{}
+\captionsetup{font=small,labelfont={sf,bf},textfont=sf,margin=6mm}
+\setlist{itemsep=2pt,topsep=4pt}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\textcolor{soft}{\nouppercase{\leftmark}}}
+\fancyhead[R]{\small\sffamily\textcolor{soft}{HeatSim \hsversion}}
+\fancyfoot[C]{\small\sffamily\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\topfraction}{0.9}\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.75}
+\setcounter{tocdepth}{1}
+\emergencystretch=2em
+\setlength{\parindent}{0pt}
+\begin{document}
+\begin{titlepage}
+\sffamily
+\vspace*{12mm}
+\includegraphics[width=24mm]{logo}\par\vspace{10mm}
+{\fontsize{40}{44}\selectfont\bfseries\color{ink} HeatSim\par}\vspace{3mm}
+{\fontsize{22}{26}\selectfont\color{wine} User guide\par}\vspace{5mm}
+{\large Heat conduction in solid parts, step by step\par}
+\vspace{9mm}
+\includegraphics[width=\linewidth]{cover}
+\vfill
+\begin{tabular}{@{}ll}
+Program version & HeatSim \hsversion\\
+Document version & \docversion\\
+Date & \docdate\\
+\end{tabular}
+\end{titlepage}
+
+\chapter*{About this document}
+\addcontentsline{toc}{chapter}{About this document}
+This guide explains how to install and use HeatSim, what each control does and
+how to judge the results. You do not need to know numerical methods. The
+equations are in a separate document, \file{heat-conduction.pdf}.
+
+\section*{Revision history}
+
+\begin{tabularx}{\linewidth}{@{}llllY}
+\toprule
+Document & Date & HeatSim & Author & Changes\\\midrule
+\docversion & \docdate & \hsversion & Borja & First edition. Covers drawings, imported solids,
+radiation, variable properties, raw data and the PDF report\\
+\bottomrule
+\end{tabularx}
+
+The source is \file{guide/user-guide.tex} in the repository. The history of each
+change is in Git. When you update the guide, add a row to this table and raise
+the document version: the first number for a new structure, the second for
+corrections and additions.
+
+\section*{How to read it}
+
+\begin{tabularx}{\linewidth}{@{}lY}
+\toprule
+If you want to & Read\\\midrule
+See a first result in five minutes & Chapters \ref{ch:install} and \ref{ch:quick}\\
+Learn the program in order & Chapters \ref{ch:quick} to \ref{ch:export}\\
+Use a CAD file & Chapter \ref{ch:cad} for drawings and \ref{ch:solid} for solids\\
+Follow complete cases & Chapter \ref{ch:cases}\\
+Know if a result is reliable & Chapter \ref{ch:trust}\\
+Understand a message & Chapter \ref{ch:help}\\
+\bottomrule
+\end{tabularx}
+
+\section*{Conventions}
+\begin{itemize}
+ \item Names on the screen look like this: \ui{Simulate}. A path through menus
+ is written \ui{New}\go\ui{From an example}.
+ \item Keys look like this: \key{Ctrl}+\key{S}. On a Mac use \key{Cmd} instead of \key{Ctrl}.
+ \item Lengths are in millimetres, times in seconds, temperatures in \textdegree C
+ and powers in watts, unless the text says otherwise.
+ \item \textbf{Heat is positive when it enters the part.} A surface that cools the part
+ shows a negative number.
+\end{itemize}
+The screenshots come from HeatSim \hsversion{} with the light theme. Small details can
+differ on your computer.
+{\setlength{\parskip}{0pt}\tableofcontents}
+
+\chapter{What HeatSim does}\label{ch:intro}
+HeatSim calculates how the temperature of a solid part changes with time. You
+draw the part or import it, say what it is made of and what happens on its
+surfaces, and press one button. The result is a coloured map that evolves, with
+curves at the points you choose and the heat that enters and leaves.
+
+\section{What it can model}
+\begin{itemize}
+ \item \textbf{Parts.} Bars, flat plates, blocks, cylinders, tubes, spheres and hollow
+ spheres. Drawings from DXF files and solids from STL or OBJ files.
+ \item \textbf{Materials.} Several in the same part. Conductivity and specific heat can
+ change with temperature, and conductivity can depend on the direction.
+ \item \textbf{Surfaces.} Insulated, at a fixed temperature, in contact with air or a
+ liquid (convection), radiating to the surroundings, or receiving a known heat.
+ \item \textbf{Heat inside the part.} In the whole part, in a zone, along a line or at a point.
+ \item \textbf{Changes with time.} Air temperature, surface temperature, film coefficient,
+ applied heat and power can follow a table, pulses or a wave.
+ \item \textbf{Joints between materials.} Perfect contact or a contact resistance.
+\end{itemize}
+It can follow the heating step by step (a \emph{transient} calculation) or go straight
+to the final equilibrium (a \emph{steady state} calculation).
+
+\section{What it does not model}
+\begin{itemize}
+ \item The movement of air or liquids. You give the film coefficient $h$ and the
+ temperature of the fluid. Appendix~\ref{ap:values} has typical values.
+ \item Melting, boiling or other phase changes.
+ \item Radiation between two surfaces of the part, such as facing fins or the walls
+ of a cavity. HeatSim assumes that each surface sees large surroundings at one
+ temperature.
+ \item Deformation and thermal stress.
+ \item Density that changes with temperature.
+\end{itemize}
+
+\note{Use of the results}{HeatSim solves the equations of its model accurately
+(chapter~\ref{ch:trust}). The result is as good as the data you enter. Film
+coefficients, emissivities and contact resistances are often uncertain by tens of
+per cent. Do not use a simulation as the only basis for a decision that affects
+safety.}
+
+\section{Ideas you need}
+\begin{description}
+ \item[Conductivity, $k$.] How easily heat crosses a material, in $\um{W/(m\,K)}$. Copper has
+ about 400 and cork 0.04.
+ \item[Heat capacity.] The energy needed to warm the material. It is the density $\rho$ times
+ the specific heat $c$. A part with more capacity warms more slowly.
+ \item[Film coefficient, $h$.] How much heat a fluid takes from a surface for each degree of
+ difference, in $\um{W/(m^2K)}$. Still air has about 5 to 10 and flowing water hundreds or thousands.
+ \item[Emissivity, $\varepsilon$.] How well a surface radiates, between 0 (a perfect mirror)
+ and 1 (a black body).
+ \item[Mesh.] The small pieces into which HeatSim divides the part. Each corner of
+ a triangle, or each cell, has one temperature.
+ \item[Time step.] The interval between two calculated instants.
+\end{description}
+
+\chapter{Installation}\label{ch:install}
+\section{Requirements}
+
+\begin{tabularx}{\linewidth}{@{}lY}
+\toprule
+System & Requirement\\\midrule
+macOS & A Mac with Apple Silicon (M1 or later). There is no package for Intel Macs\\
+Windows & A 64-bit x64 edition\\
+Linux & x64 or ARM64, with a graphical desktop that has X11 or XWayland\\
+Memory & Small cases use little. A solid with one million cells needs about 0.6\,GB
+for the solver, plus the fields kept for playback\\
+\bottomrule
+\end{tabularx}
+
+The packages contain everything. You do not have to install .NET or Rust.
+
+\section{Which file to download}
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Computer & File, for version \hsversion\\\midrule
+Mac with Apple Silicon & \file{HeatSim-\hsversion-osx-arm64.zip}\\
+Windows x64 & \file{HeatSim-\hsversion-win-x64.zip}\\
+Linux x64 & \file{HeatSim-\hsversion-linux-x64.deb} or \file{.rpm}\\
+Linux ARM64 & \file{HeatSim-\hsversion-linux-arm64.deb} or \file{.rpm}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\note{HeatSim is not signed}{The program has no Apple or Microsoft certificate.
+macOS blocks it the first time and Windows can show a warning. Follow the steps
+below only with a file that comes from the HeatSim repository.}
+
+\section{macOS}
+\begin{enumerate}
+ \item Open the \file{.zip} in Finder and move \file{HeatSim.app} to \ui{Applications}.
+ \item Open HeatSim. macOS says that it cannot verify the app. Click \ui{Done}, not
+ \ui{Move to Trash}.
+ \item Open \ui{System Settings}\go\ui{Privacy \& Security}, scroll down to \ui{Security}
+ and click \ui{Open Anyway} next to the message about HeatSim. The button stays
+ there for about an hour after step 2.
+ \item Confirm with your password. From then on HeatSim opens normally.
+\end{enumerate}
+The names of the buttons can change between versions of macOS. A Mac managed by
+a company or school may not allow this exception.
+
+\section{Windows}
+\begin{enumerate}
+ \item Right-click the \file{.zip}, choose \ui{Extract All} and keep all the files together.
+ HeatSim does not run from inside the \file{.zip}.
+ \item Open \file{HeatSim.exe} in the extracted folder.
+ \item If \ui{Windows protected your PC} appears, click \ui{More info} and then
+ \ui{Run anyway}.
+\end{enumerate}
+Smart App Control and company policies can block unsigned programs without
+offering that option.
+
+\section{Linux}
+Run one of these commands in the folder with the package.
+\begin{small}\begin{verbatim}
+sudo apt install ./HeatSim-0.2.0-linux-x64.deb   # Debian and Ubuntu
+sudo dnf install ./HeatSim-0.2.0-linux-x64.rpm   # Fedora
+\end{verbatim}
+\end{small}
+Then open HeatSim from the applications menu or run \file{heatsim}. The leading
+\file{./} tells the package manager to use the local file.
+
+\section{Check the download}
+Each package has a file that ends in \file{.sha256}. Compare it with the result of this command.
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+System & Command\\\midrule
+macOS & \file{shasum -a 256 HeatSim-\hsversion-osx-arm64.zip}\\
+Windows & \file{certutil -hashfile HeatSim-\hsversion-win-x64.zip SHA256}\\
+Linux & \file{sha256sum HeatSim-\hsversion-linux-x64.deb}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Build it from the source code}
+Install stable Rust and the .NET 10 SDK. On Windows also install Git Bash. Then
+run this command in the folder of the repository.
+\begin{small}\begin{verbatim}
+bash run.sh
+\end{verbatim}
+\end{small}
+It cleans old files, compiles the program, runs all the tests and opens HeatSim.
+If something fails it stops before opening. Add \file{--build-only} to skip the
+tests and the launch, or \file{--test-only} to run the tests without opening
+the window. The console program of chapter~\ref{ch:console} is only
+available in this way.
+
+\section{Where HeatSim keeps its files}\label{sec:files}
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+System & Folder\\\midrule
+macOS & \file{\textasciitilde/Library/Application Support/HeatEditor}\\
+Windows & \file{\%LOCALAPPDATA\%\textbackslash HeatEditor}\\
+Linux & \file{\textasciitilde/.local/share/HeatEditor}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{tabularx}{\linewidth}{@{}lY}
+\toprule
+File & Content\\\midrule
+\file{last.json} & The drawing that was open when you closed HeatSim. It opens again the next time\\
+\file{materials.json} & Your library of materials\\
+\file{playback.txt} & The playback speed\\
+\bottomrule
+\end{tabularx}
+
+To uninstall, delete the app on macOS or the folder on Windows, or remove the
+\file{heatsim} package on Linux. Delete the folder above too if you do not want to
+keep your materials.
+
+\chapter{Your first simulation}\label{ch:quick}
+In this chapter you will heat one side of a steel plate with a hole and see how the heat
+reaches the other side. It takes about five minutes.
+
+\section{Create the part}
+\begin{enumerate}
+ \item Click \ui{New} (the page with a plus sign) and choose \ui{Blank part}. You get a
+ steel plate of $100\times50\um{mm}$, insulated on all sides, at 20\degc. It
+ already has two probes, A and B (figure~\ref{fig:start-blank}).
+ \item Click \ui{Circle} in the tools on the left. A hole appears in the middle.
+ \item Drag the hole to the left. The coordinates at the bottom follow the pointer.
+ To place it exactly, scroll the panel on the right down to \ui{Position and size}
+ and write 35 in \ui{Center x}, 25 in \ui{Center y} and 10 in \ui{Radius}. Press \key{Enter} after each value.
+ \item Click \ui{Settings}. Write 10 in \ui{Thickness} and click \ui{Apply}.
+\end{enumerate}
+\shot[0.8]{start-blank}{A blank part. The toolbar is at the top, the tools at the left, the
+properties at the right and the time, chart and colour scale at the bottom.}{start-blank}
+
+\section{Heat one side and cool the other}
+\begin{enumerate}
+ \item Click the left side of the plate. It turns red and its properties appear in the
+ panel (figure~\ref{fig:start-side}).
+ \item Click \ui{Fixed temperature} and write 100 in \ui{Temperature}.
+ \item Click the right side of the plate. Click \ui{Convection}. Leave \ui{Air} at 20\degc{}
+ and write 200 in \ui{Film h}. This is a strong flow of air.
+\end{enumerate}
+The other two sides stay insulated, so no heat crosses them.
+\shot[0.8]{start-side}{The left side is selected. The panel shows its condition and its geometry.}{start-side}
+
+\section{Run it}
+Click \ui{Simulate}. The colours advance from left to right and the chart draws the
+temperature of the two probes. The run ends by itself when nothing changes any more
+(figure~\ref{fig:start-result}).
+\shot[0.8]{start-result}{The final state. The white lines are isotherms: every point of a line has the
+same temperature.}{start-result}
+
+You should read these values.
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Reading & Value\\\midrule
+Time to reach steady state & 1571\,s, about 26 minutes\\
+Probe A, before the hole & 96.7\degc\\
+Probe B, near the cold side & 75.2\degc\\
+Heat that enters through the left side & 5.4\,W\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Look back in time}
+Drag the black line of the chart to the left. The map, the probes and the heat
+return to that instant (figure~\ref{fig:rewind}). The heat goes around the hole, and the isotherms bend.
+\shot[0.78]{rewind}{The same run at 190 s. The part of the curves that comes later is faded.}{rewind}
+
+\section{Save your work}
+\begin{itemize}
+ \item Press \key{Ctrl}+\key{S} to save the case. You can open it later and change it.
+ \item Choose \ui{Export}\go\ui{Report (PDF)} to get a document with the pictures, the curves, the
+ heat and all the data of the case.
+\end{itemize}
+
+\section{Try this next}
+\begin{itemize}
+ \item Select the hole and change its material from \ui{Void} to \ui{Copper}. Simulate again. Probe B gets warmer.
+ \item Click the arrow next to \ui{Simulate} and choose \ui{Steady state}. The final
+ field appears at once, without the history. Probe B reads 75.4\degc. The transient
+ run stopped slightly before, when the temperature changed by less than 0.002\degc{} per second.
+ \item Open \ui{Examples} and try \ui{Processor and heat sink}.
+\end{itemize}
+
+\chapter{The main window}\label{ch:window}
+\shot{main-geometry}{The main window in geometry mode with the example \ui{Plate with a hole}.}{main}
+\section{The top bar}
+
+\begin{tabularx}{\linewidth}{@{}L{35mm}Y}
+\toprule
+Control & What it does\\\midrule
+\ui{Examples} & Opens a ready-made case. It does not start the calculation\\
+\ui{New} & Starts from a blank part or from a copy of an example\\
+\ui{Open} & Opens a HeatSim case (JSON), a drawing (DXF, DWG) or a solid (STL, OBJ)\\
+\ui{Save} & Saves the case as a JSON file. It contains the drawing, materials, conditions and settings, not the results\\
+\ui{Undo}, \ui{Redo} & Go back or forward one change. A whole change of settings counts as one\\
+\ui{Export} & Writes the model, data, report, video or pictures (chapter~\ref{ch:export})\\
+Moon or sun & Switches between the light and the dark theme. HeatSim follows the system until you choose\\
+\ui{Settings} & Type and size of the part, mesh and time (chapter~\ref{ch:settings})\\
+\ui{Materials} & Opens the library of materials (chapter~\ref{ch:materials})\\
+\ui{Geometry}, \ui{Temperature} & Choose what the canvas shows: the materials to draw, or the temperatures\\
+\ui{Simulate} & Starts the calculation. While it runs the button says \ui{Pause}, then \ui{Resume} or \ui{Restart}\\
+Arrow & Chooses between \ui{Transient} and \ui{Steady state}\\
+\ui{Stop} & Appears during a run. It discards the result and returns to time zero\\
+\bottomrule
+\end{tabularx}
+
+\shot[0.55]{menu-new}{The examples in \ui{New}\go\ui{From an example}. They are the same as in \ui{Examples}.}{menu-new}
+
+\section{The tools}
+
+\begin{tabularx}{\linewidth}{@{}lY}
+\toprule
+Tool & What it does\\\midrule
+\ui{Rect.} & Adds an aluminum rectangle of $16\times14\um{mm}$ in the middle\\
+\ui{Circle} & Adds a round hole of 7\,mm radius in the middle\\
+\ui{Polygon} & Draws a shape point by point (section~\ref{sec:polygon})\\
+\ui{Fit} & Shows the whole part again after zooming\\
+\ui{Duplicate} & Copies the selected shape\\
+\ui{Delete} & Removes the selected shape or fixed point\\
+\bottomrule
+\end{tabularx}
+
+\section{The canvas}
+\begin{itemize}
+ \item Turn the wheel to zoom at the pointer. Drag with the middle button to move the view.
+ \item The text at the bottom gives the position, the material and the temperature under the pointer.
+ \item The button above the canvas shows the type of part, its size and the mesh. Click it to open the settings.
+ \item The colour of an edge shows its condition: orange for a fixed temperature,
+ turquoise for convection and a dashed grey line for insulation.
+ \item The two buttons at the lower right corner save a picture or a video.
+\end{itemize}
+
+\section{The panel on the right}
+It shows the properties of what you select. Click an empty place to select the whole
+part, a shape to select it, or an edge to select that side. From top to bottom it contains
+\begin{enumerate}
+ \item the sides and their conditions (chapter~\ref{ch:bc}),
+ \item the two broad faces of a plate or block,
+ \item the probes,
+ \item the heat sources (chapter~\ref{ch:sources}), the heat flux view and the energy balance,
+ \item the button \ui{Thermal conditions…} (chapter~\ref{ch:physics}),
+ \item the material and the size of the selection,
+ \item the list of layers.
+\end{enumerate}
+A number is applied when you press \key{Enter} or leave the field. Decimal points and
+decimal commas both work. A red border means that the value is not valid. Keep the pointer on
+it to see the limits.
+
+\section{The bottom bar}
+\shot{footer}{Time, chart, probes and colour scale.}{footer}
+At the left is the simulated time and the state of the run. The chart shows each probe
+against time. At the right are the probe values at the instant on screen, the colour scale and the
+switch for the \ui{Isotherms}. The scale covers the whole run, so a colour always means
+the same temperature.
+
+\section{Dark theme}
+\shot[0.8]{dark}{The same program with the dark theme.}{dark}
+The theme only changes the appearance. HeatSim remembers it on this computer
+and does not save it in the case.
+
+\chapter{Drawing the part}\label{ch:draw}
+\section{Choose the type of part}
+Open \ui{Settings}. The four buttons at the top choose the type.
+
+\begin{tabularx}{\linewidth}{@{}lYY}
+\toprule
+Type & Use it when & HeatSim assumes\\\midrule
+\ui{Bar} & Heat only moves along the length & One temperature in each section\\
+\ui{Plate} & Heat moves in the plane of the drawing. Also for long cylinders, tubes and profiles &
+The same temperature through the thickness\\
+\ui{Block} & Heat moves in three directions and the part has the same outline along its depth & Nothing. It
+calculates layer by layer\\
+\ui{Sphere} & A solid or hollow ball, with concentric layers & The temperature only depends on the radius\\
+\bottomrule
+\end{tabularx}
+
+For any other solid, import an STL or OBJ file (chapter~\ref{ch:solid}).
+
+\note{The thickness of a plate}{The thickness does not change the temperatures if
+the broad faces are insulated. It changes the power in watts, because a thicker plate carries
+more heat. For a long part, such as a pipe, use 1000\,mm and read the watts per metre directly.}
+
+\section{The outline}
+With nothing selected, the panel offers five outlines: \ui{Rectangle}, \ui{Circle},
+\ui{L}, \ui{T} and \ui{Draw part}. They replace the outer contour and keep the size
+in the settings as the frame.
+\shot[0.7]{draw-L}{The L outline. Every side can have its own condition.}{draw-l}
+
+\section{Shapes, holes and layers}
+A drawing is a stack of layers. The part is at the bottom. Each shape covers what is below
+it. A shape can be a different material, or a hole if its material is \ui{Void}.
+\begin{itemize}
+ \item \textbf{Move} a shape by dragging it. The position jumps to the snap distance, 1\,mm by default.
+ \item \textbf{Resize} a rectangle or circle with the round handle.
+ \item \textbf{Exact values} are in \ui{Position and size}. A rectangle is measured from its top left
+ corner and a circle from its centre. The origin is the top left corner of the
+ drawing. X grows to the right and Y grows downwards.
+ \item \textbf{Order.} At the end of the panel, \ui{Layers} lists the shapes from top to bottom.
+ Use the arrows to move the selected one up or down.
+\end{itemize}
+A case can have up to 256 shapes. A shape that crosses the outline is cut by it, so a circle on an edge
+makes a notch.
+\shot[0.36]{panel-shape}{The panel of a copper rectangle. Its sides touch the plate, so they are
+\ui{Covered or internal} and need no condition.}{panel-shape}
+
+\section{Draw a polygon}\label{sec:polygon}
+\begin{enumerate}
+ \item Click \ui{Polygon} for a new shape, or \ui{Draw part} for the outline.
+ \item Click the corners in order.
+ \item Click the first corner again or press \key{Enter} to close it. \key{Backspace} removes the last
+ corner and \key{Esc} cancels.
+\end{enumerate}
+\shot[0.7]{draw-polygon}{A polygon while it is drawn.}{draw-polygon}
+
+\section{Edit a side}
+Click a side of a polygon or of the outline. Two handles appear
+(figure~\ref{fig:draw-arc}). Drag the open one to move the corner. Drag the one in the middle to bend the
+side into an arc.
+\shot[0.88]{draw-arc}{A side bent into an arc of 100 degrees.}{draw-arc}
+
+\begin{tabularx}{\linewidth}{@{}L{38mm}Y}
+\toprule
+Field or button & Meaning\\\midrule
+\ui{Split side} & Divides the side in two halves that can have different conditions. It works on circles too\\
+\ui{Side spacing} & Size of the triangles along this side. Zero uses the general size\\
+\ui{Length} & Distance between the two ends\\
+\ui{Direction} & Angle of the side. 0\textdegree{} points right and 90\textdegree{} points down\\
+\ui{Arc sweep} & Angle of the arc. Zero is a straight line. The sign chooses the side to which it bends\\
+\ui{Add vertex} & Adds a corner in the middle of the side\\
+\ui{Remove vertex} & Removes the first corner of the side\\
+\bottomrule
+\end{tabularx}
+
+Open \ui{Geometry} in the panel for these options of the whole shape.
+
+\begin{tabularx}{\linewidth}{@{}L{38mm}Y}
+\toprule
+Field & Meaning\\\midrule
+\ui{Shape spacing} & Size of the triangles inside this shape. Zero uses the general size\\
+\ui{Snap} & Distance between the positions allowed when you drag. Zero disables it\\
+\ui{Rotate by} & Turns the shape by this angle around its centre\\
+\bottomrule
+\end{tabularx}
+
+\section{Cylinders, tubes and spheres}
+\begin{itemize}
+ \item \textbf{Cylinder.} Choose \ui{Plate} with equal width and height, and the \ui{Circle} outline.
+ \item \textbf{Tube.} Add a circle of \ui{Void} in the centre of the cylinder.
+ \item \textbf{Insulated tube.} Add more circles, one for each material.
+ \item \textbf{Sphere.} Choose \ui{Sphere} and write the outer and inner diameters. The drawing is the
+ section through the centre. Add layers as circles.
+\end{itemize}
+When all the circles share the centre, each surface has one condition, the broad faces are insulated and
+the heat sources fill whole layers, the temperature only depends on the radius. HeatSim detects it and
+uses the exact equations of a cylinder or sphere, with 100 or more divisions along the radius. You do
+not have to choose anything.
+\shot[0.88]{pipe}{A steam pipe with insulation. The steel ring is almost at the temperature of the steam.}{pipe}
+
+\section{Blocks and depth}
+A block extrudes the drawing along Z. Write its depth in \ui{Settings}. Each shape can occupy only a part
+of the depth: select it and change \ui{Start depth} and \ui{End depth}, measured from the lower
+face. In this way you can make blind holes, steps and buried heaters.
+
+HeatSim divides the depth into layers. A shape belongs to a layer if it covers the centre of
+the layer, so choose depths that match the limits of the layers.
+
+\chapter{Materials}\label{ch:materials}
+A blank part offers \ui{Steel}, \ui{Copper} and \ui{Aluminum}. Click one in the panel to give it to
+the selection. For any other material, click \ui{User library}.
+\shot[0.8]{library}{The library. The status line and the source tell where each value comes from.}{library}
+\section{Use a material of the library}
+\begin{enumerate}
+ \item Select the part or a shape.
+ \item Click \ui{User library} in the panel.
+ \item Search for the material and select it.
+ \item Click \ui{Apply to selection}.
+\end{enumerate}
+HeatSim copies the properties into the case. If you change the library later, the case
+does not change, and another computer opens the case with the same values.
+
+\section{Create or change a material}
+Click \ui{New} or \ui{Duplicate}, fill in the fields and click \ui{Save}.
+
+\begin{tabularx}{\linewidth}{@{}L{42mm}Y}
+\toprule
+Field & Meaning\\\midrule
+\ui{Material name} & Unique in the library\\
+\ui{Thermal conductivity} & In $\um{W/(m\,K)}$\\
+\ui{Density} & In $\um{kg/m^3}$\\
+\ui{Specific heat} & In $\um{J/(kg\,K)}$\\
+\ui{Color} & Colour in the drawing, as \file{\#RRGGBB}\\
+\ui{Reference temperature} & Temperature at which the values were measured. It is only a note\\
+\ui{Data source} & Where the values come from. It is required, so that anybody can check them\\
+\bottomrule
+\end{tabularx}
+
+Below the fields HeatSim shows the volumetric heat capacity, the density times the specific heat.
+\ui{Delete} asks for a second click.
+
+\section{Materials of the case}
+Choose \ui{This case} in the first list to see the materials stored in the open case. A change there affects
+all the regions that use the material. You cannot delete one that is in use.
+
+\section{Share a library}
+\ui{Export JSON} writes the selected list and \ui{Import JSON} adds the materials of a file. Exact
+duplicates are skipped. Appendix~\ref{ap:materials} lists the 25 materials that come with HeatSim.
+
+\chapter{Boundary conditions}\label{ch:bc}
+A boundary condition says what happens at a surface. Every surface starts insulated.
+
+\section{Sides of the drawing}
+\begin{enumerate}
+ \item Click a side in the canvas or in the list of the panel. A label such as 2.1 means
+ side 2, portion 1.
+ \item To select several, hold \key{Shift}, \key{Ctrl} or \key{Cmd}, or click \ui{All sides}.
+ \item Choose the condition and write its values.
+\end{enumerate}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.33\linewidth]{panel-temperature}\hspace{8mm}\includegraphics[width=0.33\linewidth]{panel-convection}
+\caption{The panel for a fixed temperature and for convection.}\label{fig:bc}
+\end{figure}
+
+\begin{tabularx}{\linewidth}{@{}L{32mm}L{40mm}Y}
+\toprule
+Condition & You enter & Use it for\\\midrule
+\ui{Insulated} & Nothing & Good insulation, or a plane of symmetry\\
+\ui{Fixed temperature} & The temperature & Contact with something that keeps its temperature, such as boiling water\\
+\ui{Convection} & Air temperature and film coefficient $h$ & Air, water, oil or any other fluid\\
+\bottomrule
+\end{tabularx}
+
+With \ui{Insulated} and \ui{Convection} you can also add \ui{Applied heat} in $\um{W/m^2}$ or
+\ui{Total heat} in watts. The two fields are linked. Positive heat enters the part. An insulated
+side with applied heat is a surface that receives a known power and exchanges nothing else.
+
+Use \ui{Copy} and \ui{Paste} to give the condition of one side to others.
+
+\section{The broad faces}
+A plate and a block have a \ui{Lower face} and an \ui{Upper face}, which are insulated at first. Click them in the
+panel to add convection, a fixed temperature or heat. On a plate this is how you model the air on
+both sides of a thin sheet.
+
+\section{Which sides need a condition}
+Only surfaces in contact with the outside. A side marked \ui{Covered or internal} touches another
+material and the heat crosses it freely. The sides of a hole do need a condition: select the hole to see them.
+
+\section{Fixed points}\label{sec:points}
+Click \ui{+ Fixed point} and then the part. That point keeps the temperature you write, 100\degc{} at first.
+\shot[0.8]{fixed-point}{A fixed point at 100\degc{} between the hole and the insert.}{fixed-point}
+\note{Points depend on the mesh}{A mathematical point has no size, so the heat that it supplies depends on the
+mesh. For a real contact, click \ui{Convert to disk} and give the disk its real radius.}
+
+\section{Two conditions on a corner}
+Where two sides with different fixed temperatures meet, HeatSim uses the average at the common point.
+A fixed temperature takes priority over convection and applied heat.
+
+\chapter{Heat sources}\label{ch:sources}
+A source adds heat inside the part. A negative power removes heat.
+\section{Add a source}
+
+\begin{tabularx}{\linewidth}{@{}L{27mm}YL{30mm}}
+\toprule
+Button & Heats & Power\\\midrule
+\ui{+ Whole part} & All the solid material. Select the part first & W or $\um{W/m^3}$\\
+\ui{+ Zone} & The selected shape & W or $\um{W/m^3}$\\
+\ui{+ Line} & A line between two clicks, such as a wire or a cartridge heater & W or $\um{W/m^2}$\\
+\ui{+ Point} & One place & W\\
+\bottomrule
+\end{tabularx}
+
+Each source starts with 5\,W. Open it in the panel to change its \ui{Power}. \ui{Use density} and
+\ui{Use watts} change the unit. Write the number again after you change it. In a block, points and lines also have
+a start and an end depth.
+
+\note{Heat needs a way out}{If the whole part is insulated and has a source, its temperature never stops growing. HeatSim warns
+with \ui{No equilibrium · isolated heat load}. Choose a final time to study it.}
+
+\section{Power that changes with time}
+Choose a shape in \ui{Over time}. The small graph shows the result (figure~\ref{fig:sources}).
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.235\linewidth]{source-table}\hfill
+\includegraphics[width=0.235\linewidth]{source-pulses}\hfill
+\includegraphics[width=0.235\linewidth]{source-sine}\hfill
+\includegraphics[width=0.235\linewidth]{source-decay}
+\caption{A table, pulses, a sine wave and a gradual shutdown.}\label{fig:sources}
+\end{figure}
+
+\begin{tabularx}{\linewidth}{@{}L{34mm}Y}
+\toprule
+Choice & Values\\\midrule
+\ui{Constant} & The same power always\\
+\ui{Table} & One row for each time, with the time in seconds and the power. HeatSim joins the rows with straight lines\\
+\ui{On and off} & \ui{Power} during \ui{Time on} and \ui{Lowest power} for the rest of each \ui{Period}\\
+\ui{Sine wave} & Goes from \ui{Lowest power} to \ui{Power} and back in each \ui{Period}\\
+\ui{Gradual shutdown} & \ui{Power} until \ui{Starts at}. Then it falls towards \ui{Lowest power}. After one \ui{Time constant} it has
+lost 63\,\% of the difference\\
+\bottomrule
+\end{tabularx}
+
+
+\section{Tables}\label{sec:tables}
+The same editor appears wherever a value can change with time.
+\begin{itemize}
+ \item Type the rows, or copy two columns from a spreadsheet and paste them. Then click \ui{Apply table}.
+ \item \ui{Load file…} reads a CSV, text or JSON file. A first line with titles is skipped.
+ \item Two rows with the same time make a sudden jump.
+ \item After the last row the value stays the same, or starts again if you check \ui{Repeat the table}.
+ \item A table can have 10,000 rows.
+\end{itemize}
+This file switches a heater on for ten minutes, with a slow start.
+\begin{small}\begin{verbatim}
+time_s,power_W
+0,0
+60,250
+600,250
+600,0
+\end{verbatim}
+\end{small}
+Something that repeats never reaches a steady state, so it needs a final time. HeatSim adds one of ten periods if the
+case has none.
+
+\chapter{Radiation, tables and variable properties}\label{ch:physics}
+Click \ui{Thermal conditions…} in the panel. This window adds what goes beyond the basic conditions. First give each side
+its basic condition in the main window. Then choose the surface, fixed point or body at the top of this one.
+
+Your changes stay with their surface when you later add, remove or reorder shapes. Press \ui{Apply} to
+accept them or close the window to discard them.
+
+\section{Radiation}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.45\linewidth]{physics-radiation}\hspace{5mm}\includegraphics[width=0.45\linewidth]{physics-table}
+\caption{Left: radiation added to convection. Right: a surface temperature that repeats every 20\,s.}\label{fig:physics}
+\end{figure}
+Check \ui{Radiation} and write the \ui{Emissivity} and the temperature of the \ui{Surroundings}: the walls,
+the sky or the oven that the surface sees. It is often the same as the air, but not always.
+Radiation adds to convection on the same side.
+
+Radiation matters even at moderate temperatures. A black surface at 60\degc{} in a room at 20\degc{}
+loses about as much heat by radiation as by contact with still air.
+
+\note{When radiation is not valid}{HeatSim assumes that the surface sees large surroundings and nothing
+else. Inside a cavity or between close fins the surfaces see each other and exchange almost no heat. There
+the real loss is much smaller than the calculated one. Do not add radiation on those surfaces, or use a
+smaller effective emissivity.}
+
+\section{Conditions that change with time}
+Check the box of a value to replace it with a table (section~\ref{sec:tables}).
+\begin{center}\small
+\begin{tabular}{lllll}
+\toprule
+Condition of the side & Fixed temperature & Air & Film $h$ & Applied heat\\\midrule
+Fixed temperature & yes & & & \\
+Convection & & yes & yes & yes\\
+Insulated & & & & yes\\
+\bottomrule
+\end{tabular}
+\end{center}
+The surroundings of a radiating surface and the temperature of a fixed point can also follow a table.
+
+\ui{Time for steady solution} only matters for a \ui{Steady state} calculation. It chooses the instant at which HeatSim reads
+the tables.
+
+\section{Properties that change with temperature}
+Open \ui{Material properties and contact} and choose the material (figure~\ref{fig:material}).
+\begin{itemize}
+ \item \ui{k(T)} replaces the conductivity with a table of temperature and value.
+ \item \ui{c(T)} does the same with the specific heat.
+\end{itemize}
+The rows go in order of temperature. Outside the table HeatSim uses the nearest value and shows a warning.
+Density is always constant.
+\shot[0.5]{physics-material}{Aluminum with variable conductivity and a contact resistance with copper.}{material}
+
+\section{Conductivity that depends on the direction}
+Wood, laminated sheets and circuit boards conduct better along one direction. Check \ui{Directional conductivity} and
+write $k_x$, $k_y$ and $k_z$. The directions are those of the drawing. They do not turn with a rotated shape.
+It is not available for spheres.
+
+\section{Contact resistance}
+Two parts pressed together only touch in some places, and the joint resists the heat. Choose the two
+materials in \ui{Contact pair} and write $R_c$ in $\um{m^2K/W}$. It applies to all the
+joints between them. Zero is perfect contact. To model a layer of thickness $e$ and conductivity $k$, such as glue
+or grease, use $R_c=e/k$. For example, 0.1\,mm of a paste with $k=1$ gives $10^{-4}\um{m^2K/W}$.
+
+Two shapes of the same material have no joint between them. Duplicate the material with another name to separate them.
+
+\section{Advanced controls}
+With radiation or variable properties each time step needs some iterations. \ui{Temperature tolerance} is the change at
+which they end and \ui{Iteration limit} the largest number allowed. You should not need to change them. If the
+limit is reached, HeatSim divides the step and tries again.
+
+\chapter{Settings}\label{ch:settings}
+Open \ui{Settings}, or click the size of the part above the canvas. The preview at the right shows the mesh that you
+will get. Nothing changes until you click \ui{Apply}, and one \ui{Undo} brings everything back.
+\ui{Restore defaults} only affects its section.
+
+\section{Geometry}
+\shot[0.85]{settings-geometry}{The settings of a plate.}{settings-geometry}
+
+\begin{tabularx}{\linewidth}{@{}L{42mm}L{42mm}Y}
+\toprule
+Field & Appears for & Meaning\\\midrule
+\ui{Width}, \ui{Height} & Plate, block & Size of the frame of the drawing\\
+\ui{Length} & Bar & Length of the bar\\
+\ui{Thickness} & Plate & Physical thickness. It converts heat into watts\\
+\ui{Depth} & Block & Size along Z\\
+\ui{Outer}, \ui{Inner diameter} & Sphere & Use an inner diameter of zero for a solid ball\\
+\ui{Initial temperature} & All & Temperature of the whole part at time zero\\
+\bottomrule
+\end{tabularx}
+
+Dimensions go from 1 to 10,000\,mm. If a smaller size leaves shapes, points or probes outside, HeatSim counts them and asks
+you to confirm that they will be removed.
+
+\section{Mesh}
+\shot[0.85]{settings-mesh}{Custom mesh. Below the preview are the number of nodes, the smallest angle and the
+range of sizes.}{settings-mesh}
+Start with \ui{Normal}. Use \ui{Coarse} for quick tests and \ui{Fine} for the final result.
+
+\begin{tabularx}{\linewidth}{@{}L{42mm}L{21mm}L{21mm}L{21mm}Y}
+\toprule
+Value & Coarse & Normal & Fine & Meaning\\\midrule
+\ui{Distance between nodes} & side/6 & side/12 & side/24 & Of the shortest side\\
+\ui{Segments per circle} & 16 & 32 & 64 & Resolution of curves\\
+\ui{Growth} & 0.2 & 0.2 & 0.2 & How fast triangles grow away from a detail\\
+\ui{Across gaps} & 3 & 3 & 3 & Elements across a narrow wall\\
+\ui{Edges}, \ui{Holes} & 0 & 0 & 0 & Size along edges and holes. Zero is automatic\\
+\bottomrule
+\end{tabularx}
+
+Choose \ui{Custom} to change them. The triangles are small near details and large elsewhere, so a finer
+mesh around one hole does not need a fine mesh in the whole part. The limit is one million nodes.
+
+\ui{Check mesh} runs the case with the three levels and compares the results
+(section~\ref{sec:checkmesh}).
+
+\section{Time}
+\shot[0.85]{settings-time}{When to stop, how accurate to be and how fast to show it.}{settings-time}
+
+\begin{tabularx}{\linewidth}{@{}L{35mm}Y}
+\toprule
+Field & Meaning\\\midrule
+\ui{Stop at} & \ui{Final time}, \ui{Steady state} or \ui{Whichever comes first}\\
+\ui{Final time} & How much time to simulate, in seconds, minutes or hours\\
+\ui{Accuracy} & Error allowed in each automatic step: 0.5\degc{} for \ui{Low}, 0.1\degc{} for \ui{Normal} and
+0.02\degc{} for \ui{High}. It is not the total error, but a smaller value reduces it\\
+\ui{Playback speed} & 1× shows one second per second, 10× ten times faster and \ui{Max} as fast as the computer allows.
+It does not change the result\\
+\bottomrule
+\end{tabularx}
+
+
+\section{Advanced}
+\shot[0.85]{settings-advanced}{The advanced section.}{settings-advanced}
+The defaults are good for almost every case.
+
+\begin{tabularx}{\linewidth}{@{}L{32mm}Y}
+\toprule
+Field & Meaning\\\midrule
+\ui{Time step} & \ui{Automatic} adapts the step to how fast the temperature changes. \ui{Fixed} uses the size that you write\\
+\ui{Integrator} & The formula that advances the time (table below)\\
+\ui{Linear solver} & The method that solves the equations of each step. \ui{Automatic} chooses the fastest. All give
+the same result\\
+\ui{Steady rate} & The run is steady when no temperature changes faster than this. 0.002\degc/s by default. Use a smaller value for
+parts that warm up slowly\\
+\ui{Show mesh} & Draws the triangles over the part\\
+\bottomrule
+\end{tabularx}
+
+
+\begin{tabularx}{\linewidth}{@{}L{36mm}cY}
+\toprule
+Integrator & Order & When to use it\\\midrule
+\ui{Automatic (BDF2)} & 2 & The default. Accurate and fast\\
+\ui{BDF3} & 3 & Smooth changes and very high accuracy\\
+\ui{Backward Euler} & 1 & Never oscillates. Needs more steps for the same accuracy\\
+\ui{Forward Euler} & 1 & For learning. HeatSim limits its step to keep it stable, so fine meshes need many steps\\
+\ui{Semi-implicit Euler} & 1 & Only with radiation or variable properties. It does not iterate\\
+\bottomrule
+\end{tabularx}
+
+\shot[0.7]{mesh-view}{The mesh over the temperatures with \ui{Show mesh}.}{mesh-view}
+
+\chapter{Running and reading the results}\label{ch:results}
+\section{Transient calculation}
+\ui{Simulate} starts at time zero with the whole part at the initial temperature. Press \key{Space} to pause and resume.
+You can move the probes and look at the balance while it runs. Any change in the part, materials or conditions discards the
+result, because it would no longer be valid.
+
+The line under the time says what is happening.
+
+\begin{tabularx}{\linewidth}{@{}L{42mm}Y}
+\toprule
+Text & Meaning\\\midrule
+\ui{Ready} & Nothing has been calculated\\
+\ui{Preparing solver…} & HeatSim builds the mesh and the equations\\
+A power and \ui{stored} & Heat that the part is accumulating now\\
+\ui{Paused} & Press \ui{Resume} to continue\\
+\ui{Earlier instant} & You are looking at the past\\
+\ui{Steady state} & Nothing changes any more\\
+\ui{Final time reached} & The run reached the time in the settings\\
+\bottomrule
+\end{tabularx}
+
+Keep the pointer on it to see the last time step and how fast the temperature changes.
+
+\section{Steady state}
+\shot[0.88]{steady}{The equilibrium of a heat sink, calculated directly.}{steady}
+Click the arrow next to \ui{Simulate} and choose \ui{Steady state}. HeatSim solves the final equilibrium in one
+calculation. There is no history, so the chart disappears. The part needs at least one fixed temperature or one surface with
+convection or radiation. A source that repeats counts with its average power, unless you chose
+an instant in \ui{Thermal conditions…}.
+
+\section{Go back in time}
+Drag the vertical line of the chart. After a click on the chart you can use the arrow keys to move one instant, \key{Home} for the
+start and \key{End} for the last instant. The canvas, the probes, the flux and the balance show the instant of the line.
+
+HeatSim keeps up to 2048 fields or 64\,MB, spread over the run. The curves keep all the values, so they are
+finer than the fields. If a run is paused, \ui{Resume} continues from the last instant, not from the one on screen.
+
+\section{Probes}
+\begin{itemize}
+ \item \ui{+ Add probe} and a click place a new one. You can have 12.
+ \item In \ui{Temperature} mode, drag a probe to another place. Its curve is recalculated from the kept fields, without running
+ the case again.
+ \item \ui{Probes} lists them. Click one to change its name, colour or exact position, or to delete it.
+\end{itemize}
+A name of one letter appears in the drawing. A longer one, such as \emph{Sink base}, appears next to the chart and the drawing shows
+its letter.
+\shot[0.42]{probe}{The data of a probe.}{probe}
+
+\section{Slices of a block}
+\shot[0.88]{block}{A block. The slider above the canvas shows the layer at $z=12.5\um{mm}$.}{block}
+Drag the slider from \ui{Lower face} to \ui{Upper face}. Each position is one layer of the mesh. New probes and fixed points go to the layer on
+screen.
+
+\section{Bars and spheres}
+\shot[0.8]{bar}{A bar after 10 s. Heat has only reached the first centimetres.}{bar}
+\shot[0.8]{sphere}{A foam sphere with ice water inside. The section shows the temperature at each radius.}{sphere}
+A bar shows its temperature along the length. The two ends have the conditions and the sides
+are insulated. A sphere shows the section through its centre.
+
+\section{Heat flux}
+\shot[0.88]{flux}{The flux in the plate of chapter~\ref{ch:quick}. It is largest above and below the hole, where the heat has less
+room.}{flux}
+Click \ui{Heat flux} in the panel. The colour gives the power that crosses each square metre and the arrows give its direction. The
+range is at the top left corner. Click it again to return to the temperature.
+
+\section{Energy balance}\label{sec:balance}
+\shot[0.36]{panel-balance}{The balance at the end of the first simulation.}{panel-balance}
+Open \ui{Energy balance}. It lists the heat of each surface and source in watts, positive when it enters. \ui{Stored in the part} is the heat that
+is warming the part. All the inputs minus all the outputs equal the stored heat, so in a steady state the stored heat is almost
+zero. In figure~\ref{fig:panel-balance}, 5.380\,W enter, 5.284\,W leave and 0.095\,W are still
+warming the plate.
+
+\ui{W / W per m} divides the power by the thickness, which is useful for long parts. With thermal conditions the list
+ends with $\Delta Q$, the part of the balance that does not close. It should be negligible.
+
+\chapter{Saving and exporting}\label{ch:export}
+\shot[0.62]{menu-export}{The export menu.}{menu-export}
+Everything that HeatSim can write is in \ui{Export}. The window of imported solids has the same menu. Except for the model, simulate the
+case first.
+
+\begin{tabularx}{\linewidth}{@{}L{46mm}Y}
+\toprule
+Entry & Use it to\\\midrule
+\ui{Model (JSON)…} & Keep the case, open it again or send it to somebody\\
+\ui{Raw data (CSV or JSON)…} & Study the numbers in a spreadsheet, Python or MATLAB\\
+\ui{Report (PDF)…} & Document the result with all its data\\
+\ui{Video (MP4)} & Show the whole run in 5, 10, 20 or 40 seconds\\
+\ui{Screenshot (PNG or JPG)…} & Get a clean picture of the part and the chart\\
+\ui{Other formats} & Temperature map, probe chart, field CSV, VTK for ParaView or a text report\\
+\bottomrule
+\end{tabularx}
+
+
+\section{The model}
+The case is a text file in JSON format. It contains the drawing, the materials, the conditions, the settings and the probes. It does not contain
+the results, because HeatSim can calculate them again. Appendix~\ref{ap:json} describes the format.
+
+\section{Raw data}\label{sec:raw}
+\shot[0.6]{export-data}{Options of the raw data.}{export-data}
+HeatSim repeats the run with the same steps and writes \textbf{every calculated step}, not only the instants kept for the screen.
+\begin{enumerate}
+ \item Choose what to write. The first option gives the probes, the highest and lowest temperature and the heat of each surface. The
+ second adds the temperature of every node.
+ \item Choose CSV or JSON.
+ \item Write how many steps to skip. With 10 you get one of every ten, plus the first and the last.
+ \item Check the size and click \ui{Save as…}.
+\end{enumerate}
+CSV creates a folder with these files. Appendix~\ref{ap:raw} describes the columns.
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+File & Content\\\midrule
+\file{case.json} & The case that produced the data\\
+\file{steps.csv} & One row per step: time, probes, extremes and heat\\
+\file{nodes.csv} & Position and material of each node\\
+\file{elements.csv} & The three nodes of each triangle\\
+\file{temperatures.csv} & One row per step and one column per node\\
+\bottomrule
+\end{tabular}
+\end{center}
+The last three only appear with all the nodes, and \file{elements.csv} only for plates and blocks. All the nodes of a large case can take
+gigabytes. Look at the size before you save.
+
+This Python program draws the probes.
+\begin{small}\begin{verbatim}
+import pandas as pd
+import matplotlib.pyplot as plt
+
+steps = pd.read_csv("HeatSim-data/steps.csv")
+steps.plot(x="Time [s]", y=["A [°C]", "B [°C]"])
+plt.show()
+\end{verbatim}
+\end{small}
+
+\section{The PDF report}
+\shot[0.6]{export-report}{Title, author and notes of the report.}{export-report}
+The report gathers in a few pages what somebody else needs to understand and repeat your case.
+\begin{itemize}
+ \item A summary in one paragraph, with the highest and lowest temperatures, where and when they occur.
+ \item The temperature map at the instant on screen and the field at four instants.
+ \item The curves of the probes and a table with their values.
+ \item The heat of each surface and source: at the end, at its largest and the energy of the whole run.
+ \item The configuration: geometry, mesh, materials, conditions, sources, integrator, time step and stop criterion.
+ \item How many steps it took, their size and the calculation time.
+\end{itemize}
+\begin{figure}[htbp]\centering
+\setlength{\fboxsep}{0pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.31\linewidth]{report-1}}\hfill
+\fcolorbox{black!25}{white}{\includegraphics[width=0.31\linewidth]{report-2}}\hfill
+\fcolorbox{black!25}{white}{\includegraphics[width=0.31\linewidth]{report-3}}
+\caption{The report of the first simulation.}\label{fig:report}
+\end{figure}
+To see a certain instant in the map, move the line of the chart before you create the report.
+
+\section{Screenshot}
+\shot[0.8]{output-screenshot}{A screenshot leaves out the tools and the panel.}{output-screenshot}
+The camera button and \ui{Screenshot} save the part, its isotherms and probes, the time, the chart and the colour scale, with twice the
+resolution of the window. HeatSim takes the picture when you press the button.
+
+\section{Video}
+The film button and \ui{Video (MP4)} record the run from time zero to its last instant, plus one second on the final field. The colour scale stays
+fixed and the curves grow with time. The window shows each picture while it is written. \ui{Cancel} discards the file. The video has 30 pictures
+per second and up to 1920 pixels of width, in H.264, which most players open.
+
+\section{Other formats}
+
+\begin{tabularx}{\linewidth}{@{}L{42mm}Y}
+\toprule
+Format & Content\\\midrule
+\ui{Temperature map} & A picture with axes in millimetres. For a bar, the profile\\
+\ui{Probe histories} & A picture of the chart at $1600\times900$ pixels\\
+\ui{Field CSV} & Position and temperature of each node at the instant on screen\\
+\ui{VTK time series} & A folder to open in ParaView. Open \file{series.pvd}\\
+\ui{Text report (Markdown)} & The energy balance and the case as text\\
+\bottomrule
+\end{tabularx}
+
+\chapter{Importing a drawing}\label{ch:cad}
+HeatSim reads DXF files and, as an experiment, DWG files. If a DWG does not look right, save it as DXF in your CAD program.
+
+\section{Prepare the drawing}
+\begin{itemize}
+ \item Draw at full size in model space, in the XY plane.
+ \item Use one closed outer contour. Put holes and inserts on their own layers.
+ \item Close the gaps and delete duplicate lines.
+ \item Turn off dimensions, texts and centre lines, or put them on separate layers.
+\end{itemize}
+
+\section{Import it}
+You can follow these steps with \file{cooling-plate.dxf}, in the \file{examples} folder of HeatSim.
+\begin{enumerate}
+ \item Choose \ui{Plate} or \ui{Block} in the settings. A block keeps its depth and layers.
+ \item Click \ui{Open} and select the file. The import window appears (figure~\ref{fig:cad}).
+ \item Check the size at the top. If it is wrong, correct \ui{mm per unit}: 1 for millimetres, 25.4 for inches and 1000 for metres.
+ \item For each layer decide whether to use it, its material and the condition of its edges. \ui{By nesting} makes the outer contour solid, the
+ contours inside it holes, and so on.
+ \item Click \ui{Import}. It replaces the drawing. One \ui{Undo} brings back the previous one.
+\end{enumerate}
+\shot[0.78]{cad}{A plate with four holes and a slot. Each contour has a colour.}{cad}
+
+\begin{tabularx}{\linewidth}{@{}L{46mm}Y}
+\toprule
+Field & Meaning\\\midrule
+\ui{Scale multiplier} & An extra factor, for example 0.1 for a drawing made ten times larger\\
+\ui{Join endpoints within} & Closes gaps smaller than this distance\\
+\ui{Chord error} & Largest distance between an ellipse or spline and the segments that replace it. Zero is automatic\\
+\ui{Remove details below} & Leaves out small loops, chamfers and rounds. Zero keeps everything\\
+\ui{Leave out open lines} & Ignores lines that do not close a contour, such as centre marks\\
+\bottomrule
+\end{tabularx}
+
+\shot[0.75]{cad-result}{The imported part. Each side is ready for its condition.}{cad-result}
+
+\section{If something is wrong}
+\begin{itemize}
+ \item \textbf{Red points} mark the ends of an open contour. HeatSim gives the size of the gap. Increase
+ \ui{Join endpoints within} a little or close it in the CAD program.
+ \item \textbf{Orange lines} will be left out.
+ \item \textbf{Crossings and overlaps} must be repaired in the CAD program.
+\end{itemize}
+HeatSim reads lines, polylines, arcs, circles, ellipses, splines and blocks. It lists the other entities that it skips. It supports one outer part of up to
+10,000\,mm.
+
+\chapter{Importing a 3D solid}\label{ch:solid}
+HeatSim reads STL and OBJ files and divides the solid into small cubes. This works with any shape. Curved surfaces become steps, and HeatSim
+corrects the area of each step so that the heat through the surface is right.
+
+You can follow this chapter with \file{pin-fin.obj}, in the \file{examples} folder. It has two bodies: an aluminum heat sink with 25 pins and
+the chip under it.
+
+\section{Prepare the file}
+\begin{itemize}
+ \item Each body must be a closed surface, without holes or internal faces.
+ \item Use OBJ for several materials, with one named object for each body. STL has only one body for each closed shell.
+ \item Export with enough detail: curved surfaces need triangles smaller than the cells.
+ \item HeatSim does not read STEP files. Export STL or OBJ from your CAD program.
+\end{itemize}
+
+\section{Prepare the mesh}
+Click \ui{Open} and select the file. A new window appears.
+\shot[0.9]{solid-mesh}{The preview of the cells. Below are the quality of the file and the comparison with the original.}{solid-mesh}
+\begin{enumerate}
+ \item Choose the \ui{Drawing unit}. The file does not say it, so compare the size with the real part and check
+ \ui{I confirm the drawing unit}.
+ \item Choose the \ui{Up axis}. Use Y if the part lies on its side.
+ \item Write the \ui{Cell size}. Keep at least three cells across the thinnest wall. HeatSim shows how many cells and how much memory it needs. Half the size means eight times
+ more cells. The limit is one million.
+ \item Click \ui{Build preview} and look at the part and at the numbers.
+ \item Click \ui{Use this mesh}.
+\end{enumerate}
+
+\begin{tabularx}{\linewidth}{@{}L{46mm}Y}
+\toprule
+Field & Meaning\\\midrule
+\ui{Weld distance} & Corners closer than this are joined\\
+\ui{Zone angle} & Neighbouring triangles belong to the same surface zone if the angle between them is smaller than this. With 30\textdegree{} a cube has six
+zones. With 180\textdegree{} the whole surface of a body is one zone\\
+\ui{Best effort} & Accepts a file with open edges. The result can have missing walls. Repair the file instead if you can\\
+\bottomrule
+\end{tabularx}
+
+The two lines under the picture give the state of the file. Open edges, non-manifold edges and winding conflicts should be zero. The second line compares the volume and the area
+with the original. In this example the volume is 1.4\,\% larger. The area is 4.1\,\% smaller because the faces where the chip touches the sink are no longer outside.
+
+\note{Choose the zone angle before you continue}{With 30\textdegree{} the heat sink has 56 zones, one for each side and top of each pin. If the whole body has the same
+condition, write 180 in \ui{Zone angle} and you will only have to set it once.}
+
+\section{Materials and conditions}
+\shot[0.9]{solid-zone}{A surface zone selected with a zone angle of 30\textdegree. It appears in pink.}{solid-zone}
+\begin{enumerate}
+ \item Choose a \ui{Body}, give it a \ui{Material} and, if it produces heat, write \ui{Internal generation} in $\um{W/m^3}$. Divide the power by the volume
+ of the body.
+ \item Click a face of the part, or choose it in \ui{Zone · body}.
+ \item Choose its \ui{Boundary condition} and values.
+ \item Click \ui{Apply} before you select another zone.
+\end{enumerate}
+\ui{Thermal conditions…} opens the window of chapter~\ref{ch:physics}, with one entry for each zone and body. To see
+the inside, hide a body with \ui{Show this body} or use a cut.
+
+\section{Probes, fixed points and point sources}
+Click the part, or write X, Y and Z. Then click \ui{Probe}, \ui{Fix °C} or \ui{Add W}. The last two use the value in the field above them.
+
+\section{Run and look at the result}
+\ui{Simulate}, \ui{Pause}, \ui{Restart} and the chart work as in the main window. Without probes the chart shows the highest and the lowest temperature of the
+solid. Write zero in \ui{End time} to stop at steady state, or click \ui{Steady state} to calculate it directly.
+\shot[0.9]{solid-result}{The heat sink after 600 s with 10 W in the chip.}{solid-result}
+
+\begin{tabularx}{\linewidth}{@{}L{46mm}Y}
+\toprule
+Control & What it does\\\midrule
+Drag, right-drag, wheel & Rotate, move and zoom\\
+\ui{Fit}, \ui{3D}, \ui{X}, \ui{Y}, \ui{Z} & Standard views\\
+\ui{Surface} & The whole part\\
+\ui{Cutaway} & Removes what is in front of the plane of the slider\\
+\ui{2D section} & Only the plane of the slider\\
+\ui{Material}, \ui{°C} & Colours of the materials or of the temperature\\
+\bottomrule
+\end{tabularx}
+
+\begin{figure}[htbp]\centering
+\setlength{\fboxsep}{0pt}
+\fcolorbox{black!25}{white}{\includegraphics[width=0.485\linewidth]{solid-cut}}\hfill
+\fcolorbox{black!25}{white}{\includegraphics[width=0.485\linewidth]{solid-section}}
+\caption{A cutaway and a section of the steady state.}\label{fig:cuts}
+\end{figure}
+\ui{Save} writes a case that contains the original file. The solid window does not restore itself when you close it, so save before
+closing. The export menu is the same as in chapter~\ref{ch:export}. The VTK file contains the instant on screen.
+
+\chapter{The console program}\label{ch:console}
+The console program \file{heat} runs a case without opening a window. It uses the same files and the same solver. It is useful to run many cases or to
+use HeatSim from another program. It is not in the packages, so build HeatSim from the source code
+(chapter~\ref{ch:install}).
+\begin{small}\begin{verbatim}
+heat=app/cli/bin/Release/net10.0/heat
+"$heat" run examples/plate.json --out results/plate --csv --report
+\end{verbatim}
+\end{small}
+
+\begin{tabularx}{\linewidth}{@{}L{46mm}Y}
+\toprule
+Option & Result\\\midrule
+\file{--out FOLDER} & Required. Files with the same name are replaced\\
+\file{--steady} & Calculates the equilibrium directly\\
+\file{--instant SECONDS} & With \file{--steady}, the instant at which the tables are read\\
+\file{--csv} & \file{field.csv} with the last field and \file{probes.csv} with the probes\\
+\file{--vtk} & \file{series.pvd} for ParaView. For a bar, \file{field.csv}\\
+\file{--report} & \file{report.md}, a text file with the balance and the case\\
+\file{--data csv}, \file{--data json} & Every calculated step, as in section~\ref{sec:raw}\\
+\file{--nodes} & With \file{--data}, all the nodes\\
+\file{--every N} & With \file{--data}, one of every $N$ steps\\
+\bottomrule
+\end{tabularx}
+
+The program ends with code 0 if everything went well, 1 if the file or the options are wrong and 2 if the calculation failed or was cancelled with \key{Ctrl}+\key{C}. The
+PDF report and the video are only in the desktop program.
+
+\chapter{Worked cases}\label{ch:cases}
+\section{How much heat does an insulated pipe lose?}
+A steel pipe with outer and inner diameters of 50 and 40\,mm carries steam at 150\degc. It has 30\,mm of glass fiber around it and the air is at 20\degc. Open
+\ui{Examples}\go\ui{Pipe · steam and insulation} and simulate it (figure~\ref{fig:pipe}).
+
+\textbf{Check it by hand.} For one metre of pipe the resistances in series are
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Part & Formula & Value [K/W]\\\midrule
+Steam film, $h=1000$ & $1/(h\,2\pi r_1)$ & 0.008\\
+Steel, $k=60.5$ & $\ln(r_2/r_1)/(2\pi k)$ & 0.001\\
+Glass fiber, $k=0.036$ & $\ln(r_3/r_2)/(2\pi k)$ & 3.486\\
+Air film, $h=10$ & $1/(h\,2\pi r_3)$ & 0.289\\\midrule
+Total & & 3.784\\
+\bottomrule
+\end{tabular}
+\end{center}
+The loss is $(150-20)/3.784=34.358\um{W}$ per metre and the surface is at 29.94\degc. HeatSim gives 34.358\,W and 29.94\degc. The insulation has 92\,\% of the
+total resistance, so a better pipe would change nothing.
+
+\textbf{Try this.} Remove the insulation with the example \ui{Pipe · hot water inside}. It loses 93\,W with water at only 80\degc.
+
+\section{A processor that works in bursts}
+Open \ui{Processor and heat sink · on and off}. The chip gives 35\,W for two minutes and 5\,W for the next two.
+\shot[0.88]{processor}{Four probes over three and a half cycles.}{processor}
+\begin{itemize}
+ \item The chip reaches 65.6\degc{} at the end of the bursts. With 35\,W all the time it would get hotter. The mass of the
+ sink stores heat during the burst and releases it later.
+ \item The chart shows that the first cycles start each time from a warmer state. To design for continuous use, look at the last cycles.
+ \item Drag the line to $t=120\um{s}$, the end of the first burst, and compare the chip with the base of the sink. Most of the difference is the resistance of the thermal
+ grease.
+ \item Open the source and change \ui{Time on} to see how long the processor can stay at full power.
+\end{itemize}
+The drawing is a section, so the model assumes that the chip and the sink are equally long. In a real one heat also spreads along the depth. Use a block for
+that.
+
+\section{A hot plate that cools by air and radiation}
+Open \ui{Hot steel plate cooling by radiation}. A plate of $120\times80\times5\um{mm}$ at 400\degc{} cools in still air at 25\degc, with $h=15\um{W/(m^2K)}$ and an emissivity of 0.9 on both faces.
+\shot{radiative-plate}{The plate cools fast at first, while it radiates more. Its temperature is almost uniform.}{radiative-plate}
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Calculation & Temperature after 600 s\\\midrule
+Convection and radiation & 83.8\degc\\
+Only convection & 159.0\degc\\
+\bottomrule
+\end{tabular}
+\end{center}
+Without radiation the error would be 75\degc. At the beginning, radiation takes almost twice as much heat as the air.
+
+\textbf{The time step matters.} The example uses fixed steps of 2\,s with backward Euler and gives 84.2\degc. Choose \ui{Automatic} and
+\ui{Automatic (BDF2)} in the settings: it gives 83.78\degc. With steps of 0.05\,s the result is 83.84\degc.
+
+\section{A repeated temperature cycle}
+Open \ui{Bar with a repeated temperature cycle}. The left end goes from 20 to 200\degc{} and back every 20 seconds, with the table of figure~\ref{fig:physics}.
+\shot[0.8]{thermal-cycle}{The probe at 20 mm follows the cycle with a delay and a smaller amplitude.}{thermal-cycle}
+The probe never reaches 200\degc. The bar damps the fast changes, and more so the farther you go. Move the probe to the right to see it.
+
+\section{A 3D heat sink}
+This case uses \file{examples/pin-fin.obj}. The chip gives 10\,W and the fan gives a film coefficient of $40\um{W/(m^2K)}$ with air at 25\degc.
+\begin{enumerate}
+ \item Click \ui{Open} and select the file. Write 0.5 in \ui{Cell size} and 180 in \ui{Zone angle}. Check \ui{I confirm the drawing unit}, build the preview and use the mesh.
+ \item Body 1, \emph{Heatsink}: material \ui{Aluminum}. Its zone: \ui{Convection}, air 25, film 40. Click \ui{Apply}.
+ \item Body 2, \emph{Chip}: material \ui{Aluminum}. The chip measures $14\times14\times3\um{mm}$, so its generation is $10/588\cdot10^{-9}=17\,006\,803\um{W/m^3}$. Click \ui{Apply}.
+ \item Add probes at (20.75, 20.75, 2.25), (20.75, 20.75, 23.75) and (4.75, 4.75, 23.75).
+ \item Write 25 in \ui{Initial temperature} and 600 in \ui{End time}. Click \ui{Simulate}.
+\end{enumerate}
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Probe & After 600 s & Steady state\\\midrule
+A, in the chip & 55.4\degc & 55.5\degc\\
+B, top of the central pin & 53.9\degc & 53.9\degc\\
+C, top of a corner pin & 52.4\degc & 52.5\degc\\
+\bottomrule
+\end{tabular}
+\end{center}
+The whole sink is almost at the same temperature. The air is what limits the cooling, not the aluminum. A better metal would not help. More area or
+more air would.
+
+\textbf{Check it by hand.} The heat sink gives 10\,W to the air through its surface, so its average surface temperature is $25+10/(40A)$. With the area that HeatSim shows, less the
+free faces of the chip, $A=8{,}827\um{mm^2}$ and the average is 53.3\degc, between the values of the table.
+
+\section{Many cases with one program}\label{sec:study}
+How does the film coefficient change the plate of chapter~\ref{ch:quick}? Save that case as \file{plate.json}. This Python program changes $h$ on the
+right side, runs the console and reads probe B.
+\begin{small}\verbatiminput{study.py}\end{small}
+\begin{center}
+\begin{tabular}{rrr}
+\toprule
+$h$ [$\um{W/(m^2K)}$] & Probe B [\textdegree C] & Heat [W]\\\midrule
+10 & 98.2 & 0.39\\
+50 & 91.8 & 1.77\\
+200 & 75.4 & 5.31\\
+1000 & 47.6 & 11.30\\
+2000 & 39.0 & 13.16\\
+\bottomrule
+\end{tabular}
+\end{center}
+Ten times more $h$ does not give ten times more heat. When the air takes the heat easily, the steel becomes the limit.
+
+\section{All the examples}
+\begin{longtable}{@{}L{62mm}L{91mm}}
+\toprule
+Example & What it shows\\\midrule\endhead
+\bottomrule\endfoot
+\ui{Plate with a hole} & A void and a copper insert in steel\\
+\ui{Aluminum heat sink} & Fins cooled by a liquid, from a base at 90\degc\\
+\ui{Thermal bridge} & A good conductor that crosses an insulating layer\\
+\ui{L bracket with two holes} & A custom outline with applied heat\\
+\ui{Line heater} & Heat along a line\\
+\ui{Circuit board · 5 W chip} & A heated zone cooled on both faces\\
+\ui{Solid cylinder · oil quench} & Carbon steel from 600\degc{} in oil. The centre is at 161\degc{} after 120\,s\\
+\ui{Solid cylinder · internal heat} & Heat in the whole volume, water outside\\
+\ui{Pipe · hot water inside} & Loses 93.0\,W per metre\\
+\ui{Pipe · steam and insulation} & Loses 34.4\,W per metre\\
+\ui{Solid sphere · glass ball in air} & Slow cooling of a bad conductor\\
+\ui{Hollow sphere · foam around ice water} & Gains 3.36\,W\\
+\ui{Reactor fuel pebble · power and shutdown} & Residual heat after the shutdown\\
+\ui{Hollow fuel rod · power steps and shutdown} & Several materials and a gas gap\\
+\ui{Processor and heat sink · on and off} & Pulses\\
+\ui{Hot steel plate cooling by radiation} & Radiation and convection\\
+\ui{Bar with a repeated temperature cycle} & A table that repeats\\
+\end{longtable}
+The nuclear cases use nominal properties. They are for learning, not for design.
+
+\chapter{Can I trust the result?}\label{ch:trust}
+A result can be wrong for three reasons: the data, the mesh and the time step. HeatSim helps with the last two. The first
+one is yours.
+
+\section{Data}
+Ask yourself what happens if $h$ or the emissivity is 30\,\% larger or smaller, and run both cases. If the conclusion changes, you need a better value,
+not a finer mesh.
+
+\section{Mesh}\label{sec:checkmesh}
+Compare the result with a finer mesh. If it hardly changes, the mesh is good. This is the plate of chapter~\ref{ch:quick} in steady state.
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Mesh & Nodes & Probe B [\textdegree C] & Heat [W]\\\midrule
+Coarse & 237 & 75.51 & 5.315\\
+Normal & 770 & 75.42 & 5.306\\
+Fine & 2,580 & 75.39 & 5.304\\
+0.5\,mm & 39,165 & 75.40 & 5.304\\
+\bottomrule
+\end{tabular}
+\end{center}
+\ui{Settings}\go\ui{Check mesh} makes this comparison for you, with an estimate of the remaining error. The estimate is a guide, not a guarantee. Heat at a sharp corner or a point
+source always depends on the mesh.
+
+\section{Time step}
+With \ui{Automatic}, change \ui{Accuracy} from \ui{Normal} to \ui{High}. This is probe B of the same plate at 200\,s.
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Time step & Probe B [\textdegree C] & Difference [\textdegree C]\\\midrule
+Automatic, low & 39.881 & $-0.022$\\
+Automatic, normal & 39.893 & $-0.009$\\
+Automatic, high & 39.900 & $-0.003$\\
+Fixed, 0.02\,s & 39.903 & reference\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{How accurate is the solver?}
+The tests of HeatSim compare it with exact solutions. A body that cools by radiation from 1000\,K to surroundings at 300\,K for 600\,s ends at 569.677\,K. These are the
+errors.
+\begin{center}
+\begin{tabular}{rrrrr}
+\toprule
+Steps & Forward Euler & Backward Euler & BDF2 & BDF3\\\midrule
+20 & $-9.0$ & $8.3$ & $0.16$ & $0.49$\\
+200 & $-0.87$ & $0.86$ & $0.0023$ & $0.0008$\\
+2,000 & $-0.09$ & $0.09$ & $0.00003$ & $0.00001$\\
+200,000 & $-0.0009$ & $0.0009$ & $0.00001$ & $0.00001$\\
+Automatic, normal & $-2.2$ & $2.2$ & $-0.07$ & $0.005$\\
+Automatic, high & $-1.0$ & $1.0$ & $-0.014$ & $0.0005$\\
+\bottomrule
+\end{tabular}\\[3pt]
+{\small Error in K. More steps always improve the result. BDF2, the default, needs far fewer.}
+\end{center}
+A second test has a wall at 1000\degc{} with radiation, convection, $k(T)$ and $c(T)$. Compared with an independent program, the largest error after 30
+minutes is 0.09\degc{} with 15 cells, 0.01\degc{} with 45 and 0.001\degc{} with 135.
+
+\section{Before you accept a result}
+\begin{enumerate}
+ \item Does the heat go from hot to cold and where you expect?
+ \item Does the energy balance close? In a steady state, does what enters equal what leaves?
+ \item Is every temperature between the coldest and the hottest condition, if there are no sources?
+ \item Does a simple estimate give a similar number?
+ \item Does it change with \ui{Fine} and \ui{High}?
+\end{enumerate}
+
+\chapter{Messages and problems}\label{ch:help}
+\section{Messages}
+
+\begin{tabularx}{\linewidth}{@{}L{60mm}Y}
+\toprule
+Message & What to do\\\midrule
+\ui{No equilibrium · isolated heat load} & A heated part cannot lose its heat. Add convection or a fixed temperature, or choose a final time\\
+\ui{Warning · Temperature outside physical bounds} & A value is above or below all your conditions. It can happen with sharp changes and coarse meshes. Use
+\ui{Fine}, \ui{High} or backward Euler. With variable properties it means that a temperature is outside a table\\
+\ui{Choose a coarser mesh} & The mesh would have more than one million nodes\\
+\ui{Fewer than three cells across …} & A wall or shape is thin for this mesh. Choose a finer level or a smaller \ui{Shape spacing}\\
+\ui{Estimated solver memory exceeds 1 GiB} & Choose \ui{Automatic} or \ui{Conjugate gradient} in \ui{Linear solver}\\
+\ui{Fixed points overlap on this grid} & Two points fall in the same cell. Refine the mesh or remove one\\
+\ui{Check the highlighted settings …} & A field has a red border, or no stop condition is active\\
+\ui{Outside the new part: …} & The new size would remove these items. Check the box to accept it\\
+\ui{Choose a solid location outside the void} & You clicked a hole\\
+\ui{Solver failed} & Keep the pointer on the message to read the reason\\
+\ui{Run a simulation before exporting results} & There is nothing to export yet\\
+\ui{Unitless drawing} & Write how many millimetres are in one unit of the drawing\\
+\ui{A body disappeared} & A body is smaller than one cell. Use smaller cells\\
+\ui{Could not open or save the file} & Read the detail below. It names the wrong field of the file\\
+\bottomrule
+\end{tabularx}
+
+
+\section{Common questions}
+\textbf{The run takes too long.} Check the number of nodes in the settings. Use \ui{Coarse} while you prepare the case. Use BDF2 with automatic steps. If you only need the final state, choose
+\ui{Steady state}. In a 3D solid, double the cell size: it has eight times fewer cells.
+
+\textbf{Nothing changes when I press Simulate.} Every surface is insulated and there are no sources, or all the conditions have the initial temperature.
+
+\textbf{The run stops too soon.} The part changes slowly and HeatSim takes it as steady. Reduce \ui{Steady rate} or choose \ui{Final time}.
+
+\textbf{The colours do not change with time.} The scale covers the whole run. A small change next to a large range is hard to see. Look at the chart.
+
+\textbf{My result disappeared.} Any change of the part or its conditions discards it. Use \ui{Undo} and simulate again, or export it before you change the case.
+
+\textbf{The power looks wrong by a factor of ten.} Check the \ui{Thickness} of the plate and whether the panel shows W or W/m.
+
+\textbf{The file does not open in an older version.} New functions need a new file format. Use the same version on both computers.
+
+\section{Report a problem}
+Open an issue in the repository with the version of HeatSim, your system, what you did and what you expected. Attach the case (\ui{Export}\go\ui{Model (JSON)}).
+A drawing or a solid stays inside the case, so do not attach one that is confidential.
+
+\appendix
+\chapter{Keyboard and mouse}
+
+\begin{tabularx}{\linewidth}{@{}L{58mm}Y}
+\toprule
+Key or action & Result\\\midrule
+\key{Ctrl}+\key{O}, \key{Ctrl}+\key{S} & Open and save\\
+\key{Ctrl}+\key{Z}, \key{Ctrl}+\key{Shift}+\key{Z} & Undo and redo\\
+\key{Space} & Simulate, pause and resume\\
+\key{Delete} or \key{Backspace} & Remove the selected shape or point\\
+\key{Enter} & Accept a number, or close a polygon\\
+\key{Backspace} while drawing & Remove the last corner\\
+\key{Esc} & Cancel a polygon, a probe or a fixed point\\
+Arrow keys on the chart & Previous and next instant\\
+\key{Home}, \key{End} on the chart & First and last instant\\
+Arrow keys on the slider & Previous and next layer of a block\\
+\key{Shift}, \key{Ctrl} or \key{Cmd} and click & Select several sides\\
+Wheel & Zoom\\
+Drag with the middle button & Move the view\\
+Drag, right-drag (3D solid) & Rotate and move\\
+\bottomrule
+\end{tabularx}
+
+
+\chapter{Limits}
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Item & Limit\\\midrule
+Width, height, radius & 1 to 10,000\,mm\\
+Initial, fixed and air temperature in the main window & $-200$ to 2000\degc\\
+Nodes of the mesh, cells of a solid & 1,000,000\\
+Layers of a block & 1,000\\
+Shapes & 256\\
+Probes & 12\\
+Rows of a table & 10,000\\
+Final time & $10^{10}$\,s\\
+Sides of an imported contour & 10,000\\
+STL or OBJ file & 64\,MB and 500,000 triangles\\
+Fields kept for playback & 2048 or 64\,MB (256\,MB for solids)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\chapter{The case file}\label{ap:json}
+A case is a JSON file that you can write or change with any text editor or program. This one heats a steel bar of 100\,mm for one minute.
+\begin{footnotesize}\begin{verbatim}
+{
+  "version": 4,
+  "drawing": {
+    "outline":null,"thickness_mm":1000,"snap_mm":1,"per_metre":false,
+    "refinement":{"growth":0.2,"segments":32,"across":3,"edge":null,"hole":null},
+    "sources":[]
+  },
+  "settings": {
+    "geometry": {"type":"Bar","inner_radius":0,"depth_mm":0,"layers":1},
+    "mesh": {"level":"Custom","spacing_mm":1},
+    "time": {
+      "mode":"Automatic","accuracy":"Normal","dt":0,
+      "integrator":"BDF2","linear_solver":"Automatic","end":60,"steady_rate":0
+    },
+    "view": {"grid":false}
+  },
+  "domain": {"size_mm":[100,20],"material":"steel"},
+  "initial_temperature": 20,
+  "shapes": [],
+  "boundaries": {
+    "left":{"type":"temperature","value":100},
+    "right":{"type":"insulated"},
+    "top":{"type":"insulated"},
+    "bottom":{"type":"insulated"},
+    "front":{"type":"insulated"},
+    "back":{"type":"insulated"}
+  },
+  "probes":[{"name":"A","color":"#B02A5F","position":[20,10]}]
+}
+\end{verbatim}
+\end{footnotesize}
+
+\begin{tabularx}{\linewidth}{@{}L{38mm}Y}
+\toprule
+Group & Content\\\midrule
+\file{drawing} & Outline, thickness, mesh refinement and heat sources\\
+\file{settings} & Type of part, mesh, time and view\\
+\file{domain} & Size and base material\\
+\file{shapes} & Layers from bottom to top\\
+\file{boundaries} & Conditions of the outer sides and faces\\
+\file{probes}, \file{fixed\_points} & Points of measurement and points with a fixed temperature\\
+\file{materials} & Copy of the properties of each material\\
+\file{physics} & Radiation, tables, variable properties and contacts\\
+\file{solid} & The imported STL or OBJ, compressed\\
+\bottomrule
+\end{tabularx}
+
+HeatSim opens files of all versions from 1 to 9 and writes the oldest format that can hold the case. The complete reference is
+\file{app/docs/file-format.md} in the repository.
+
+\chapter{The raw data files}\label{ap:raw}
+Numbers use a decimal point and all their digits, so you can repeat a calculation exactly. Fields without a value are empty.
+\section{steps.csv}
+
+\begin{tabularx}{\linewidth}{@{}L{52mm}Y}
+\toprule
+Column & Content\\\midrule
+\file{Step} & Number of the step. Zero is the start\\
+\file{Time [s]} & Simulated time\\
+\file{Step size [s]} & Time since the previous calculated step\\
+\file{Maximum [°C]}, \file{Minimum [°C]} & Extremes of the whole part\\
+\file{A [°C]}, \file{B [°C]} … & One column for each probe, with its name\\
+\file{Side 1 of the part [W]} … & Heat of each surface and source, positive when it enters\\
+\file{Stored in the part [W]} & Heat that warms the part in this step\\
+\bottomrule
+\end{tabularx}
+
+To get the energy of a surface, multiply its heat by the step size and add all the steps. This is exact for backward Euler and a good approximation for the
+other methods.
+\section{nodes.csv, elements.csv and temperatures.csv}
+
+\begin{tabularx}{\linewidth}{@{}L{40mm}Y}
+\toprule
+File & Columns\\\midrule
+\file{nodes.csv} & \file{Node}, \file{X [mm]}, \file{Y [mm]}, \file{Z [mm]}, \file{Material}. In old radial cases, \file{Radius} instead of X\\
+\file{elements.csv} & \file{Node 1}, \file{Node 2}, \file{Node 3}, \file{Layer}, \file{Material}\\
+\file{temperatures.csv} & \file{Step}, \file{Time [s]} and one column for each node, with its number as the title\\
+\bottomrule
+\end{tabularx}
+
+This program draws the last field of a plate.
+\begin{small}\begin{verbatim}
+import pandas as pd, matplotlib.pyplot as plt
+nodes = pd.read_csv("nodes.csv").set_index("Node")
+tri = pd.read_csv("elements.csv")
+last = pd.read_csv("temperatures.csv").iloc[-1, 2:]
+row = {n: i for i, n in enumerate(nodes.index)}
+corners = tri[["Node 1", "Node 2", "Node 3"]].map(row.get)
+plt.tripcolor(nodes["X [mm]"], nodes["Y [mm]"], last.astype(float),
+              triangles=corners, shading="gouraud", cmap="inferno")
+plt.gca().invert_yaxis(); plt.gca().set_aspect("equal")
+plt.colorbar(label="°C"); plt.show()
+\end{verbatim}
+\end{small}
+\section{JSON}
+One object with \file{units}, \file{case}, \file{probes}, \file{nodes}, \file{elements} and \file{steps}. Each step has \file{step}, \file{time}, \file{maximum}, \file{minimum}, \file{probes},
+\file{balance} and, with all the nodes, \file{temperatures}, in the same order as \file{nodes}.
+
+\chapter{Materials of the library}\label{ap:materials}
+Properties near room temperature. The library gives the source of each one. Check them against the data of your supplier.
+\begin{small}
+\begin{longtable}{lrrr}
+\toprule
+Material & $k$ [$\um{W/(m\,K)}$] & $\rho$ [$\um{kg/m^3}$] & $c$ [$\um{J/(kg\,K)}$]\\\midrule\endhead
+\bottomrule\endfoot
+Steel & 45 & 7854 & 477.5\\
+Copper & 400 & 8933 & 386.2\\
+Aluminum & 205 & 2702 & 895.6\\
+Carbon steel, plain & 60.5 & 7854 & 434\\
+Stainless steel AISI 302 & 15.1 & 8060 & 480\\
+Aluminum 2024-T6 & 177 & 2770 & 875\\
+Aluminum, pure & 237 & 2702 & 903\\
+Copper, pure & 401 & 8933 & 385\\
+Cartridge brass & 110 & 8530 & 380\\
+Phosphor bronze & 54 & 8780 & 355\\
+Gray cast iron & 46 & 7500 & 490\\
+Titanium B817 I Gr 2 A & 7.1 & 4400 & 560\\
+Glass, soda lime & 1.4 & 2500 & 750\\
+Glass, Pyrex & 1.4 & 2225 & 835\\
+Concrete, stone mix & 1.4 & 2300 & 880\\
+Softwood, fir or pine & 0.12 & 510 & 1380\\
+Hardwood, oak or maple & 0.16 & 720 & 1255\\
+Cork & 0.039 & 120 & 1800\\
+Expanded polystyrene & 0.040 & 16 & 1210\\
+Glass fiber insulation & 0.036 & 105 & 795\\
+ABS, unfilled & 0.23 & 1100 & 1400\\
+Polycarbonate, unfilled & 0.2 & 1200 & 1200\\
+FR-4 & 0.30 & 1900 & 1369\\
+Silicon & 163 & 2330 & 703\\
+Thermal grease & 1 & 2000 & 1500\\
+\end{longtable}
+\end{small}
+
+\chapter{Typical surface values}\label{ap:values}
+Use these values to start. They are ranges for orientation from Incropera et al., \emph{Fundamentals of Heat and Mass Transfer}, 6th edition. For
+a real design, use a correlation, a measurement or the data of the manufacturer.
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Situation & Film coefficient $h$ [$\um{W/(m^2K)}$]\\\midrule
+Still gases & 2 to 25\\
+Still liquids & 50 to 1,000\\
+Moving gases & 25 to 250\\
+Moving liquids & 100 to 20,000\\
+Boiling and condensation & 2,500 to 100,000\\
+\bottomrule
+\end{tabular}
+
+\bigskip
+\begin{tabular}{lr}
+\toprule
+Surface near room temperature & Emissivity\\\midrule
+Aluminum or copper, highly polished & 0.03 to 0.04\\
+Aluminum, anodized & 0.8\\
+Stainless steel, clean & 0.2\\
+Paint, white or black & 0.9 to 0.98\\
+Glass, concrete, brick & 0.9 to 0.95\\
+\bottomrule
+\end{tabular}
+\end{center}
+Almost everything that is not a shiny metal has an emissivity near 0.9, whatever its colour. A shiny metal radiates little until it gets dirty or rusty.
+
+\chapter{Glossary}
+\begin{description}[style=nextline]
+ \item[Boundary condition] What happens at a surface: insulated, fixed temperature, convection, radiation or applied heat.
+ \item[Energy balance] The list of heat that enters, leaves and stays in the part.
+ \item[Film coefficient] Heat that a fluid takes from a surface, for each square metre and degree of difference.
+ \item[Integrator] The formula that advances from one instant to the next.
+ \item[Isotherm] A line that joins points with the same temperature.
+ \item[Node] A point of the mesh where HeatSim calculates the temperature.
+ \item[Probe] A point where you follow the temperature with time.
+ \item[Steady state] The final equilibrium, when nothing changes with time.
+ \item[Transient] The evolution of the temperature before the equilibrium.
+ \item[Void] A region without material: a hole or a cutout.
+ \item[Zone] A region of the drawing with its own heat, or a part of the surface of a 3D solid.
+\end{description}
+
+\chapter*{Licence and credits}
+\addcontentsline{toc}{chapter}{Licence and credits}
+HeatSim is free software under the MIT licence. It includes other components with their own licences, listed in \file{THIRD-PARTY-NOTICES.txt}.
+The program comes without any warranty.
+\end{document}
