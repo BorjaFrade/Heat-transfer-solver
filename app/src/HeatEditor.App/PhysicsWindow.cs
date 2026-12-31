@@ -27,6 +27,7 @@ sealed class PhysicsWindow : Window
             .Concat(Enumerable.Range(0,p.Imported?.File.Bodies.Length??0).Select(i=>$"{L("generation3")} {i+1}")).ToArray();
         target.ItemsSource=names;target.SelectedIndex=0;
         target.SelectionChanged+=(_,_)=>Refresh();
+        if(data.Axes is {Count:>0}) form.Children.Add(Label(L("axes5"),12));
         form.Children.Add(target);form.Children.Add(fields);
         form.Children.Add(Label(L("instant5"),13));
         instant.Text=data.Instant?.ToString(CultureInfo.InvariantCulture);
@@ -39,7 +40,7 @@ sealed class PhysicsWindow : Window
         try{
             data=data with{Instant=string.IsNullOrWhiteSpace(instant.Text)?null:double.Parse(instant.Text,CultureInfo.InvariantCulture)};
             data.Validate(plate);
-            Close(plate with{Physics=data.Tables().Any()?data:null});
+            Close(plate with{Physics=data.Tables().Any()||data.Contacts?.Length>0||data.Axes?.Count>0?data:null});
         }catch(Exception e){error.Text=e.Message;}
     }
     void Table(string title,string unit,double initial,Variation? current,Action<Variation?> set)

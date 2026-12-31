@@ -7,7 +7,7 @@ namespace HeatEditor.Core;
 public record Contact(int A,int B,double Resistance);
 public record BoundaryLaw(int Index, Variation? Temperature = null, Variation? Film = null, Variation? Flux = null);
 public record ThermalPhysics(BoundaryLaw[] Boundaries, double? Instant = null,
-    Dictionary<int,Variation>? Generation = null, Dictionary<int,Variation>? Fixed = null, Contact[]? Contacts=null)
+    Dictionary<int,Variation>? Generation = null, Dictionary<int,Variation>? Fixed = null, Contact[]? Contacts=null, Dictionary<int,double[]>? Axes=null)
 {
     public IEnumerable<Variation> Tables() => Boundaries.SelectMany(b => new[] { b.Temperature, b.Film, b.Flux })
         .OfType<Variation>().Concat(Generation?.Values.AsEnumerable() ?? []).Concat(Fixed?.Values.AsEnumerable() ?? []);
@@ -16,6 +16,9 @@ public record ThermalPhysics(BoundaryLaw[] Boundaries, double? Instant = null,
     {
         var edges = p.PhysicsEdges();
         int max=p.Imported?.File.Bodies.Length??(5+p.Extra.Length);
+        if (Axes is {Count:>0} && (p.Options.Geometry is GeometryKind.Cylinder or GeometryKind.Sphere ||
+            Axes.Any(a=>a.Key<0||a.Key==3||a.Key>=5+p.Extra.Length||a.Value is not {Length:3}||a.Value.Any(k=>!(k>0&&double.IsFinite(k))))))
+            throw new InvalidDataException("Use positive domain-axis conductivities on Cartesian geometry only.");
         if (Contacts?.Any(c=>c==null||c.A==c.B||Math.Min(c.A,c.B)<0||Math.Max(c.A,c.B)>=max||!(c.Resistance>=0))==true ||
             Contacts?.DistinctBy(c=>(Math.Min(c.A,c.B),Math.Max(c.A,c.B))).Count()!=Contacts?.Length ||
             Boundaries == null || Boundaries.Any(b => b == null || b.Index < 0 || b.Index >= edges.Length)
@@ -39,7 +42,7 @@ public partial record Plate
     {
         var o=Options;
         return new {
-            initial=Initial,contacts=(Physics!.Contacts??[]).Where(c=>c.Resistance>0).Select(c=>new object[]{c.A,c.B,c.Resistance}),
+            initial=Initial,axes=Physics!.Axes??[],contacts=(Physics!.Contacts??[]).Where(c=>c.Resistance>0).Select(c=>new object[]{c.A,c.B,c.Resistance}),
             settings=new {order=(int)o.Scheme,dt=o.Dt,end=o.FinalTime,method=o.Method.ToString(),accuracy=.1},
             points=Points.Select((pt,i)=>new object?[]{Index(pt.Position),pt.Temperature,Physics!.Fixed?.GetValueOrDefault(i)?.Wire(0)}),
             laws=edges.Select((e,i)=>{

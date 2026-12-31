@@ -92,4 +92,20 @@ public class PhysicsTests(Xunit.Abstractions.ITestOutputHelper log)
             Assert.True(Abs((t.Max()-t.Min())/(q*rc)-1)<1e-6);
         }else Assert.True(Abs((f.Temperature[9]-f.Temperature[10])/q-.0025/45-.0025/400-rc)<1e-9);
     }
+
+    [Fact]
+    public void DirectionalPlate()
+    {
+        double Flux(bool vertical,double x,double y){
+            var p=Bar() with{Height=100,Thickness=10,Options=new(){Geometry=GeometryKind.Plate},
+                Physics=new([],Axes:new(){[0]=[x,y,45]})};
+            p.Edges[vertical?2:0]=new(Kind.Temperature,100);
+            p.Edges[vertical?3:1]=new(Kind.Temperature,0);
+            return Equilibrium.Solve(p).Balance.Values.Max();
+        }
+        double a=Flux(false,25,5),b=Flux(true,25,5),c=Flux(true,5,25);
+        log.WriteLine($"Directional flux {a:G15} {b:G15} {c:G15}");
+        Assert.Equal(25,a,8);Assert.Equal(5,b,8);Assert.Equal(a,c,8);
+        Assert.Throws<InvalidDataException>(()=>new ThermalPhysics([],Axes:new(){[0]=[1,2,3]}).Validate(Bar() with{Options=new(){Geometry=GeometryKind.Sphere}}));
+    }
 }

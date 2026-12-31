@@ -17,6 +17,7 @@ struct Law {
 }
 #[derive(Deserialize)]
 pub(crate) struct Spec {
+    axes: BTreeMap<usize, [f64; 3]>,
     contacts: Vec<(usize, usize, f64)>,
     #[serde(skip)]
     joints: Vec<(usize, usize, f64, f64)>,
@@ -53,6 +54,9 @@ pub(crate) struct System {
     next: f64,
 }
 impl Spec {
+    fn k(&self, m: usize, d: usize, base: f64) -> f64 {
+        self.axes.get(&m).map_or(base, |k| k[d])
+    }
     fn rc(&self, a: usize, b: usize) -> f64 {
         self.contacts
             .iter()
@@ -181,7 +185,7 @@ impl System {
                                 {
                                     0.
                                 } else {
-                                    dz / (2. * p.materials[mat].0 * area)
+                                    dz / (2. * spec.k(mat, 2, p.materials[mat].0) * area)
                                 },
                             });
                         }
@@ -211,33 +215,46 @@ impl System {
                 spec.points.push((i, v, None));
             }
         }
+        // §5. Scatter the two directional contributions separately.
         let mut rows = model.rows.clone();
-        for &(i, j, area, r) in &spec.joints {
-            fem::connect(&mut rows, i, j, area / r.max(1e-12));
+        for r in &mut rows {
+            r.neighbors.clear();
+            r.sum = 0.;
         }
-        if !spec.contacts.is_empty() {
-            for z in 1..p.slices.len() {
-                for (j, t) in m.triangles.iter().enumerate() {
-                    if let (Some((_, a)), Some((_, b))) =
-                        (p.slices[z - 1].cells[j], p.slices[z].cells[j])
+        for z in 0..p.layers {
+            for (j, t) in m.triangles.iter().enumerate() {
+                let material = |z: usize| {
+                    p.slices
+                        .get(z)
+                        .map_or(Some(t.material), |l| l.cells[j].map(|x| x.1))
+                };
+                let Some(mat) = material(z) else { continue };
+                let xy = t.nodes.map(|i| m.points[i]);
+                let area = fem::element(xy, 1.).0;
+                let nodes = t.nodes.map(|i| i + n * z);
+                let k = |m: usize, d| spec.k(m, d, p.materials[m].0);
+                let b = |i: usize| xy[(i + 1) % 3][1] - xy[(i + 2) % 3][1];
+                let c = |i: usize| xy[(i + 2) % 3][0] - xy[(i + 1) % 3][0];
+                for u in 0..3 {
+                    let v = (u + 1) % 3;
+                    let g = -dz * (k(mat, 0) * b(u) * b(v) + k(mat, 1) * c(u) * c(v)) / (4. * area);
+                    fem::connect(&mut rows, nodes[u], nodes[v], g);
+                    if z > 0
+                        && let Some(other) = material(z - 1)
                     {
-                        let r = spec.rc(a, b);
-                        if a == b || r == 0. {
-                            continue;
-                        }
-                        let area = fem::element(t.nodes.map(|i| m.points[i]), 1.).0 / 3.;
-                        let base = dz / 2. * (1. / p.materials[a].0 + 1. / p.materials[b].0);
-                        for i in t.nodes {
-                            fem::connect(
-                                &mut rows,
-                                i + n * z,
-                                i + n * (z - 1),
-                                area * (1. / (base + r) - 1. / base),
-                            );
-                        }
+                        let r = dz / 2. * (1. / k(mat, 2) + 1. / k(other, 2))
+                            + if mat == other {
+                                0.
+                            } else {
+                                spec.rc(mat, other)
+                            };
+                        fem::connect(&mut rows, nodes[u], nodes[u] - n, area / (3. * r));
                     }
                 }
             }
+        }
+        for &(i, j, area, r) in &spec.joints {
+            fem::connect(&mut rows, i, j, area / r.max(1e-12));
         }
         Self::new(
             spec,
@@ -604,6 +621,7 @@ impl Cells {
                     continue;
                 }
                 let axis = dir / 2;
+                let k = self.spec.k(self.ids[i], axis, k);
                 let stride = [1, nx, nx * ny][axis];
                 let pos = i / stride % d.dims[axis];
                 let low = dir % 2 == 0;
@@ -627,7 +645,9 @@ impl Cells {
                     }
                 } else if !low {
                     let j = i + stride;
-                    let other = self.materials[self.ids[j]].0;
+                    let other = self
+                        .spec
+                        .k(self.ids[j], axis, self.materials[self.ids[j]].0);
                     if other > 0. {
                         let rc = if d.surface.is_some() {
                             if self.regions[i] == self.regions[j] {
@@ -662,7 +682,12 @@ impl Cells {
                     node: i,
                     law,
                     area: area * f,
-                    resistance: d.dx / (2. * self.materials[self.ids[i]].0 * area),
+                    resistance: d.dx
+                        / (2.
+                            * self
+                                .spec
+                                .k(self.ids[i], dir / 2, self.materials[self.ids[i]].0)
+                            * area),
                 });
             }
             for &(p, watts) in &surface.points {
