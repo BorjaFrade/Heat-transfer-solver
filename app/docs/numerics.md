@@ -405,6 +405,11 @@ obstructed surfaces can lose far less heat than this model predicts.
 | 20 kJ/(m² K), ε 0.9, 1000 K to 300 K for 600 s | Exact 569.677025503 K |
 | 20 steps, explicit / semi-implicit / implicit Euler | −9.00995 / −1.60318 / +8.34449 K |
 | Orders from 80 and 160 steps, same sequence | 1.007 / 1.007 / 0.993 |
+| 2,000 steps, explicit / semi-implicit / implicit Euler | −0.0865 / −0.0154 / +0.0864 K |
+| 200,000 steps, same sequence | −0.00086 / −0.00015 / +0.00087 K |
+| 2,000 steps, BDF2 / BDF3 | 3.0e-5 / 6.6e-6 K |
+| Automatic BDF2, normal (81 steps) / high accuracy (178 steps) | −0.066 / −0.014 K |
+| Wall at 1000 °C with radiation, convection, k(T) and c(T), 15 / 45 / 135 cells and 1 s steps, against [Chebyshev collocation](validation/hot_slab.py) | 0.091 / 0.010 / 0.0012 K |
 | BDF2 / BDF3 orders from 160 and 320 steps | 1.943 / 2.905 |
 | One-cell wall, h = 0 and 80 W/(m² K), against independent bisection | ≤ 1.14e-13 K |
 | Kirchhoff wall, 20 and 40 cells | 0.06318 and 0.016641 K maximum errors, 15000 W/m² |
@@ -414,8 +419,10 @@ obstructed surfaces can lose far less heat than this model predicts.
 | Periodic bar | Relative amplitude error 0.675%, phase error 0.00488 rad |
 | Combined thermal effects | Peak absolute balance residual 1.76e-9 W |
 
-The regression comparison against main 1843b8c produced identical field
-and probe CSV bytes for all 19 earlier examples. The Release heater test
+With more steps the lumped case settles 5.8e-6 K from the exact value. That
+rest is the temperature drop of the half cell, not a time error.
+
+The Release heater test
 created a solver and ran 100 fixed 0.01 s steps with early stopping disabled.
 Twelve alternating process pairs, each with three warmup groups and ten
 measured groups of four runs, gave median times of 2.857 ms before and

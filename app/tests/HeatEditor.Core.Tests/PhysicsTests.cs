@@ -200,6 +200,86 @@ public class PhysicsTests(Xunit.Abstractions.ITestOutputHelper log)
         }
         return (lo + hi) / 2;
     }
+    // A small body at 1000 K radiates to 300 K for 600 s.
+    static double CoolingError(Integrator method, double dt, Accuracy accuracy, out int steps)
+    {
+        var p = Bar(1) with
+        {
+            Width = 1,
+            Cell = 1,
+            Base = Material.Custom,
+            Custom = new("Lumped", 1e6, 10000, 2000),
+            Initial = 726.85,
+            Physics = new([new(0, Emissivity: .9, Environment: 26.85)]),
+            Options = new() { Geometry = GeometryKind.Bar, FinalTime = 600, Dt = dt, SteadyTolerance = 0, Scheme = method, Accuracy = accuracy }
+        };
+        using var s = ThermalSolver.Create(p);
+        for (steps = 0; !s.Finished; steps++) s.Step();
+        return s.Snapshot().Temperature[0] + 273.15 - 569.677025503;
+    }
+    [Theory]
+    [InlineData(Integrator.Explicit)]
+    [InlineData(Integrator.Implicit)]
+    [InlineData(Integrator.SemiImplicit)]
+    [InlineData(Integrator.BDF2)]
+    [InlineData(Integrator.BDF3)]
+    public void CoolingConvergesWithShortSteps(Integrator method)
+    {
+        double[] errors = new[] { 20, 200, 2000, 20000, 200000 }.Select(n =>
+        {
+            double error = CoolingError(method, 600.0 / n, Accuracy.Normal, out _);
+            log.WriteLine($"{method} {n} steps, error {error:E3} K");
+            return Abs(error);
+        }).ToArray();
+        bool first = method is not (Integrator.BDF2 or Integrator.BDF3);
+        // Ten times more steps leave a tenth of a first-order error.
+        if (first) Assert.All(errors.Zip(errors.Skip(1)), e => Assert.InRange(e.First / e.Second, 9, 11));
+        else Assert.True(errors[2] < 1e-4);
+        Assert.True(errors[4] < (first ? 1e-3 : 1e-5));
+    }
+    [Theory]
+    [InlineData(Integrator.Explicit, 2.5)]
+    [InlineData(Integrator.Implicit, 2.5)]
+    [InlineData(Integrator.SemiImplicit, .5)]
+    [InlineData(Integrator.BDF2, .1)]
+    [InlineData(Integrator.BDF3, .01)]
+    public void AutomaticStepsMeetTheAccuracy(Integrator method, double limit)
+    {
+        double normal = CoolingError(method, 0, Accuracy.Normal, out int few), high = CoolingError(method, 0, Accuracy.High, out int many);
+        log.WriteLine($"{method} automatic, {few} steps {normal:E3} K, high accuracy {many} steps {high:E3} K");
+        Assert.True(Abs(normal) < limit);
+        Assert.True(Abs(high) < Abs(normal) / 2);
+        Assert.InRange(many, few, 400);
+    }
+    // Reference values from app/docs/validation/hot_slab.py.
+    [Fact]
+    public void HotSlab()
+    {
+        double[] reference = [727.1655743, 783.9056386, 810.5359725];
+        double Error(int cells, double dt)
+        {
+            var p = Bar(cells) with
+            {
+                Base = Material.Custom,
+                Custom = new("Hot", 50, 7850, 450),
+                Initial = 1000,
+                Probes = [],
+                Physics = new([new(0, Emissivity: .8, Environment: 20)], Properties: new() { [(int)Material.Custom] = new([[0, 50], [1000, 25]], [[0, 450], [1000, 850]]) }),
+                Options = new() { Geometry = GeometryKind.Bar, FinalTime = 1800, Dt = dt, SteadyTolerance = 0 }
+            };
+            p.Edges[0] = new(Kind.Convection, 20, 25);
+            var t = Run(p).Temperature;
+            double error = reference.Select((r, i) => Abs(t[(int)((10 + 40 * i) / 100.0 * cells)] - r)).Max();
+            log.WriteLine($"Hot wall, {cells} cells, {(dt > 0 ? $"{dt} s" : "automatic")} steps, error {error:E3} K");
+            return error;
+        }
+        double coarse = Error(15, 1), middle = Error(45, 1), fine = Error(135, 1);
+        Assert.InRange(coarse / middle, 8, 10);
+        Assert.InRange(middle / fine, 7, 10);
+        Assert.True(middle < .02);
+        Assert.True(fine < .002);
+        Assert.True(Error(135, 0) < .05);
+    }
     [Theory]
     [InlineData(0)]
     [InlineData(80)]
