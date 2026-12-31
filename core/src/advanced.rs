@@ -17,6 +17,11 @@ struct Law {
 }
 #[derive(Deserialize)]
 pub(crate) struct Spec {
+    properties: BTreeMap<usize, Property>,
+    tol: f64,
+    limit: usize,
+    #[serde(skip)]
+    variable: Variable,
     axes: BTreeMap<usize, [f64; 3]>,
     contacts: Vec<(usize, usize, f64)>,
     #[serde(skip)]
@@ -26,7 +31,75 @@ pub(crate) struct Spec {
     initial: f64,
     pub(crate) points: Vec<(usize, f64, Option<Profile>)>,
 }
+#[derive(Deserialize)]
+struct Property {
+    k: Option<Vec<[f64; 2]>>,
+    c: Option<Vec<[f64; 2]>>,
+    base: f64,
+    rho: f64,
+    capacity: f64,
+}
+// Exact integral of a piecewise linear table, including constant tails.
+fn curve(rows: &[[f64; 2]], t: f64) -> (f64, f64) {
+    let [mut x, mut y] = rows[0];
+    let mut area = 0.;
+    if t <= x {
+        return (y, (t - x) * y);
+    }
+    for &[b, v] in &rows[1..] {
+        if t <= b {
+            let q = y + (v - y) * (t - x) / (b - x);
+            return (q, area + (q + y) * (t - x) / 2.);
+        }
+        area += (b - x) * (v + y) / 2.;
+        x = b;
+        y = v;
+    }
+    (y, area + (t - x) * y)
+}
+enum Link {
+    Triangle([usize; 3], usize, usize, f64),
+    Series(usize, usize, usize, usize, f64, f64, f64),
+}
+#[derive(Default)]
+struct Variable {
+    parts: Vec<Vec<(usize, f64)>>,
+    links: Vec<(Link, f64)>,
+}
+impl Variable {
+    fn add(&mut self, s: &Spec, i: usize, m: usize, v: f64) {
+        if s.properties.contains_key(&m) {
+            self.parts[i].push((m, v));
+        }
+    }
+    fn storage(&self, s: &Spec, i: usize, base: f64, t: f64, old: f64) -> (f64, f64) {
+        let mut mass = base;
+        let mut delta = base * (t - old);
+        for &(m, v) in &self.parts[i] {
+            let p = &s.properties[&m];
+            if let Some(c) = &p.c {
+                let (cp, h) = curve(c, t);
+                mass += v * (p.rho * cp - p.capacity);
+                delta += v * (p.rho * (h - curve(c, old).1) - p.capacity * (t - old));
+            }
+        }
+        (mass, delta)
+    }
+}
+impl Spec {
+    fn scale(&self, m: usize, t: f64) -> f64 {
+        self.properties
+            .get(&m)
+            .and_then(|p| p.k.as_ref().map(|k| curve(k, t).0 / p.base))
+            .unwrap_or(1.)
+    }
+    fn nonlinear(&self) -> bool {
+        !self.properties.is_empty()
+    }
+}
 struct Wall {
+    mat: usize,
+    base_r: f64,
     node: usize,
     law: usize,
     area: f64,
@@ -52,6 +125,8 @@ pub(crate) struct System {
     steps: Vec<f64>,
     past: Vec<Vec<f64>>,
     next: f64,
+    iterations: usize,
+    outside: bool,
 }
 impl Spec {
     fn k(&self, m: usize, d: usize, base: f64) -> f64 {
@@ -163,6 +238,8 @@ impl System {
                         node: node + n * z,
                         law: tag as usize,
                         area: dist(m.points[a], m.points[b]) * dz / 2.,
+                        mat: usize::MAX,
+                        base_r: 0.,
                         resistance: 0.,
                     });
                 }
@@ -180,6 +257,8 @@ impl System {
                                 node: i + n * z,
                                 law: spec.laws.len() - 2 + f,
                                 area,
+                                mat,
+                                base_r: 0.,
                                 resistance: if p.layers == 1
                                     && spec.laws[spec.laws.len() - 2 + f].kind != 1
                                 {
@@ -217,6 +296,10 @@ impl System {
         }
         // §5. Scatter the two directional contributions separately.
         let mut rows = model.rows.clone();
+        let mut variable = Variable {
+            parts: vec![vec![]; rows.len()],
+            ..Default::default()
+        };
         for r in &mut rows {
             r.neighbors.clear();
             r.sum = 0.;
@@ -238,6 +321,10 @@ impl System {
                 for u in 0..3 {
                     let v = (u + 1) % 3;
                     let g = -dz * (k(mat, 0) * b(u) * b(v) + k(mat, 1) * c(u) * c(v)) / (4. * area);
+                    variable.add(&spec, nodes[u], mat, area * dz / 3.);
+                    if spec.properties.contains_key(&mat) {
+                        variable.links.push((Link::Triangle(nodes, u, mat, g), g));
+                    }
                     fem::connect(&mut rows, nodes[u], nodes[v], g);
                     if z > 0
                         && let Some(other) = material(z - 1)
@@ -248,6 +335,22 @@ impl System {
                             } else {
                                 spec.rc(mat, other)
                             };
+                        if spec.properties.contains_key(&mat)
+                            || spec.properties.contains_key(&other)
+                        {
+                            variable.links.push((
+                                Link::Series(
+                                    nodes[u],
+                                    nodes[u] - n,
+                                    mat,
+                                    other,
+                                    1.5 * dz / (area * k(mat, 2)),
+                                    1.5 * dz / (area * k(other, 2)),
+                                    3. * spec.rc(mat, other) / area,
+                                ),
+                                area / (3. * r),
+                            ));
+                        }
                         fem::connect(&mut rows, nodes[u], nodes[u] - n, area / (3. * r));
                     }
                 }
@@ -256,6 +359,7 @@ impl System {
         for &(i, j, area, r) in &spec.joints {
             fem::connect(&mut rows, i, j, area / r.max(1e-12));
         }
+        spec.variable = variable;
         Self::new(
             spec,
             rows,
@@ -345,8 +449,13 @@ impl System {
             steps: vec![],
             past: vec![],
             next: 0.,
+            iterations: 0,
+            outside: false,
         };
-        sys.assemble(0., false);
+        for w in &mut sys.walls {
+            w.base_r = w.resistance;
+        }
+        sys.assemble(0., false, &sys.s.t.clone());
         let limit = sys
             .s
             .rows
@@ -364,7 +473,34 @@ impl System {
         };
         Ok(sys)
     }
-    fn assemble(&mut self, time: f64, before: bool) {
+    fn assemble(&mut self, time: f64, before: bool, t: &[f64]) {
+        let variable = std::mem::take(&mut self.spec.variable.links);
+        let mut links = variable;
+        for (link, prev) in &mut links {
+            let (i, j, g) = match *link {
+                Link::Triangle(nodes, u, m, g) => (
+                    nodes[u],
+                    nodes[(u + 1) % 3],
+                    g * self
+                        .spec
+                        .scale(m, nodes.iter().map(|&i| t[i]).sum::<f64>() / 3.),
+                ),
+                Link::Series(i, j, a, b, x, y, r) => (
+                    i,
+                    j,
+                    1. / (x / self.spec.scale(a, t[i]) + y / self.spec.scale(b, t[j]) + r),
+                ),
+            };
+            let delta = g - *prev;
+            *prev = g;
+            fem::connect(&mut self.s.rows, i, j, delta);
+            self.diagonal[i] += delta;
+            self.diagonal[j] += delta;
+        }
+        self.spec.variable.links = links;
+        for w in &mut self.walls {
+            w.resistance = w.base_r / self.spec.scale(w.mat, t[w.node]);
+        }
         let values: Vec<_> = self.profiles.iter().map(|p| p.at(time, before)).collect();
         for (i, r) in self.s.rows.iter_mut().enumerate() {
             r.source = 0.;
@@ -418,6 +554,18 @@ impl System {
         a
     }
     fn advance(&mut self, instant: Option<f64>) -> bool {
+        for _ in 0..=8 {
+            if self.trial(instant) {
+                return true;
+            }
+            if instant.is_some() || self.s.cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            self.next *= 0.5;
+        }
+        false
+    }
+    fn trial(&mut self, instant: Option<f64>) -> bool {
         let steady = instant.is_some();
         let explicit = !steady && self.spec.settings.order == 0;
         let mut h = self.next;
@@ -434,135 +582,189 @@ impl System {
         let end = instant.unwrap_or(start + h);
         let time = if explicit { start } else { end };
         let before = !explicit && !steady;
-        let a = if steady { vec![0.] } else { self.weights(h) };
-        self.assemble(time, before);
-        let s = &mut self.s;
-        let mut t = s.t.clone();
-        for (i, pin) in self.pins.iter().enumerate() {
-            if let Some(j) = pin {
-                let l = &self.spec.laws[*j];
-                t[i] = l
+        let semi = !steady && self.spec.settings.order == 4;
+        let a = if steady {
+            vec![0.]
+        } else if semi {
+            vec![1. / h, -1. / h]
+        } else {
+            self.weights(h)
+        };
+        let mut t = self.s.t.clone();
+        let nonlinear = self.spec.nonlinear();
+        let mut last = f64::INFINITY;
+        self.iterations = 0;
+        loop {
+            self.iterations += 1;
+            if self.iterations > self.spec.limit || self.s.cancel.load(Ordering::Relaxed) {
+                return false;
+            }
+            self.assemble(time, before, &t);
+            let spec = &self.spec;
+            let energy = |i: usize, v: f64, old: f64| {
+                spec.variable.storage(spec, i, self.capacity[i], v, old)
+            };
+            let s = &mut self.s;
+            for (i, pin) in self.pins.iter().enumerate() {
+                if let Some(j) = pin {
+                    let l = &self.spec.laws[*j];
+                    t[i] = l
+                        .temperature
+                        .as_ref()
+                        .map_or(l.value, |p| p.at(time, before));
+                }
+            }
+            let mut removed = vec![];
+            let mut anchored = false;
+            for (i, r) in s.rows.iter_mut().enumerate() {
+                r.pinned = self.capacity[i] == 0. || self.pins[i].is_some();
+                anchored |= self.pins[i].is_some() || r.sum > self.diagonal[i];
+                let (mass, delta) = energy(i, t[i], s.t[i]);
+                r.mass = mass * a[0];
+                let history: f64 = (2..a.len())
+                    .map(|j| a[j] * energy(i, self.past[j - 2][i], s.t[i]).1)
+                    .sum();
+                s.rhs[i] = if r.pinned {
+                    0.
+                } else {
+                    r.source + r.off(&t) - r.sum * t[i] - history - a[0] * delta
+                };
+                if !explicit {
+                    r.neighbors.retain(|&(j, g)| {
+                        if r.pinned || self.pins[j].is_some() {
+                            removed.push((i, j, g));
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                }
+            }
+            if steady && !anchored {
+                return false;
+            }
+            if explicit {
+                for (i, d) in s.work.iter_mut().enumerate() {
+                    *d = if s.rows[i].pinned {
+                        0.
+                    } else {
+                        let mut delta = s.rhs[i] / s.rows[i].mass;
+                        for _ in 0..32 {
+                            let (mass, dh) = energy(i, s.t[i] + delta, s.t[i]);
+                            let fix = (h * s.rhs[i] - dh) / mass;
+                            delta += fix;
+                            if fix.abs() < spec.tol {
+                                break;
+                            }
+                        }
+                        delta
+                    };
+                }
+            } else {
+                extern "C" fn ignore(_: usize) {}
+                let flag = s.cancel.clone();
+                let ok = if s.method == "CG" {
+                    s.conjugate_gradient(
+                        1.,
+                        Some(&Control {
+                            flag: &flag,
+                            report_fn: ignore,
+                        }),
+                    )
+                } else {
+                    if nonlinear
+                        || self.spec.laws.iter().any(|l| l.film.is_some())
+                        || s.weights.0 != a[0]
+                    {
+                        s.factor = Default::default();
+                    }
+                    s.weights.0 = a[0];
+                    s.work.copy_from_slice(&s.rhs);
+                    s.factor
+                        .solve(&s.rows, 1., &s.method, &mut s.work)
+                        .is_some()
+                };
+                for (i, j, g) in removed {
+                    s.rows[i].neighbors.push((j, g));
+                }
+                if !ok {
+                    return false;
+                }
+            }
+            let norm = s.work.iter().fold(0.0_f64, |m, d| m.max(d.abs()));
+            let iterate = nonlinear && !semi && !explicit && norm > spec.tol;
+            let relax = if norm > last * 0.9 { 0.5 } else { 1. };
+            last = norm;
+            let mut stored = 0.;
+            s.rate = 0.;
+            for (i, &d) in s.work.iter().enumerate() {
+                if !d.is_finite() {
+                    return false;
+                }
+                if s.rows[i].pinned {
+                    continue;
+                }
+                let new = t[i] + if iterate { relax * d } else { d };
+                if !explicit {
+                    t[i] = new;
+                }
+                if iterate {
+                    continue;
+                }
+                stored += a[0] * energy(i, new, s.t[i]).1
+                    + (2..a.len())
+                        .map(|j| a[j] * energy(i, self.past[j - 2][i], s.t[i]).1)
+                        .sum::<f64>();
+                s.rate = s.rate.max((new - s.t[i]).abs() / h);
+            }
+            if iterate {
+                continue;
+            }
+            for w in &self.walls {
+                let l = &self.spec.laws[w.law];
+                let v = l
                     .temperature
                     .as_ref()
                     .map_or(l.value, |p| p.at(time, before));
-            }
-        }
-        let mut removed = vec![];
-        let mut anchored = false;
-        for (i, r) in s.rows.iter_mut().enumerate() {
-            r.pinned = self.capacity[i] == 0. || self.pins[i].is_some();
-            anchored |= self.pins[i].is_some() || r.sum > self.diagonal[i];
-            r.mass = self.capacity[i] * a[0];
-            let history: f64 = (2..a.len())
-                .map(|j| a[j] * (self.past[j - 2][i] - s.t[i]))
-                .sum();
-            s.rhs[i] = if r.pinned {
-                0.
-            } else {
-                r.source + r.off(&t) - r.sum * t[i] - self.capacity[i] * history
-            };
-            if !explicit {
-                r.neighbors.retain(|&(j, g)| {
-                    if r.pinned || self.pins[j].is_some() {
-                        removed.push((i, j, g));
-                        false
-                    } else {
-                        true
-                    }
-                });
-            }
-        }
-        if steady && !anchored {
-            return false;
-        }
-        if explicit {
-            for (i, d) in s.work.iter_mut().enumerate() {
-                *d = if s.rows[i].pinned {
-                    0.
-                } else {
-                    s.rhs[i] / s.rows[i].mass
+                let h = l.film.as_ref().map_or(l.h, |p| p.at(time, before));
+                let g = match l.kind {
+                    1 if w.resistance > 0. => 1. / w.resistance,
+                    2 if h * w.area > 0. => 1. / (w.resistance + 1. / (h * w.area)),
+                    _ => 0.,
                 };
+                let q = l.flux.as_ref().map_or(l.q, |p| p.at(time, before)) * w.area
+                    / if l.total { self.areas[w.law] } else { 1. };
+                *self.balance.entry(l.name.clone()).or_default() += q + g * (v - t[w.node]);
             }
-        } else {
-            extern "C" fn ignore(_: usize) {}
-            let flag = s.cancel.clone();
-            let ok = if s.method == "CG" {
-                s.conjugate_gradient(
-                    1.,
-                    Some(&Control {
-                        flag: &flag,
-                        report_fn: ignore,
-                    }),
-                )
-            } else {
-                if self.spec.laws.iter().any(|l| l.film.is_some()) || s.weights.0 != a[0] {
-                    s.factor = Default::default();
+            for (i, pin) in self.pins.iter().enumerate() {
+                if let Some(j) = pin {
+                    let r = &s.rows[i];
+                    *self
+                        .balance
+                        .entry(self.spec.laws[*j].name.clone())
+                        .or_default() += r.sum * t[i] - r.off(&t) - r.source;
                 }
-                s.weights.0 = a[0];
-                s.work.copy_from_slice(&s.rhs);
-                s.factor
-                    .solve(&s.rows, 1., &s.method, &mut s.work)
-                    .is_some()
-            };
-            for (i, j, g) in removed {
-                s.rows[i].neighbors.push((j, g));
             }
-            if !ok {
-                return false;
-            }
-        }
-        let mut stored = 0.;
-        s.rate = 0.;
-        for (i, d) in s.work.iter().enumerate() {
-            if !d.is_finite() {
-                return false;
-            }
-            if !s.rows[i].pinned {
-                stored += self.capacity[i]
-                    * (a[0] * d
-                        + (2..a.len())
-                            .map(|j| a[j] * (self.past[j - 2][i] - s.t[i]))
-                            .sum::<f64>());
-                s.rate = s.rate.max(d.abs() / h);
-                if !explicit {
+            self.balance.insert("Stored".into(), stored);
+            if explicit {
+                for (i, d) in s.work.iter().enumerate() {
                     t[i] += d;
                 }
             }
-        }
-        for w in &self.walls {
-            let l = &self.spec.laws[w.law];
-            let v = l
-                .temperature
-                .as_ref()
-                .map_or(l.value, |p| p.at(time, before));
-            let h = l.film.as_ref().map_or(l.h, |p| p.at(time, before));
-            let g = match l.kind {
-                1 if w.resistance > 0. => 1. / w.resistance,
-                2 if h * w.area > 0. => 1. / (w.resistance + 1. / (h * w.area)),
-                _ => 0.,
-            };
-            let q = l.flux.as_ref().map_or(l.q, |p| p.at(time, before)) * w.area
-                / if l.total { self.areas[w.law] } else { 1. };
-            *self.balance.entry(l.name.clone()).or_default() += q + g * (v - t[w.node]);
-        }
-        for (i, pin) in self.pins.iter().enumerate() {
-            if let Some(j) = pin {
-                let r = &s.rows[i];
-                *self
-                    .balance
-                    .entry(self.spec.laws[*j].name.clone())
-                    .or_default() += r.sum * t[i] - r.off(&t) - r.source;
+            if t.iter().any(|v| !v.is_finite()) {
+                return false;
             }
-        }
-        self.balance.insert("Stored".into(), stored);
-        if explicit {
-            for (i, d) in s.work.iter().enumerate() {
-                t[i] += d;
+            for (i, parts) in spec.variable.parts.iter().enumerate() {
+                for &(m, _) in parts {
+                    let p = &spec.properties[&m];
+                    for rows in [&p.k, &p.c].into_iter().flatten() {
+                        self.outside |= t[i] < rows[0][0] || t[i] > rows.last().unwrap()[0];
+                    }
+                }
             }
+            break;
         }
-        if t.iter().any(|v| !v.is_finite()) {
-            return false;
-        }
+        let s = &mut self.s;
         self.past.insert(0, std::mem::replace(&mut s.t, t));
         self.past.truncate(2);
         self.steps.insert(0, h);
@@ -592,7 +794,7 @@ struct Cells {
     sources: Vec<(i32, f64, bool, Option<Profile>)>,
 }
 impl Cells {
-    fn build(self) -> Option<System> {
+    fn build(mut self) -> Option<System> {
         let projection: BTreeMap<_, _> = self
             .projection
             .unwrap_or_default()
@@ -605,6 +807,10 @@ impl Cells {
         if n != self.ids.len() {
             return None;
         }
+        let mut variable = Variable {
+            parts: vec![vec![]; n],
+            ..Default::default()
+        };
         let mut rows = vec![Cell::default(); n];
         let mut walls = vec![];
         let mut heat = vec![];
@@ -615,6 +821,7 @@ impl Cells {
                 continue;
             }
             let (v, areas) = d.metric(i % nx);
+            variable.add(&self.spec, i, self.ids[i], v);
             rows[i].mass = c * v;
             for (dir, area) in areas.into_iter().enumerate() {
                 if area == 0. {
@@ -640,6 +847,8 @@ impl Cells {
                             node: i,
                             law: dir,
                             area,
+                            mat: self.ids[i],
+                            base_r: 0.,
                             resistance: half(k, !low),
                         });
                     }
@@ -664,6 +873,20 @@ impl Cells {
                         let f = projection.get(&(i, dir)).copied().unwrap_or(1.);
                         if rc == 0. || f > 0. {
                             let r = if rc == 0. { 0. } else { rc / (f * area) };
+                            if self.spec.nonlinear() {
+                                variable.links.push((
+                                    Link::Series(
+                                        i,
+                                        j,
+                                        self.ids[i],
+                                        self.ids[j],
+                                        half(k, true),
+                                        half(other, false),
+                                        r,
+                                    ),
+                                    1. / (half(k, true) + r + half(other, false)),
+                                ));
+                            }
                             fem::connect(
                                 &mut rows,
                                 i,
@@ -682,6 +905,8 @@ impl Cells {
                     node: i,
                     law,
                     area: area * f,
+                    mat: self.ids[i],
+                    base_r: 0.,
                     resistance: d.dx
                         / (2.
                             * self
@@ -744,6 +969,7 @@ impl Cells {
                 });
             }
         }
+        self.spec.variable = variable;
         System::new(self.spec, rows, walls, heat, profiles, d.dims).ok()
     }
 }
@@ -774,6 +1000,8 @@ unsafe extern "C" fn hs_advance(
         *state = x.s.time;
         *state.add(1) = x.s.rate;
         *state.add(2) = x.next;
+        *state.add(3) = x.iterations as f64;
+        *state.add(4) = x.outside as i32 as f64;
         true
     })
     .unwrap_or(false)

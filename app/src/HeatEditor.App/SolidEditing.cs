@@ -46,7 +46,7 @@ sealed partial class SolidWindow
         initial=Input("startTemp",model.Initial);
         end=Input("end3",saved==null?10:model.Options.FinalTime);
         var advanced=new StackPanel {Spacing=7};
-        scheme=Select("integration",new[]{"explicit","implicit","bdf2","bdf3"}.Select(L).ToArray(),(int)model.Options.Scheme,advanced);
+        scheme=Select("integration",(model.Physics?.Nonlinear==true?new[]{"explicit","implicit","bdf2","bdf3","semi5"}:new[]{"explicit","implicit","bdf2","bdf3"}).Select(L).ToArray(),(int)model.Options.Scheme,advanced);
         method=Select("linear",[L("automatic"),L("cholesky"),L("cg"),"LU","QR"],(int)model.Options.Method,advanced);
         method.IsEnabled=scheme.SelectedIndex!=0;
         scheme.SelectionChanged+=(_,_)=>method.IsEnabled=scheme.SelectedIndex!=0;

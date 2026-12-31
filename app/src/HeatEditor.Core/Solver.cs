@@ -7,6 +7,7 @@ namespace HeatEditor.Core;
 public record Frame(double Time, double Rate, double[] Temperature, double[] Flux,
     bool Steady, bool AtEnd, double Dt, string? Error = null)
 {
+    public int Iterations {get;init;}
     public bool OutsideRange { get; init; }
     public int Factorizations { get; init; }
     public double PeakLocalError { get; init; }

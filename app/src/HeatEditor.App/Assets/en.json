@@ -1,4 +1,6 @@
 {
+  "semi5": "Semi-implicit Euler",
+  "semiHint5": "One solve with properties frozen at the start. Variable heat capacity can cause energy drift.",
   "axes5": "Conductivity axes follow the domain, including for rotated shapes.",
   "physics5": "Thermal conditions…",
   "surface5": "Surface",

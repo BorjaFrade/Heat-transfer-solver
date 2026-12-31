@@ -108,4 +108,36 @@ public class PhysicsTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.Equal(25,a,8);Assert.Equal(5,b,8);Assert.Equal(a,c,8);
         Assert.Throws<InvalidDataException>(()=>new ThermalPhysics([],Axes:new(){[0]=[1,2,3]}).Validate(Bar() with{Options=new(){Geometry=GeometryKind.Sphere}}));
     }
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(.01)]
+    public void Enthalpy(double dt)
+    {
+        var p=Bar(1);
+        p=p with{Sources=[new(7854*4000,Region:-1)],Physics=new([],Properties:new(){[0]=new(C:[[0,400],[200,800]])}),
+            Options=p.Options with{Dt=dt}};
+        var f=Run(p);
+        double exact=Sqrt(220*220+80000)-200;
+        log.WriteLine($"Enthalpy dt {dt} error {f.Temperature[0]-exact:E5}");
+        Assert.Equal(exact,f.Temperature[0],8);
+        Assert.Equal(7854*4000,f.Balance["Stored"],2);
+        var semi=Run(p with{Options=p.Options with{Scheme=Integrator.SemiImplicit}});
+        Assert.True(semi.Balance["Stored"]>7854*4000);
+        var bad=p with{Physics=p.Physics! with{IterationLimit=1}};
+        Assert.Contains("did not converge",Assert.Throws<ArithmeticException>(()=>Run(bad)).Message);
+    }
+    [Fact]
+    public void Kirchhoff()
+    {
+        double Error(int n){
+            var p=Bar(n);
+            p.Edges[0]=new(Kind.Temperature,100);p.Edges[1]=new(Kind.Temperature,0);
+            var f=Equilibrium.Solve(p with{Physics=new([],Properties:new(){[0]=new(K:[[0,10],[100,20]])})});
+            double err=f.Temperature.Select((v,i)=>Abs(v-(Sqrt(10000+30000*(1-(i+.5)/n))-100))).Max();
+            log.WriteLine($"Kirchhoff n={n} Linf {err:E4} flux {f.Balance.Values.Max():G12}");
+            Assert.True(Abs(f.Balance.Values.Max()/15000-1)<.01);
+            return err;
+        }
+        Assert.InRange(Error(20)/Error(40),3.5,4.5);
+    }
 }

@@ -213,7 +213,7 @@ public sealed class PlanarSolver : IThermalSolver
             materials = Enumerable.Range(0,5+p.Extra.Length).Select(i=>(Material)i).Select(m => m == Material.Custom && p.Custom == null ? new double[] { 0, 0 } : new[] { p.Conductivity(m), p.Capacity(m) }),
             sides = keys.Select(k => new object[] { Condition(p.Get(k)), p.Get(k).Total }),
             faces = new[] { 4, 5 }.Select(i => Condition(p.Edges.ElementAtOrDefault(i) ?? new Edge())),
-            settings = new { order = (int)opt.Scheme, dt = opt.Dt, end = opt.FinalTime, method = opt.Method.ToString(), accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 } }
+            settings = new { order = opt.Scheme==Integrator.SemiImplicit?1:(int)opt.Scheme, dt = opt.Dt, end = opt.FinalTime, method = opt.Method.ToString(), accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 } }
         });
         var flag = PlanarHandle.hs_flag();
         var watch = cancel.Register(() => PlanarHandle.hs_cancel(flag));

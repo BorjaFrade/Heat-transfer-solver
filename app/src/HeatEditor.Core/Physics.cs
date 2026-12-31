@@ -4,17 +4,27 @@ using System.Text.Json;
 
 namespace HeatEditor.Core;
 
+public record ThermalProperty(double[][]? K=null,double[][]? C=null);
 public record Contact(int A,int B,double Resistance);
 public record BoundaryLaw(int Index, Variation? Temperature = null, Variation? Film = null, Variation? Flux = null);
 public record ThermalPhysics(BoundaryLaw[] Boundaries, double? Instant = null,
-    Dictionary<int,Variation>? Generation = null, Dictionary<int,Variation>? Fixed = null, Contact[]? Contacts=null, Dictionary<int,double[]>? Axes=null)
+    Dictionary<int,Variation>? Generation = null, Dictionary<int,Variation>? Fixed = null, Contact[]? Contacts=null, Dictionary<int,double[]>? Axes=null,
+    Dictionary<int,ThermalProperty>? Properties=null,double Tolerance=1e-9,int IterationLimit=80)
 {
+    [System.Text.Json.Serialization.JsonIgnore] public bool Nonlinear=>Properties?.Count>0;
     public IEnumerable<Variation> Tables() => Boundaries.SelectMany(b => new[] { b.Temperature, b.Film, b.Flux })
         .OfType<Variation>().Concat(Generation?.Values.AsEnumerable() ?? []).Concat(Fixed?.Values.AsEnumerable() ?? []);
 
     public void Validate(Plate p)
     {
         var edges = p.PhysicsEdges();
+        static bool Invalid(double[][]? rows)=>rows!=null&&(rows.Length is 0 or >10000 ||
+            rows.Any(r=>r is not {Length:2}||!(r[0]>=-273.15&&double.IsFinite(r[0])&&r[1]>0&&double.IsFinite(r[1])))||
+            rows.Zip(rows.Skip(1)).Any(pair=>pair.First[0]>=pair.Second[0]));
+        if(!(Tolerance>0&&Tolerance<=1)||IterationLimit is <1 or >1000||
+            Properties?.Any(k=>k.Value==null||k.Value.K==null&&k.Value.C==null||Invalid(k.Value.K)||Invalid(k.Value.C))==true)
+            throw new InvalidDataException("Invalid material table or iteration controls.");
+        foreach(var m in Properties?.Keys.AsEnumerable()??[])_=p.Spec((Material)m);
         int max=p.Imported?.File.Bodies.Length??(5+p.Extra.Length);
         if (Axes is {Count:>0} && (p.Options.Geometry is GeometryKind.Cylinder or GeometryKind.Sphere ||
             Axes.Any(a=>a.Key<0||a.Key==3||a.Key>=5+p.Extra.Length||a.Value is not {Length:3}||a.Value.Any(k=>!(k>0&&double.IsFinite(k))))))
@@ -42,6 +52,10 @@ public partial record Plate
     {
         var o=Options;
         return new {
+            properties=(Physics!.Properties??[]).ToDictionary(x=>x.Key,x=>{
+                var m=(Material)x.Key;
+                return new{k=x.Value.K,c=x.Value.C,rho=Spec(m).Density,capacity=Capacity(m),@base=Conductivity(m)};
+            }),tol=Physics.Tolerance,limit=Physics.IterationLimit,
             initial=Initial,axes=Physics!.Axes??[],contacts=(Physics!.Contacts??[]).Where(c=>c.Resistance>0).Select(c=>new object[]{c.A,c.B,c.Resistance}),
             settings=new {order=(int)o.Scheme,dt=o.Dt,end=o.FinalTime,method=o.Method.ToString(),accuracy=.1},
             points=Points.Select((pt,i)=>new object?[]{Index(pt.Position),pt.Temperature,Physics!.Fixed?.GetValueOrDefault(i)?.Wire(0)}),
@@ -122,14 +136,15 @@ internal sealed class PhysicsSolver : IThermalSolver
         flag=PlanarHandle.hs_flag();watch=token.Register(()=>PlanarHandle.hs_cancel(flag));
         StepSize=p.Options.Dt;
     }
+    readonly double[] state=new double[5];
     public void Step()=>Advance(-1);
     internal void Advance(double instant)
     {
         token.ThrowIfCancellationRequested();
-        var state=new double[3];
+
         if(!PhysicsHandle.hs_advance(handle,flag,instant,state)){
             token.ThrowIfCancellationRequested();
-            throw new ArithmeticException("Thermal solve failed. Check boundary conditions and reduce the time step.");
+            throw new ArithmeticException("Thermal solve did not converge. Check the boundary conditions, reduce the time step or increase the iteration limit.");
         }
         StepSize=state[0]-Time;Time=state[0];Rate=state[1];
     }
@@ -141,7 +156,7 @@ internal sealed class PhysicsSolver : IThermalSolver
         var bytes=new byte[size];
         if(size==0||PhysicsHandle.hs_result(handle,field,n,bytes,size)!=size)throw new InvalidDataException("Invalid field.");
         var balance=JsonSerializer.Deserialize<Dictionary<string,double>>(bytes)!;
-        return new(Time,Rate,field,Enumerable.Range(0,6).Select(i=>balance.GetValueOrDefault($"End({i})")).ToArray(),Steady,End,StepSize){Grid=Grid,Balance=balance};
+        return new(Time,Rate,field,Enumerable.Range(0,6).Select(i=>balance.GetValueOrDefault($"End({i})")).ToArray(),Steady,End,StepSize){Grid=Grid,Balance=balance,Iterations=(int)state[3],OutsideRange=state[4]>0};
     }
     public void Dispose(){watch.Dispose();flag.Dispose();handle.Dispose();}
 }
