@@ -261,15 +261,7 @@ public partial class EditorWindow
         if (vm.Frame is not { } f) return;
         var factor = vm.Model.PerMetre ? 1000 / vm.Model.ThicknessMm : 1;
         string unit = vm.Model.PerMetre ? "W/m" : "W";
-        string Name(string name)
-        {
-            if (name.StartsWith("Side(") && int.TryParse(name[5..^1], out int index) && f.Grid != null)
-            {
-                var k = f.Grid.Keys[index]; return $"{L("side")} {k.Shape + 1} / {k.Index + 1}.{k.Part + 1}";
-            }
-            return name;
-        }
-        rates.Text = string.Join("\n", f.Balance.Select(kv => $"{Name(kv.Key)}   {factor * kv.Value:G6} {unit}"));
+        rates.Text = string.Join("\n", f.Balance.Select(kv => $"{vm.Model.PortTitle(kv.Key)}   {factor * kv.Value:G6} {unit}"));
         if(vm.Model.Physics!=null) rates.Text+=$"\nΔQ   {factor*(f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored")):G6} {unit}";
     }
     int openSource = -1;

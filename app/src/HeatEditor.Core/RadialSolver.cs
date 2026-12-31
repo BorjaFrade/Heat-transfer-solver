@@ -178,7 +178,7 @@ public sealed class RadialSolver : IThermalSolver
     {
         int n = t.Length;
         double dx = line.Dx, inner = shells.Inner;
-        double[] k = Enumerable.Range(0, n).Select(i => line.Conductivity(line.At(line.Center(i).X, .5))).ToArray();
+        double[] k = Enumerable.Range(0, n).Select(i => line.Conductivity(line.At(line.Center(i).X, .5), 0, t[i])).ToArray();
         double Face(int i) => inner + i * dx;
         double Middle(int i) => inner + (i + .5) * dx;
         double Wall(int cell, Edge e, double r)

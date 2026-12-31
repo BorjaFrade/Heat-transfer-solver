@@ -151,8 +151,9 @@ sealed partial class PlateView
         {
             var f = g.Triangles[i]; if (g.MaterialAt(f,vm.SliceIndex)<0) continue; var u = q[f[1]] - q[f[0]]; var v = q[f[2]] - q[f[0]];
             double a = values[offset + f[1]] - values[offset + f[0]], b = values[offset + f[2]] - values[offset + f[0]];
-            double factor = -1000 * p.Conductivity((Material)g.MaterialAt(f,vm.SliceIndex)) / (u.X * v.Y - u.Y * v.X);
-            flux[i] = new((float)(factor * (a * v.Y - b * u.Y)), (float)(factor * (b * u.X - a * v.X)));
+            double mean = (values[offset + f[0]] + values[offset + f[1]] + values[offset + f[2]]) / 3, factor = -1000 / (u.X * v.Y - u.Y * v.X);
+            var material = (Material)g.MaterialAt(f,vm.SliceIndex);
+            flux[i] = new((float)(factor * p.Conductivity(material, 0, mean) * (a * v.Y - b * u.Y)), (float)(factor * p.Conductivity(material, 1, mean) * (b * u.X - a * v.X)));
             peak = Math.Max(peak, flux[i].Length);
         }
         using var fill = new SKPaint { BlendMode = SKBlendMode.SrcOver };
