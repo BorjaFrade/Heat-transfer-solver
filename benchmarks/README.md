@@ -36,8 +36,9 @@ Save them on each computer you use, when you release a version or after an impro
 python3 benchmarks/benchmark.py --save
 ```
 
-This runs each case ten times, writes a file in `results` and updates the tables below.
-Commit both. If a value got worse, the command refuses to save it until you say why.
+This runs each case ten times, writes a file in `results` and updates the tables below and
+the appendix of the [user guide](../guide/user-guide.pdf). Rebuild the PDF and commit
+everything. If a value got worse, the command refuses to save it until you say why.
 
 ```bash
 python3 benchmarks/benchmark.py --save --reason "Higher accuracy needs a second solve"

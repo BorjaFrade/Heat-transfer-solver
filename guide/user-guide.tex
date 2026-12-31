@@ -1408,7 +1408,7 @@ Message & What to do\\\midrule
 
 \section{Common questions}
 \textbf{The run takes too long.} Check the number of nodes in the settings. Use \ui{Coarse} while you prepare the case. Use BDF2 with automatic steps. If you only need the final state, choose
-\ui{Steady state}. In a 3D solid, double the cell size: it has eight times fewer cells.
+\ui{Steady state}. In a 3D solid, double the cell size: it has eight times fewer cells. Appendix~\ref{ap:performance} has reference times.
 
 \textbf{Nothing changes when I press Simulate.} Every surface is insulated and there are no sources, or all the conditions have the initial temperature.
 
@@ -1634,6 +1634,19 @@ Glass, concrete, brick & 0.9 to 0.95\\
 \end{tabular}
 \end{center}
 Almost everything that is not a shiny metal has an emissivity near 0.9, whatever its colour. A shiny metal radiates little until it gets dirty or rusty.
+
+\chapter{Performance}\label{ap:performance}
+These tables help you estimate how long a case takes and how much memory it needs. The console program solves each case in its own process, without a window or
+files with results. The desktop program needs more memory, because it also keeps the fields for playback.
+\begin{itemize}
+ \item \textbf{Temperatures} is the number of unknowns: nodes in a plate or block and cells in a solid.
+ \item \textbf{Time} is what you wait. \textbf{CPU} adds the work of all the cores, so it is larger when several work at once.
+ \item \textbf{Memory} is the largest amount in use. An empty case already needs about 60\,MB and 0.1\,s to start.
+ \item The first cases are the examples of HeatSim. Those that start with \emph{fine} use a finer mesh, and \emph{solid} is the heat sink of chapter~\ref{ch:solid} during its first second.
+\end{itemize}
+Another computer gives other times, but the proportions between cases are similar. Blocks and solids use several cores. Plates mostly use one. Radiation and variable properties cost more, because each step
+needs several iterations.
+\input{performance}
 
 \chapter{Glossary}
 \begin{description}[style=nextline]

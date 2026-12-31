@@ -122,7 +122,7 @@ def show(now, before):
 
 
 def tables():
-    text = []
+    text, latex = [], []
     for file in sorted(RESULTS.glob("*.json")):
         data = json.loads(file.read_text("utf-8"))
         m, versions = data["machine"], data["versions"]
@@ -141,6 +141,13 @@ def tables():
                 row += [f"{c['time_s']:.2f}", f"{c['cpu_s']:.2f}", f"{c['memory_mb']:.0f}", f"{c['steps']:,}"] if c else [""] * 4
             text.append("| " + " | ".join(row) + " |")
         text.append("")
+        v = versions[shown[0]]
+        latex += [rf"\section{{{m['chip']}, {m['cores']} cores, {m['system']}}}",
+                  f"HeatSim {shown[0]}, {v['date']}. Median of {v['repeats']} runs.", "", r"\begin{center}\small", r"\begin{tabular}{lrrrrr}", r"\toprule",
+                  r"Case & Temperatures & Steps & Time [s] & CPU [s] & Memory [MB]\\\midrule",
+                  *(f"{n} & {c['values']:,} & {c['steps']:,} & {c['time_s']:.2f} & {c['cpu_s']:.2f} & {c['memory_mb']:.0f}\\\\" for n, c in v["cases"].items()),
+                  r"\bottomrule", r"\end{tabular}", r"\end{center}"]
+    (ROOT / "guide/performance.tex").write_text("% Written by benchmarks/benchmark.py --save\n" + "\n".join(latex) + "\n", "utf-8")
     readme = HERE / "README.md"
     start, end = "<!-- results -->\n", "<!-- end -->"
     old = readme.read_text("utf-8")
