@@ -278,10 +278,10 @@ sealed class SettingsWindow : Window
         bool fixedStep = mode.SelectedIndex == 1;
         fields[step].IsVisible = fixedStep;
         var integrator = (Integrator)scheme.SelectedIndex;
-        precision.IsEnabled = !fixedStep && integrator != Integrator.Explicit;
+        precision.IsEnabled = !fixedStep;
         hints[precision].Text = precision.IsEnabled
             ? L("precisionHint") + new[] { " 0.5", " 0.1", " 0.02" }[precision.SelectedIndex] + " °C"
-            : L(fixedStep ? "fixedAccuracy" : "stableStepHint");
+            : L("fixedAccuracy");
         hints[scheme].Text = L(new[] { "feHint", "beHint", "bdf2Hint", "bdf3Hint", "semiHint5" }[(int)integrator]);
         hints[mode].Text = L(fixedStep ? "manualHint" : integrator == Integrator.Explicit ? "stableStepHint" : "stepHint");
         method.IsEnabled = integrator != Integrator.Explicit;
