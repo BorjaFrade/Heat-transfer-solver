@@ -887,13 +887,26 @@ impl System {
                 h = h.min(p.stride(start));
             }
         }
+        // Rounding can leave a sliver before the end or a corner of a table.
+        // Take it with this step and arrive at the exact time.
+        let mut stop = None;
+        if !steady {
+            let corners = self.profiles.iter().map(|p| p.next(start));
+            let last = (self.s.end > 0.).then_some(self.s.end);
+            stop = corners
+                .chain(last)
+                .find(|s| (s - start - h).abs() <= 1e-9 * h.max(1e-6 * s.min(1e10)));
+            if let Some(s) = stop {
+                h = s - start;
+            }
+        }
         if !steady && start + h <= start {
             return false;
         }
         if !steady && self.spec.settings.order == 3 && self.steps.len() < 2 {
             return self.startup(h);
         }
-        let end = instant.unwrap_or(start + h);
+        let end = instant.or(stop).unwrap_or(start + h);
         let time = if explicit { start } else { end };
         let before = !explicit && !steady;
         let semi = !steady && self.spec.settings.order == 4;
