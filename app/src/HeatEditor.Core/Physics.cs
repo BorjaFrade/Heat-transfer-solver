@@ -1,0 +1,140 @@
+using Microsoft.Win32.SafeHandles;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+namespace HeatEditor.Core;
+
+public record BoundaryLaw(int Index, Variation? Temperature = null, Variation? Film = null, Variation? Flux = null);
+public record ThermalPhysics(BoundaryLaw[] Boundaries, double? Instant = null,
+    Dictionary<int,Variation>? Generation = null, Dictionary<int,Variation>? Fixed = null)
+{
+    public IEnumerable<Variation> Tables() => Boundaries.SelectMany(b => new[] { b.Temperature, b.Film, b.Flux })
+        .OfType<Variation>().Concat(Generation?.Values.AsEnumerable() ?? []).Concat(Fixed?.Values.AsEnumerable() ?? []);
+
+    public void Validate(Plate p)
+    {
+        var edges = p.PhysicsEdges();
+        if (Boundaries == null || Boundaries.Any(b => b == null || b.Index < 0 || b.Index >= edges.Length)
+            || Boundaries.Select(b => b.Index).Distinct().Count() != Boundaries.Length || Instant < 0
+            || Tables().Any(v => v == null || v.Type != VariationKind.Table || !v.Valid)
+            || Boundaries.Any(b => b.Temperature?.Points!.Any(r=>r[1]<-273.15)==true ||
+                b.Film?.Points!.Any(r=>r[1]<0)==true)
+            || Fixed?.Any(k => k.Key<0 || k.Key>=p.Points.Length || k.Value.Points!.Any(r=>r[1]<-273.15))==true
+            || Generation?.Keys.Any(i=>i<0 || i>=(p.Imported?.File.Bodies.Length??0))==true)
+            throw new InvalidDataException("Invalid boundary or time table.");
+    }
+}
+public partial record Plate
+{
+    public ThermalPhysics? Physics { get; init; }
+    public Edge[] PhysicsEdges() => Imported?.File.Boundaries ?? (OneDimensional ? Edges.Take(2).ToArray() :
+        Enumerable.Range(-1,Shapes.Length+1).SelectMany(Keys).Select(Get)
+        .Concat(new[]{4,5}.Select(i=>Edges.ElementAtOrDefault(i)??new())).ToArray());
+
+    internal object PhysicsWire(Edge[] edges)
+    {
+        var o=Options;
+        return new {
+            initial=Initial,
+            settings=new {order=(int)o.Scheme,dt=o.Dt,end=o.FinalTime,method=o.Method.ToString(),accuracy=.1},
+            points=Points.Select((pt,i)=>new object?[]{Index(pt.Position),pt.Temperature,Physics!.Fixed?.GetValueOrDefault(i)?.Wire(0)}),
+            laws=edges.Select((e,i)=>{
+                var b=Physics!.Boundaries.FirstOrDefault(b=>b.Index==i);
+                string name=Imported!=null?$"Zone({i})":OneDimensional?$"End({i})":i<edges.Length-2?$"Side({i})":$"Face({i-edges.Length+2})";
+                return new {name,kind=(int)e.Type,value=e.Value,h=e.H,q=e.Heat,total=e.Total,
+                    temperature=b?.Temperature?.Wire(0),film=b?.Film?.Wire(0),flux=b?.Flux?.Wire(0)};
+            })
+        };
+    }
+}
+
+internal sealed class PhysicsHandle : SafeHandleZeroOrMinusOneIsInvalid
+{
+    public PhysicsHandle() : base(true) {}
+    const string Lib="heat_solver_rs";
+    [DllImport(Lib)] internal static extern PhysicsHandle hs_take_system(PlanarHandle mesh);
+    [DllImport(Lib)] internal static extern PhysicsHandle hs_system(byte[] input,nuint length);
+    [DllImport(Lib)][return:MarshalAs(UnmanagedType.I1)]
+    internal static extern bool hs_advance(PhysicsHandle h,PlanarHandle.Flag flag,double instant,[Out] double[] state);
+    [DllImport(Lib)] internal static extern nuint hs_result(PhysicsHandle h,[Out] double[] field,nuint count,[Out] byte[]? data,nuint size);
+    [DllImport(Lib)] static extern void hs_drop_system(IntPtr h);
+    protected override bool ReleaseHandle(){hs_drop_system(handle);return true;}
+}
+
+internal sealed class PhysicsSolver : IThermalSolver
+{
+    readonly Plate p;
+    readonly PhysicsHandle handle;
+    readonly PlanarHandle.Flag flag;
+    readonly CancellationTokenRegistration watch;
+    readonly CancellationToken token;
+    public GridData? Grid {get;}
+    public double Time {get;private set;}
+    public double Rate {get;private set;}=double.PositiveInfinity;
+    public double StepSize {get;private set;}
+    bool Steady=>Rate<p.Options.SteadyTolerance && p.Settled(Time);
+    bool End=>p.Options.FinalTime>0 && Time>=p.Options.FinalTime;
+    public bool Finished=>Steady||End;
+    public PhysicsSolver(Plate plate,CancellationToken cancel)
+    {
+        p=plate; token=cancel;
+        p.Physics!.Validate(p);
+        p.Options.Validate(p);
+        if (!p.UsesCells)
+        {
+            using var mesh=new PlanarSolver(p,cancel);
+            Grid=mesh.Grid;
+            handle=PhysicsHandle.hs_take_system(mesh.Handle);
+        }
+        else
+        {
+            var o=p.Options;
+            var ids=new int[p.Count];var regions=new int[p.Count];
+            for(int i=0;i<ids.Length;i++)
+            {
+                if(i%1024==0) token.ThrowIfCancellationRequested();
+                var q=p.Center(i);
+                ids[i]=(int)(p.Imported?.At(i)??p.At(q.X,q.Y));
+                regions[i]=p.Imported?.Grid.Cells[i]??(p.Hit(q.X,q.Y)+1);
+            }
+            var data=JsonSerializer.SerializeToUtf8Bytes(new {
+                spec=p.PhysicsWire(p.PhysicsEdges()),ids,regions,
+                materials=Enumerable.Range(0,5+p.Extra.Length).Select(i=>(Material)i)
+                    .Select(m=>m==Material.Custom&&p.Custom==null?new double[]{0,0}:new[]{p.Conductivity(m),p.Capacity(m)}),
+                sources=p.Imported is {} solid ? solid.File.WattsPerM3.Select((w,i)=>new object?[]{i,w,false,p.Physics.Generation?.GetValueOrDefault(i)?.Wire(w)})
+                    :p.Sources.Select(l=>new object?[]{l.Region==-1?-1:l.Region+1,l.Power,l.Total,l.Variation?.Wire(l.Power)}),
+                input=new {surface=p.Imported?.Loads(p),dims=new[]{p.Nx,p.Ny,p.Nz},dx=p.Dx/1000,
+                    spacing=p.BarAreaMm2 is double area?new[]{p.Dx/1000,p.Height/1000,area/p.Height/1000}:
+                        p.Imported!=null?new[]{p.Dx/1000,p.Dy/1000,p.Dz/1000}:null,
+                    geometry=o.Geometry.ToString(),radius=o.InnerRadius/1000,edges=Array.Empty<int>(),
+                    dt=o.Dt,end=o.FinalTime,order=(int)o.Scheme,accuracy=.1,method=o.Method.ToString()}
+            });
+            handle=PhysicsHandle.hs_system(data,(nuint)data.Length);
+        }
+        if(handle.IsInvalid) throw new InvalidDataException("Cannot assemble thermal model.");
+        flag=PlanarHandle.hs_flag();watch=token.Register(()=>PlanarHandle.hs_cancel(flag));
+        StepSize=p.Options.Dt;
+    }
+    public void Step()=>Advance(-1);
+    internal void Advance(double instant)
+    {
+        token.ThrowIfCancellationRequested();
+        var state=new double[3];
+        if(!PhysicsHandle.hs_advance(handle,flag,instant,state)){
+            token.ThrowIfCancellationRequested();
+            throw new ArithmeticException("Thermal solve failed. Check boundary conditions and reduce the time step.");
+        }
+        StepSize=state[0]-Time;Time=state[0];Rate=state[1];
+    }
+    public Frame Snapshot()
+    {
+        var field=new double[Grid==null?p.Count:Grid.Points.Length*p.Nz];
+        var n=(nuint)field.Length;
+        var size=PhysicsHandle.hs_result(handle,field,n,null,0);
+        var bytes=new byte[size];
+        if(size==0||PhysicsHandle.hs_result(handle,field,n,bytes,size)!=size)throw new InvalidDataException("Invalid field.");
+        var balance=JsonSerializer.Deserialize<Dictionary<string,double>>(bytes)!;
+        return new(Time,Rate,field,Enumerable.Range(0,6).Select(i=>balance.GetValueOrDefault($"End({i})")).ToArray(),Steady,End,StepSize){Grid=Grid,Balance=balance};
+    }
+    public void Dispose(){watch.Dispose();flag.Dispose();handle.Dispose();}
+}

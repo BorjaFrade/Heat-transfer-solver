@@ -303,7 +303,7 @@ public partial class EditorWindow
         fields.Children.Add(Stack(Note(L("overTime")), choice));
         if (v == null) return;
         fields.Children.Add(new PowerCurve(l, units));
-        if (v.Type == VariationKind.Table) { TableFields(fields, l, units, Change); return; }
+        if (v.Type == VariationKind.Table) { TableFields(this, fields, l, units, Change); return; }
         void Time(string key, double value, Func<double, Variation> next, double min, double max = 1e10) =>
             fields.Children.Add(ValueBox(key, value, "s", x => Change(l with { Variation = next(x) }), min, max));
         fields.Children.Add(ValueBox("lowPower", v.Low, units, x => Change(l with { Variation = v with { Low = x } })));
@@ -312,7 +312,7 @@ public partial class EditorWindow
             v.Type == VariationKind.Pulses ? v.On * (1 + 1e-9) : 1e-6);
         Time("startTime", v.Start, x => v with { Start = x }, 0);
     }
-    void TableFields(StackPanel fields, Source l, string units, Action<Source> change)
+    internal static void TableFields(Window owner, StackPanel fields, Source l, string units, Action<Source> change)
     {
         var v = l.Variation!;
         string Format(double x) => x.ToString("R", CultureInfo.InvariantCulture);
@@ -336,7 +336,7 @@ public partial class EditorWindow
             try
             {
                 var type = new Avalonia.Platform.Storage.FilePickerFileType("CSV, TXT, JSON") { Patterns = ["*.csv", "*.txt", "*.json"] };
-                using var file = (await StorageProvider.OpenFilePickerAsync(new() { Title = L("loadTable"), FileTypeFilter = [type] })).FirstOrDefault();
+                using var file = (await owner.StorageProvider.OpenFilePickerAsync(new() { Title = L("loadTable"), FileTypeFilter = [type] })).FirstOrDefault();
                 if (file == null) return;
                 using var reader = new StreamReader(await file.OpenReadAsync());
                 Use(await reader.ReadToEndAsync());

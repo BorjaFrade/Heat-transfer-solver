@@ -103,7 +103,7 @@ public sealed record Variation(VariationKind Type)
 public partial record Plate
 {
     /// Steady state cannot be reached while a source is still going to change.
-    internal bool Settled(double time) => Sources.All(l => l.Variation == null || time >= l.Variation.End * (1 - 1e-9));
+    internal bool Settled(double time) => (Physics?.Tables().All(v=>time>=v.End)??true) && Sources.All(l => l.Variation == null || time >= l.Variation.End * (1 - 1e-9));
     internal const string EndlessRule = "A repeating heat source needs a final time. Set it in Settings → Time.";
-    internal bool Endless => Options.FinalTime == 0 && Sources.Any(l => l.Variation?.Periodic == true);
+    internal bool Endless => Options.FinalTime == 0 && (Sources.Any(l => l.Variation?.Periodic == true)||Physics?.Tables().Any(v=>v.Periodic)==true);
 }

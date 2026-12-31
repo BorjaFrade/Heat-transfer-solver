@@ -32,6 +32,7 @@ sealed partial class SolidWindow
         heat=Input("applied",0);
         form.Children.Add(Btn(L("apply"),()=>TryEdit(Apply)));
         Note(L("assign3"));
+        form.Children.Add(Btn(L("physics5"),()=>PhysicsWindow.Open(this,model,Changed)));
         Section("sample3");
         x=Input("x3",0);y=Input("y3",0);z=Input("z3",0);
         pointValue=Input("value3",20);

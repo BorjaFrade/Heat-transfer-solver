@@ -189,6 +189,7 @@ public sealed class PlanarSolver : IThermalSolver
         var rings = Enumerable.Range(-1, p.Shapes.Length + 1).Select(Ring).ToArray();
         var input = JsonSerializer.SerializeToUtf8Bytes(new
         {
+            physics=p.Physics==null?null:p.PhysicsWire(keys.Select(p.Get).Concat(new[]{4,5}.Select(i=>p.Edges.ElementAtOrDefault(i)??new())).ToArray()),
             rings,
             disks = p.Shapes.Select((s, i) => (s, i)).Where(x => x.s.FixedTemperature != null).Select(x => new double[] { x.i + 1, x.s.FixedTemperature!.Value }),
             spots = p.Points.Where(pt => p.Solid(pt.Position)).Select(pt => new object[] { XY(pt.Position), p.Slice(pt.Position.Z), pt.Temperature }),

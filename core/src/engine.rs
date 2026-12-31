@@ -1,5 +1,7 @@
 //! HeatSim session ABI. All lengths are SI, with x varying fastest.
 //! The client supplies cell-centred material properties and prescribed cells.
+#[path = "advanced.rs"]
+pub(crate) mod advanced;
 #[path = "fem.rs"]
 pub mod fem;
 #[path = "profile.rs"]

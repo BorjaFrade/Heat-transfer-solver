@@ -1,0 +1,74 @@
+using HeatEditor.Core;
+using static System.Math;
+
+public class PhysicsTests(Xunit.Abstractions.ITestOutputHelper log)
+{
+    static Plate Bar(int n=10)=>new(100,10,100.0/n,Material.Steel,20,[],
+        [new(),new(),new(),new(),new(),new()],[new(50,5)])
+    {Options=new(){Geometry=GeometryKind.Bar,FinalTime=2,Dt=.3,SteadyTolerance=0},Physics=new([])};
+    static Variation Table(params double[][] rows)=>new(VariationKind.Table){Points=rows};
+    static Frame Run(Plate p)
+    {
+        using var s=ThermalSolver.Create(p);
+        for(int i=0;i<100000&&!s.Finished;i++)s.Step();
+        Assert.True(s.Finished);
+        return s.Snapshot();
+    }
+
+    [Theory]
+    [InlineData(Integrator.BDF2)]
+    [InlineData(Integrator.BDF3)]
+    public void Jump(Integrator scheme)
+    {
+        var p=Bar();
+        p=p with {Physics=new([new(0,Table([0,20],[1,20],[1,100],[2,100]))]),Options=p.Options with{Scheme=scheme}};
+        p.Edges[0]=new(Kind.Temperature);
+        using var s=ThermalSolver.Create(CaseFile.Read(CaseFile.Write(p)));
+        while(s.Time<1)s.Step();
+        Assert.Equal(1,s.Time,12);
+        Assert.Equal(20,s.Snapshot().Temperature[0],10);
+        double last=20;
+        while(!s.Finished){
+            s.Step();var f=s.Snapshot();
+            Assert.InRange(f.Temperature[0],last,100);
+            last=f.Temperature[0];
+            Assert.InRange(Abs(f.Balance.Values.Sum()-2*f.Balance["Stored"]),0,1e-5);
+        }
+        Assert.True(last>20);
+    }
+
+    [Fact]
+    public void PeriodicBar()
+    {
+        const double period=10,omega=2*PI/period;
+        double delta=Sqrt(2*45/3.75e6/omega);
+        var p=Bar(400);
+        p.Edges[0]=new(Kind.Temperature);
+        var v=Table(Enumerable.Range(0,201).Select(i=>new[]{i*.05,20+Sin(i*omega*.05)}).ToArray()) with {Repeat=true};
+        using var s=ThermalSolver.Create(p with {Physics=new([new(0,v)]),Options=p.Options with{Dt=.05,FinalTime=100}});
+        double x=0,y=0;
+        while(!s.Finished){
+            s.Step();
+            if(s.Time>90.00001){
+                double t=s.Snapshot().Temperature[24]-20;
+                x+=t*Sin(s.Time*omega)/100;y-=t*Cos(s.Time*omega)/100;
+            }
+        }
+        double lag=.006125/delta,err=Abs(Sqrt(x*x+y*y)*Exp(lag)-1);
+        log.WriteLine($"Amplitude {err:E4}, phase {Atan2(y,x)-lag:E4}");
+        Assert.True(err<.01);Assert.True(Abs(Atan2(y,x)-lag)<.01);
+    }
+
+    [Fact]
+    public void FilmChanges()
+    {
+        var p=Bar(20);
+        p.Edges[0]=new(Kind.Convection,80);
+        foreach(var method in new[]{LinearMethod.Cholesky,LinearMethod.CG}){
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            var f=Run(p with{Options=p.Options with{Method=method,Dt=.001},Physics=new([new(0,Film:Table([0,10],[2,100]))])});
+            log.WriteLine($"{method} {timer.Elapsed.TotalMilliseconds} ms");
+            Assert.True(f.Temperature[0]>20);
+        }
+    }
+}

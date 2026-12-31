@@ -170,6 +170,7 @@ public partial class EditorWindow
         Add(sides);
         Add(ProbeControls());
         Add(SourcePanel(p, i));
+        Add(Btn(L("physics5"),()=>PhysicsWindow.Open(this,p,next=>vm.Edit(next))));
         if (vm.PlacingProbe) Add(Label(L("pickProbe"), 12, true));
         Add(new Border { Background = Line, Height = 1, Margin = new(0, 5) });
         if (vm.PointIndex >= 0)

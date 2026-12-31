@@ -1,4 +1,7 @@
 {
+  "physics5": "Thermal conditions…",
+  "surface5": "Surface",
+  "instant5": "Time for steady solution (s)",
   "solidTitle": "3D solid",
   "solidFiles": "STL or OBJ solid",
   "surface3": "Surface",

@@ -31,17 +31,21 @@ public static class CaseFile
         throw new InvalidDataException(path + "material");
     }
     public static Plate Read(string json) => Read(json, out _);
-    public static Plate Read(string json, out bool replacedIntegrator, CancellationToken token=default) => Parse(json, out replacedIntegrator, token).Rounded();
+    public static Plate Read(string json, out bool replacedIntegrator, CancellationToken token=default) {
+        var p=Parse(json,out replacedIntegrator,token).Rounded();
+        p.Physics?.Validate(p);
+        return p;
+    }
     static Plate Parse(string json, out bool replacedIntegrator, CancellationToken token)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) ?? throw new InvalidDataException("JSON");
         if (root["cells"] != null && root["lengths_m"] != null)
             throw new InvalidDataException("Legacy console case. Use examples/bar.json, plate.json or block.json as a template. Convert metres to mm, set end = dt × steps and map faces_c to left, right, top, bottom, front and back.");
-        var version = Num(Get(root, "version"), "version", 1, 8);
+        var version = Num(Get(root, "version"), "version", 1, 9);
         if (version == 5 && root["bar_area_mm2"] == null) throw new InvalidDataException("version 5 requires bar_area_mm2");
         if (version != Math.Truncate(version)) throw new InvalidDataException("version");
         var d = Get(root, "domain");
-        var (w, h, _) = Pair(Get(d, "size_mm", "domain."), "domain.size_mm", version==8?.01:1, 10000, 10000);
+        var (w, h, _) = Pair(Get(d, "size_mm", "domain."), "domain.size_mm", version>=8?.01:1, 10000, 10000);
         replacedIntegrator = false;
         Settings options;
         double cell;
@@ -165,7 +169,7 @@ public static class CaseFile
                 Sources = drawing.Sources
             };
         }
-        if(version==8)
+        if(version==8 || version==9 && root["solid"]!=null)
         {
             var archive=Get(root,"solid").Deserialize<SolidArchive>(Settings.Json)??throw new InvalidDataException("solid");
             plate=plate with {Imported=SolidImport.Restore(archive,plate,token)};
@@ -184,6 +188,7 @@ public static class CaseFile
                 throw new InvalidDataException("materials");
         }
         foreach(var m in plate.Used) _=plate.Spec(m);
+        if(version==9) plate=plate with {Physics=Get(root,"physics").Deserialize<ThermalPhysics>(Settings.Json)??throw new InvalidDataException("physics")};
         options.Validate(plate);
         if (!root.AsObject().ContainsKey("fixed_points")) return plate;
         if (root["fixed_points"] is not JsonArray points || points.Count > plate.Count)
@@ -244,9 +249,10 @@ public static class CaseFile
         p.Used.Concat(Enumerable.Range(5,p.Extra.Length).Select(i=>(Material)i)).Distinct().ToDictionary(m=>Key(m),p.Spec);
     public static string Write(Plate p) => JsonSerializer.Serialize(new
     {
-        materials = p.Embedded || p.Extra.Length>0 ? JsonSerializer.SerializeToNode(Snapshot(p),Settings.Json) : null,
+        physics=p.Physics==null?null:JsonSerializer.SerializeToNode(p.Physics,Settings.Json),
+        materials = p.Physics!=null || p.Embedded || p.Extra.Length>0 ? JsonSerializer.SerializeToNode(Snapshot(p),Settings.Json) : null,
         solid = p.Imported==null?null:JsonSerializer.SerializeToNode(p.Imported.File,Settings.Json),
-        version = p.Imported!=null?8:p.Embedded || p.Extra.Length>0 ? 7 : p.Shapes.Append(p.Outline).Any(s=>s?.FromZ!=null || s?.ToZ!=null || s?.Path?.Any(e=>e.Group!=null)==true) ? 6 : p.BarAreaMm2.HasValue ? 5 : 4,
+        version = p.Physics!=null?9:p.Imported!=null?8:p.Embedded || p.Extra.Length>0 ? 7 : p.Shapes.Append(p.Outline).Any(s=>s?.FromZ!=null || s?.ToZ!=null || s?.Path?.Any(e=>e.Group!=null)==true) ? 6 : p.BarAreaMm2.HasValue ? 5 : 4,
         bar_area_mm2 = p.BarAreaMm2,
         drawing = JsonSerializer.SerializeToNode(new Drawing(p.Outline, p.Thickness, p.Refinement, p.Snap, p.PerMetre, p.Sources), Settings.Json),
         settings = CaseSettings.Write(p),

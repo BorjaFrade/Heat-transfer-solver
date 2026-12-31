@@ -27,6 +27,11 @@ public static class Equilibrium
             // The equilibrium of a repeating source uses its mean and needs no final time.
             FinalTime = plate.Endless ? 1 : plate.Options.FinalTime } };
         using var solver = ThermalSolver.Create(p,token);
+        if(solver is PhysicsSolver physics){
+            physics.Advance(p.Physics!.Instant??(p.Physics.Tables().Any()||p.Sources.Any(s=>s.Variation!=null)
+                ?throw new InvalidDataException("Choose a time for the steady solution."):0));
+            return solver.Snapshot() with {Steady=true,Rate=0,Dt=0};
+        }
         var radial = solver as RadialSolver;
         var code = (solver as Solver ?? radial?.Cells) is { } cells ? hs_steady(cells.Handle, flag, Report)
             : hs_planar_steady(((PlanarSolver)solver).Handle, flag, Report);
