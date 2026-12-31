@@ -142,6 +142,7 @@ pub(super) struct Session {
     base: Vec<f64>,
     applied: Vec<f64>,
     first_dt: f64,
+    pace: f64,
     restart: bool,
 }
 
@@ -555,6 +556,7 @@ impl fem::Integration {
             base,
             applied,
             first_dt: dt,
+            pace: dt,
             restart: false,
         })
     }
@@ -770,8 +772,19 @@ impl Session {
     }
 
     fn local_error(&self, h: f64) -> f64 {
-        if self.order == 1 {
-            // Half the step times the change in slope.
+        if self.order == 0 && self.h1 > 0. {
+            // Half the change in slope since the last step.
+            let ratio = h / self.h1;
+            return self
+                .work
+                .iter()
+                .zip(&self.prev)
+                .map(|(new, old)| 0.5 * (new - ratio * old).abs())
+                .fold(0., f64::max);
+        }
+        if self.order < 2 || self.h2 == 0. {
+            // Half the step times the change in slope. The first two steps of
+            // BDF2 and BDF3 have no history either.
             let mut change = vec![0.; self.base.len()];
             let powers: Vec<_> = self
                 .drives
@@ -789,7 +802,12 @@ impl Session {
                 .filter(|(_, r)| !r.pinned)
                 .map(|(i, r)| {
                     let load = change.get(i).unwrap_or(&0.);
-                    0.5 * h * (r.off(&self.work) - r.sum * self.work[i] + load).abs() / r.mass
+                    let scale = if self.order == 0 {
+                        h / self.dt
+                    } else {
+                        h / r.mass
+                    };
+                    0.5 * scale * (r.off(&self.work) - r.sum * self.work[i] + load).abs()
                 })
                 .fold(0., f64::max);
         }
@@ -848,7 +866,12 @@ impl Session {
                 self.dt = self.dt.min(self.first_dt);
             }
         }
+        // The explicit weights hold dt, so its current step is kept apart.
+        let paced = self.order == 0 && self.interval == 0.;
         let mut h = self.dt.min(stop - self.time);
+        if paced {
+            h = h.min(self.pace);
+        }
         if self.dt - h <= self.dt * 1e-12 {
             h = self.dt;
         }
@@ -872,11 +895,12 @@ impl Session {
                 h /= 2.;
                 self.dt = h;
             }
-            if self.adaptive && (self.order == 1 || self.h2 > 0.) {
+            if self.adaptive || paced {
                 let error = self.local_error(h);
                 let scale = self.accuracy / error;
                 let growth = match self.order {
-                    1 => scale.sqrt(),
+                    0 | 1 => scale.sqrt(),
+                    _ if self.h2 == 0. => scale.sqrt(),
                     3 if self.h3 > 0. => scale.sqrt().sqrt(),
                     _ => scale.cbrt(),
                 };
@@ -887,11 +911,16 @@ impl Session {
                     continue;
                 }
                 self.peak_error = self.peak_error.max(error);
-                self.dt = if ratio >= cap {
+                let next = if ratio >= cap {
                     (cap * h).min(self.max_dt)
                 } else {
                     h * ratio.min(1.)
                 };
+                if paced {
+                    self.pace = next.min(self.dt);
+                } else {
+                    self.dt = next;
+                }
             }
             break;
         }

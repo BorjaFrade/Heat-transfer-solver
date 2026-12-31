@@ -206,7 +206,7 @@ The arrow keys move one layer at a time.
 
 Choose Forward Euler, Backward Euler, BDF2 (default) or BDF3 with either
 Automatic or Fixed time steps. Automatic mode uses the mesh stability limit
-for Forward Euler and the accuracy target for implicit integrators.
+for Forward Euler and the accuracy target for every integrator.
 Forward Euler splits unsafe fixed steps and
 disables the linear solver selector. Under Settings → Advanced → Linear
 solver, Automatic (default) picks Cholesky or conjugate gradient from the

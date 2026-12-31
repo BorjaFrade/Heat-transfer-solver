@@ -767,10 +767,81 @@ impl System {
         }
         self.past.insert(0, old);
         self.steps.insert(0, h);
-        self.adjust(h, false);
+        self.adjust(h);
         true
     }
+    // Rate of each free unknown on the current field.
+    fn slope(&mut self) -> Vec<f64> {
+        let t = self.s.t.clone();
+        self.assemble(self.s.time, false, &t);
+        let slope = |(i, r): (usize, &Cell)| {
+            if self.pins[i].is_some() || self.capacity[i] == 0. {
+                return 0.;
+            }
+            let mass = self
+                .spec
+                .variable
+                .storage(&self.spec, i, self.capacity[i], t[i], t[i])
+                .0;
+            (r.source + r.off(&t) - r.sum * t[i]) / mass
+        };
+        self.s.rows.iter().enumerate().map(slope).collect()
+    }
+    // Automatic steps measure the error of each trial and repeat it with a
+    // shorter step when it is too large.
     fn advance(&mut self, instant: Option<f64>) -> bool {
+        if instant.is_some() || self.spec.settings.dt > 0. {
+            return self.attempt(instant);
+        }
+        let explicit = self.spec.settings.order == 0;
+        let old = self.s.t.clone();
+        let time = self.s.time;
+        let past = self.past.clone();
+        let steps = self.steps.clone();
+        let outside = self.outside;
+        // Without history, compare with the rate at the start of the step.
+        let before = if let Some(last) = past.first() {
+            let h = steps[0];
+            old.iter().zip(last).map(|(a, b)| (a - b) / h).collect()
+        } else {
+            self.slope()
+        };
+        let accuracy = self.spec.settings.accuracy;
+        if explicit && steps.is_empty() {
+            // The first explicit step follows that rate exactly, so it can
+            // only be bounded beforehand.
+            let peak = before.iter().fold(0., |m: f64, r| m.max(r.abs()));
+            if peak > 0. {
+                self.next = self.next.min(10. * accuracy / peak);
+            }
+        }
+        loop {
+            if !self.attempt(None) {
+                return false;
+            }
+            let h = self.steps.first().copied().unwrap_or(self.s.time - time);
+            // Prescribed temperatures follow their own law.
+            let error = (0..old.len())
+                .filter(|&i| self.pins[i].is_none() && self.capacity[i] > 0.)
+                .map(|i| 0.5 * (self.s.t[i] - old[i] - h * before[i]).abs())
+                .fold(0., f64::max);
+            let ratio = 0.9 * (accuracy / error).sqrt();
+            if error > accuracy && time + 0.2 * h > time {
+                self.s.t.clone_from(&old);
+                self.s.time = time;
+                self.past.clone_from(&past);
+                self.steps.clone_from(&steps);
+                self.outside = outside;
+                self.next = h * ratio.max(0.1);
+                continue;
+            }
+            if !self.steps.is_empty() {
+                self.next = (h * ratio.min(1.35)).min(1e6);
+            }
+            return true;
+        }
+    }
+    fn attempt(&mut self, instant: Option<f64>) -> bool {
         for _ in 0..=8 {
             if self.trial(instant) {
                 return true;
@@ -1044,30 +1115,12 @@ impl System {
         self.steps.insert(0, h);
         self.steps.truncate(2);
         s.time = end;
-        self.adjust(h, explicit);
+        self.adjust(h);
         true
     }
-    fn adjust(&mut self, h: f64, explicit: bool) {
+    fn adjust(&mut self, h: f64) {
         let end = self.s.time;
-        if self.spec.settings.dt == 0. && !explicit {
-            let mut growth = 1.35_f64;
-            if self.past.len() > 1 {
-                let ratio = h / self.steps[1];
-                let change = self
-                    .s
-                    .t
-                    .iter()
-                    .enumerate()
-                    .map(|(i, t)| {
-                        ((t - self.past[0][i]) - ratio * (self.past[0][i] - self.past[1][i])).abs()
-                    })
-                    .fold(0., f64::max);
-                growth = (self.spec.settings.accuracy / change)
-                    .sqrt()
-                    .clamp(0.25, 1.35);
-            }
-            self.next = (h * growth).min(1e6);
-        } else if self.spec.settings.dt > 0. {
+        if self.spec.settings.dt > 0. {
             self.next = (h * 1.5).min(self.spec.settings.dt);
         }
         if self.profiles.iter().any(|p| p.jumps(end)) {

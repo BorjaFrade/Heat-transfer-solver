@@ -65,9 +65,10 @@ estimates local error. Reject an inaccurate trial without advancing the
 history. Grow only by doubling, with a ceiling of 2¹⁷ times the initial
 step to limit ill-conditioning near equilibrium.
 
-All four integrators support automatic steps. Forward Euler uses the
-stability cap, independent of the accuracy preset. Backward Euler estimates
-local error from the change in slope. Variable-step BDF3 differentiates
+All integrators support automatic steps, and every step meets the accuracy
+preset. The first two steps have no history, so they use half the step times
+the change in slope, like backward Euler. Forward Euler compares successive
+increments and also respects its stability cap. Variable-step BDF3 differentiates
 the cubic interpolant on the actual time grid. Its first post-startup
 estimate uses the BDF2 indicator, then it uses fourth divided differences
 and limits growth to a factor of 1.4 per step.
@@ -358,9 +359,10 @@ BDF weights a are derivatives of the Lagrange basis at the new time, using
 the actual accepted time levels. The stored rate is
 `Σ a_j [H(T_j) − H(T_old)]`. The two BDF3 startup levels extrapolate one
 Euler step and two half steps in enthalpy, with the same weights on rates.
-Automatic stepping uses the change in successive temperature increments,
-adjusted for step ratio, to limit growth. Forward Euler bounds the step
-by 0.9 times the smallest free-node capacity divided by its diagonal.
+Automatic stepping compares each increment with the previous one, adjusted
+for step ratio, and repeats the step when half the difference exceeds the
+accuracy preset. The first step compares with the initial rate. Forward
+Euler also bounds the step by 0.9 times the smallest free-node capacity divided by its diagonal.
 
 At each iteration the solver forms the inward thermal rate minus the
 stored rate and solves for a correction with diagonal storage derivative
