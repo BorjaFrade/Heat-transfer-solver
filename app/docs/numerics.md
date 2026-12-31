@@ -1,9 +1,10 @@
 # Numerical model
 
-See [the numerical guide](../../heat-conduction.tex) for the cell balance
+See [the numerical guide](../../heat-conduction.pdf) for the cell balance
 (Section 2), geometry (Sections 3–4), integration (Section 6), linear systems
-(Section 7) and the [three-cell console example](../../examples/three-cell.json)
-(Section 8). Section 5 describes the nodal Rust backend.
+(Section 7), radiation, variable properties and contacts (Section 8) and the
+[three-cell console example](../../examples/three-cell.json) (Section 9).
+Section 5 describes the nodal Rust backend.
 
 The retained Cartesian reference solver uses unit depth and nominally square cells. For equal X and Y spacings let d be the actual spacing in metres.
 Cell p = x + nx (y + ny z), with z = 0 for plates, inherits the last shape containing
@@ -58,7 +59,7 @@ of that half-cell. A face at zero radius has zero flux by symmetry.
 ## Time integration
 
 The Rust session advances the system M dT/dt + K T = f. The default is
-adaptive BDF2. Its first two backward Euler steps use half the minimum
+adaptive BDF2. Its first two backward Euler steps take at most half the minimum
 free-cell C/D, where D is the sum of conductances. With no active
 conductance the initial step is 0.01 s. The third divided difference
 estimates local error. Reject an inaccurate trial without advancing the
@@ -232,7 +233,7 @@ reaction equally. A single prescribed temperature prevails over a flux
 or film condition. Applied heat is positive inward. Side and line
 fluxes use W/m², region generation uses W/m³ and nodal loads use W.
 Plate faces exchange heat over the nodal areas. Block faces include
-the half-layer conduction resistance. There is no contact resistance.
+the half-layer conduction resistance. The linear path has no contact resistance.
 
 Model::step returns watts by port and the time-discrete storage rate.
 Prescribed-node power comes from the full row residual. Forward Euler

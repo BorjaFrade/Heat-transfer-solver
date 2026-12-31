@@ -50,6 +50,22 @@ hs_steady and hs_planar_steady operate on dedicated sessions. A shared
 atomic flag supports cancellation during CG. The managed code retains
 only opaque handles. The UI stores probe samples separately from fields.
 
+## Exports
+
+Replay runs a case again and hands over every step. The solver is
+deterministic, so the steps match the first run and none has to stay in memory.
+RawData writes them as CSV or JSON for the app and the console. ReportData
+integrates the heat rates over the steps and PdfReport draws the pages with the
+PDF backend of Skia. ExportWindow holds the options, progress and cancellation
+of both. Film renders the video from the retained fields.
+
+## Physics solver
+
+A case with a `physics` object uses `core/src/advanced.rs` through PhysicsSolver.
+It shares the mesh, sources and sparse solvers with the linear engine and keeps
+its own time history. Plate.Follow renumbers the conditions when an edit adds,
+removes or reorders surfaces.
+
 ## Planar Rust library
 
 The mesh and assembly modules are independent of Avalonia. [geometry.rs](../../core/src/geometry.rs) represents a closed

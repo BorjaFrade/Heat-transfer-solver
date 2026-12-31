@@ -82,9 +82,10 @@ when it lies behind the visible faces.
 
 **Save** in the solid window preserves the input inside the JSON. Save
 before closing that window. The underlying drawing stays open separately.
-**Export VTK** writes the displayed field as hexahedral cells with body,
-material and temperature. For a time series run the saved case with the
-CLI and `--vtk`. Use `--report` for the balance by zone.
+**Export** has the same [entries](../README.md#exporting-results) as the main
+window. **Other formats > VTK** writes the displayed field as hexahedral cells
+with body, material and temperature. For a time series run the saved case with
+the console and `--vtk`.
 
 ## Accuracy limits
 

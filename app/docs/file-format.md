@@ -255,8 +255,8 @@ editor returns to the previous compatible format. All indices below start at zer
 
 - `boundaries` is an array of objects with required `index`. Bars use left,
   right. Drawings enumerate outline parts then shape parts in contour order,
-  followed by front and back. Solids use zone order. Recheck assignments
-  after changing the number or order of parts.
+  followed by front and back. Solids use zone order. The editor renumbers
+  them when parts change. Do the same if you edit the file by hand.
 - `temperature` overrides a prescribed or ambient temperature. `film` overrides
   h. `flux` uses the underlying boundary's W or W/m² convention. Each takes
   a Table variation as in [the cycle](../../examples/thermal-cycle.json).

@@ -16,7 +16,8 @@ bash package.sh --check
 bash package.sh --all 1.2.3
 ```
 
-Omit `1.2.3` to take the version from `core/Cargo.toml`. Versions must use
+Omit `1.2.3` to take the version from `core/Cargo.toml`. Development builds show
+the same version. Versions must use
 three numeric components without a leading `v`. The check reports missing
 host tools and checks Docker connectivity. The first build needs internet
 access for the base image, Debian packages, Rust targets, crates and NuGet
