@@ -9,7 +9,7 @@ Both clients use the same case reader, solver adapters and exporters.
 |---|---|
 | Install HeatSim on macOS, Windows or Linux | [Installation](#install-a-release-package) |
 | Set up a simulation and inspect probes | [Desktop guide](app/README.md) |
-| Write or migrate a desktop case | [JSON v4–v8](app/docs/file-format.md) |
+| Write or migrate a desktop case | [JSON v4–v9](app/docs/file-format.md) |
 | Check equations and numerical limits | [Theory](heat-conduction.tex) · [Implemented methods](app/docs/numerics.md) |
 | Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
 | Generate the six release files | [Packaging](packaging/README.md) |

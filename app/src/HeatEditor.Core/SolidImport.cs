@@ -95,7 +95,7 @@ public static class SolidImport
         token.ThrowIfCancellationRequested();
         return p;
     }
-    internal static ImportedSolid Restore(SolidArchive archive,Plate p,CancellationToken token)
+    internal static ImportedSolid Restore(SolidArchive archive,Plate p,CancellationToken token,bool advanced=false)
     {
         if (archive.Gzip==null || archive.Transform==null || archive.Gzip.Length>Limit+65536)throw new InvalidDataException("solid.gzip");
         using var zip=new GZipStream(new MemoryStream(archive.Gzip),CompressionMode.Decompress);
@@ -109,7 +109,7 @@ public static class SolidImport
             memory.Write(chunk,0,n);
         }
         // The cell engine receives these loads once, so a variation would be ignored.
-        if(p.Sources.Any(l=>l.Variation!=null))throw new InvalidDataException("Imported solids only accept constant heat sources.");
+        if(!advanced&&p.Sources.Any(l=>l.Variation!=null))throw new InvalidDataException("Imported solids only accept constant heat sources.");
         var original=memory.ToArray();
         if(Convert.ToHexString(SHA256.HashData(original))!=archive.Sha256)throw new InvalidDataException("solid.sha256");
         var (audit,result)=Run(original,archive.Transform,p.Cell,token,null);

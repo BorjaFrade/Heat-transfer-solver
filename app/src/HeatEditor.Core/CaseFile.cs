@@ -172,7 +172,7 @@ public static class CaseFile
         if(version==8 || version==9 && root["solid"]!=null)
         {
             var archive=Get(root,"solid").Deserialize<SolidArchive>(Settings.Json)??throw new InvalidDataException("solid");
-            plate=plate with {Imported=SolidImport.Restore(archive,plate,token)};
+            plate=plate with {Imported=SolidImport.Restore(archive,plate,token,version==9)};
         }
         if (version>=7)
         {

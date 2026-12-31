@@ -112,6 +112,11 @@ sealed partial class SolidWindow
     }
     void Changed(Plate p)
     {
+        if((model.Physics?.Nonlinear==true)!=(p.Physics?.Nonlinear==true)){
+            int chosen=scheme.SelectedIndex;
+            scheme.ItemsSource=(p.Physics?.Nonlinear==true?new[]{"explicit","implicit","bdf2","bdf3","semi5"}:new[]{"explicit","implicit","bdf2","bdf3"}).Select(L).ToArray();
+            scheme.SelectedIndex=chosen==4&&p.Physics?.Nonlinear!=true?2:chosen;
+        }
         model=p;frame=null;vtk.IsEnabled=View.Thermal=false;
         ClearRun();UpdateView();Readings();status.Text=L("changed3");
     }
@@ -187,7 +192,7 @@ sealed partial class SolidWindow
         frame=f;View.Thermal=vtk.IsEnabled=true;
         UpdateView();Readings();
         DrawChart();
-        if(filming==null)status.Text=Rewound?L("rewound"):(steady?L("steady")+" · ":"")+$"{View.Peak:G6} °C · ΔQ {f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored"):G4} W";
+        if(filming==null)status.Text=(f.OutsideRange?L("rangeWarning")+" · ":"")+(model.Physics?.Nonlinear==true?$"{L("nonlinear5")} · {f.Iterations} {L("iterations5")} · ":"")+(Rewound?L("rewound"):(steady?L("steady")+" · ":"")+$"{View.Peak:G6} °C · ΔQ {f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored"):G4} W");
     }
     void Save(bool export)=>Work(async token=>{
         var ext=export?"vtu":"json";

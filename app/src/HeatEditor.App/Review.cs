@@ -357,6 +357,16 @@ public partial class EditorWindow
             vm.Edit(board);
             vm.Undo(false);
             if(vm.Model.Base!=Material.Steel) throw new InvalidOperationException("Library undo failed.");
+            foreach(string name in new[]{"radiative-plate","thermal-cycle"}){
+                var example=CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"examples",name+".json")));
+                var physics=new PhysicsWindow(example){FontFamily=FontFamily,RequestedThemeVariant=ActualThemeVariant};
+                var physicsResult=physics.ShowDialog<Plate?>(this);
+                await Task.Delay(350);
+                Capture(name,physics);
+                physics.GetVisualDescendants().OfType<Button>().Single(b=>b.Name=="applyPhysics")
+                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                if((await physicsResult.WaitAsync(TimeSpan.FromSeconds(2)))?.Physics==null)throw new InvalidOperationException("Thermal conditions lost.");
+            }
             Console.WriteLine("Review complete");
         }
         catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }

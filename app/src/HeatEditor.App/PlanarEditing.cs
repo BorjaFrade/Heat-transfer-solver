@@ -270,6 +270,7 @@ public partial class EditorWindow
             return name;
         }
         rates.Text = string.Join("\n", f.Balance.Select(kv => $"{Name(kv.Key)}   {factor * kv.Value:G6} {unit}"));
+        if(vm.Model.Physics!=null) rates.Text+=$"\nΔQ   {factor*(f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored")):G6} {unit}";
     }
     int openSource = -1;
     void VariationFields(StackPanel fields, Source l, string units, Action<Source, double?> set)
@@ -312,7 +313,7 @@ public partial class EditorWindow
             v.Type == VariationKind.Pulses ? v.On * (1 + 1e-9) : 1e-6);
         Time("startTime", v.Start, x => v with { Start = x }, 0);
     }
-    internal static void TableFields(Window owner, StackPanel fields, Source l, string units, Action<Source> change)
+    internal static void TableFields(Window owner, StackPanel fields, Source l, string units, Action<Source> change,bool property=false)
     {
         var v = l.Variation!;
         string Format(double x) => x.ToString("R", CultureInfo.InvariantCulture);
@@ -326,7 +327,7 @@ public partial class EditorWindow
         {
             try
             {
-                var rows = Variation.Parse(data);
+                var rows = Variation.Parse(data,property);
                 change(l with { Power = rows.MaxBy(r => Math.Abs(r[1]))![1], Variation = v with { Points = rows } });
             }
             catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException) { error.Text = e.Message; error.IsVisible = true; }
@@ -349,9 +350,9 @@ public partial class EditorWindow
             var next = v with { Repeat = repeat.IsChecked == true };
             if (next.Valid) change(l with { Variation = next });
         };
-        fields.Children.Add(Stack(Note($"{L("tableRows")}  s, {units}"), text, error));
+        fields.Children.Add(Stack(Note(property?$"{L("rows5")}  {units}":$"{L("tableRows")}  s, {units}"), text, error));
         fields.Children.Add(Actions(("applyTable", () => Use(text.Text ?? "")), ("loadTable", () => _ = Load())));
-        fields.Children.Add(repeat);
+        if(!property)fields.Children.Add(repeat);
     }
     Control SourcePanel(Plate p, int selection)
     {

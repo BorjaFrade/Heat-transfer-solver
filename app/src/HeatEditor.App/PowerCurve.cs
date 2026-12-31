@@ -9,6 +9,14 @@ sealed class PowerCurve : Control
     readonly double low, high;
     readonly string units;
 
+    readonly bool property;
+    public PowerCurve(double[][] rows,string units)
+    {
+        this.units=units;Height=84;property=true;
+        times=rows.Select(r=>r[0]).ToArray();values=rows.Select(r=>r[1]).ToArray();
+        low=0;high=values.Max();
+    }
+
     public PowerCurve(Source source, string units)
     {
         this.units = units; Height = 84;
@@ -33,14 +41,14 @@ sealed class PowerCurve : Control
         {
             for (int i = 0; i < times.Length; i++)
             {
-                var q = new Point(w * times[i] / times[^1], Y(values[i]));
+                var q = new Point(w * (times[i]-times[0]) / Math.Max(1e-14,times[^1]-times[0]), Y(values[i]));
                 if (i == 0) pen.BeginFigure(q, false); else pen.LineTo(q);
             }
             pen.EndFigure(false);
         }
         g.DrawGeometry(null, new Pen(Accent, 1.8), curve);
-        var end = Text($"{times[^1]:G4} s");
-        g.DrawText(Text("0 s"), new(0, bottom + 2));
+        var axis=property?"°C":"s";var end = Text($"{times[^1]:G4} {axis}");
+        g.DrawText(Text($"{times[0]:G4} {axis}"), new(0, bottom + 2));
         g.DrawText(end, new(w - end.Width, bottom + 2));
     }
 }

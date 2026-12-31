@@ -257,8 +257,40 @@ The interactive canvas retains smooth Skia geometry and contours.
 
 Plates and blocks classify each triangle by its centroid. Bars sample
 the drawing along its centreline. Block regions can have individual depth ranges. Spheres need concentric layers with one condition per surface.
-Materials have constant properties. Radiation and phase
-change are outside the current model. The console in `cli/` uses the same JSON schema and Rust engine.
+## Thermal conditions
+
+Open **Thermal conditions…** on the drawing or solid editor. Choose a surface,
+fixed point, or body. Set the underlying condition in the main editor first.
+Use the table checkbox to override an individual value. Paste two columns
+from a spreadsheet or load CSV, inspect the curve and apply the table, then
+apply the dialog. Repeat uses the final time as the period. Enter the same
+time twice to step from the first value to the second. Set an end time for
+a repeating cycle and choose a time in seconds for a direct steady solve.
+
+The material section accepts conductivity and specific heat tables against
+temperature in °C, directional conductivity along the domain axes and contact
+resistance in m² K/W. Advanced controls set the nonlinear tolerance and iteration
+limit. Semi-implicit Euler freezes coefficients once per step. Check ΔQ for the
+energy discrepancy when specific heat varies.
+
+Radiation assumes a small grey surface facing a large isothermal environment.
+It can share a surface with convection. This approximation neglects mutual
+irradiation and view factors. It can substantially overpredict heat loss in
+enclosed cavities, narrow channels and facing fins. Phase change is excluded.
+
+Try [plate cooling](../examples/radiative-plate.json) or the
+[thermal cycle](../examples/thermal-cycle.json) made from
+[two CSV columns](../examples/thermal-cycle.csv). Both run with the shared
+Rust engine. From the repository root, run
+
+```sh
+dotnet run --project app/cli -c Release -- run examples/radiative-plate.json --out results/cooling --csv --vtk --report
+dotnet run --project app/cli -c Release -- run examples/thermal-cycle.json --steady --instant 8 --out results/cycle --csv
+```
+
+For v9, field CSV export also writes a sibling `*.balance.csv`. VTK FieldData
+includes the balance and iteration diagnostics. See [numerics](docs/numerics.md)
+for sign, method and validation details.
 
 ## Distribution
 

@@ -68,6 +68,11 @@ pub(super) fn select(dims: [usize; 3], method: String, adaptive: bool) -> String
     }
 }
 impl Cache {
+    // The advanced operator retains its graph when a coefficient changes.
+    pub(super) fn invalidate_numeric(&mut self) {
+        self.current = None;
+    }
+
     pub(super) fn solve(
         &mut self,
         rows: &[Cell],

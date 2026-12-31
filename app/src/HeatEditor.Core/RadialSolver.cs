@@ -6,7 +6,13 @@ public static class ThermalSolver
     public static IThermalSolver Create(Plate p, CancellationToken cancel = default)
     {
         if (p.Endless) throw new InvalidDataException(Plate.EndlessRule);
-        if (p.Physics!=null) return new PhysicsSolver(p,cancel);
+        if(p.Physics!=null){
+            p.Physics.Validate(p);
+            if(!p.OneDimensional && p.Options.Geometry is GeometryKind.Sphere or GeometryKind.Cylinder && Shells.From(p) is {} round)
+                return new RadialSolver(p,round,cancel);
+            if(!Supports(p,out var issue))throw new InvalidDataException(issue);
+            return new PhysicsSolver(p,cancel);
+        }
         if (p.UsesCells) return new Solver(p, cancel: cancel);
         if (Shells.From(p) is { } shells) return new RadialSolver(p, shells, cancel);
         if (!Supports(p, out var reason)) throw new InvalidDataException(reason);
@@ -121,7 +127,7 @@ public sealed class RadialSolver : IThermalSolver
     readonly Shells shells;
     readonly double metres;
     readonly double[] radius;
-    internal Solver Cells { get; }
+    internal IThermalSolver Cells { get; }
     public GridData Grid { get; }
     public double Time => Cells.Time;
     public double StepSize => Cells.StepSize;
@@ -132,10 +138,21 @@ public sealed class RadialSolver : IThermalSolver
     {
         plate = p; shells = s; line = s.Line(p);
         metres = p.Spherical ? 1 : p.ThicknessMm / 1000;
-        using (var mesh = new PlanarSolver(p, cancel)) Grid = mesh.Grid;
+        using (var mesh = new PlanarSolver(p.Physics==null?p:p with{Physics=null}, cancel)) Grid = mesh.Grid;
+        if(p.Physics is {} physics){
+            var boundaries=new List<BoundaryLaw>();
+            foreach(var b in physics.Boundaries){
+                if(b.Index>=Grid.Keys.Length)throw new InvalidDataException(Shells.SphereRule);
+                var key=Grid.Keys[b.Index];
+                int end=s.Surface.Contains(key)?1:s.Core.Contains(key)?0:-1;
+                if(end<0||boundaries.Any(x=>x.Index==end))throw new InvalidDataException(Shells.SphereRule);
+                boundaries.Add(b with{Index=end,Flux=b.Flux?.Scaled(line.Edges[end].Total?1/metres:1)});
+            }
+            line=line with{Physics=physics with{Boundaries=boundaries.ToArray()}};
+        }
         radius = Grid.Points.Select(q => double.Hypot(q[0] * 1000 - s.Center.X, q[1] * 1000 - s.Center.Y)).ToArray();
         Grid.Round(s.Center, s.Inner, s.Outer);
-        Cells = new Solver(line, cancel: cancel);
+        Cells = ThermalSolver.Create(line,cancel);
     }
     public void Step() => Cells.Step();
     public void Dispose() => Cells.Dispose();
@@ -145,10 +162,10 @@ public sealed class RadialSolver : IThermalSolver
     {
         var f = Cells.Snapshot();
         var values = new double[radius.Length * plate.Nz];
-        var profile = Profile(f.Temperature);
+        var profile = Profile(f.Temperature,f.Flux);
         for (int i = 0; i < radius.Length; i++) values[i] = profile(radius[i]);
         for (int z = 1; z < plate.Nz; z++) Array.Copy(values, 0, values, z * radius.Length, radius.Length);
-        return f with { Temperature = values, Flux = new double[6], Grid = Grid, Balance = rates ? Balance(f.Flux) : [] };
+        return f with { Temperature = values, Flux = new double[6], Grid = Grid, Balance = line.Physics!=null?f.Balance.ToDictionary(k=>k.Key,k=>k.Value*metres):rates ? Balance(f.Flux) : [] };
     }
 
     double Area(double r) => (plate.Spherical ? 4 * Math.PI * r * r / 1e6 : 2 * Math.PI * r / 1000);
@@ -157,7 +174,7 @@ public sealed class RadialSolver : IThermalSolver
     double Resistance(double a, double b, double k) => plate.Spherical ? (1 / a - 1 / b) * 1000 / (4 * Math.PI * k) : Math.Log(b / a) / (2 * Math.PI * k);
 
     // Temperatures at cell centres and faces, joined by straight segments.
-    Func<double, double> Profile(double[] t)
+    Func<double, double> Profile(double[] t,double[] flux)
     {
         int n = t.Length;
         double dx = line.Dx, inner = shells.Inner;
@@ -166,6 +183,7 @@ public sealed class RadialSolver : IThermalSolver
         double Middle(int i) => inner + (i + .5) * dx;
         double Wall(int cell, Edge e, double r)
         {
+            if(line.Physics!=null)return t[cell]+flux[cell==0?0:1]*Resistance(Math.Min(r,Middle(cell)),Math.Max(r,Middle(cell)),k[cell]);
             if (e.Type == Kind.Temperature) return e.Value;
             double conduct = 1 / Resistance(Math.Min(r, Middle(cell)), Math.Max(r, Middle(cell)), k[cell]);
             double film = e.Type == Kind.Convection ? e.H * Area(r) : 0;
@@ -206,7 +224,7 @@ public sealed class RadialSolver : IThermalSolver
         Surface(shells.Surface, flux[1]);
         double all = shells.Layers.Sum(l => Volume(l.From, l.To));
         // The line is one metre long, so its totals are per metre.
-        var powers = Cells.Powers();
+        var powers = ((Solver)Cells).Powers();
         foreach (var (source, value) in plate.Sources.Zip(powers))
             foreach (var layer in shells.Layers.Where(l => source.Region < 0 || l.Region == source.Region))
             {

@@ -28,6 +28,8 @@ pub(crate) struct Spec {
     axes: BTreeMap<usize, [f64; 3]>,
     contacts: Vec<(usize, usize, f64)>,
     #[serde(skip)]
+    copies: Vec<(usize, usize)>,
+    #[serde(skip)]
     joints: Vec<(usize, usize, f64, f64)>,
     laws: Vec<Law>,
     settings: fem::Integration,
@@ -377,6 +379,44 @@ impl System {
         }
         // §5. Scatter the two directional contributions separately.
         let mut rows = model.rows.clone();
+        // A layered mesh shares its XY indexing across slices. Identify
+        // duplicate unknowns exactly in slices with perfect contact.
+        let mut alias: Vec<_> = (0..rows.len()).collect();
+        fn root(a: &[usize], mut i: usize) -> usize {
+            while a[i] != i {
+                i = a[i];
+            }
+            i
+        }
+        for &(i, j, _, r) in &spec.joints {
+            if r == 0. {
+                let (u, v) = (root(&alias, i), root(&alias, j));
+                alias[u.max(v)] = u.min(v);
+            }
+        }
+        for i in 0..rows.len() {
+            let j = root(&alias, i);
+            alias[i] = j;
+            if i != j {
+                rows[j].mass += rows[i].mass;
+                rows[i].mass = 0.;
+            }
+        }
+        for w in &mut walls {
+            w.node = alias[w.node];
+        }
+        for h in &mut heat {
+            h.node = alias[h.node];
+        }
+        for pt in &mut spec.points {
+            pt.0 = alias[pt.0];
+        }
+        spec.copies = alias
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &j)| (i != j).then_some((i, j)))
+            .collect();
+
         let mut variable = Variable {
             parts: vec![vec![]; rows.len()],
             ..Default::default()
@@ -395,7 +435,7 @@ impl System {
                 let Some(mat) = material(z) else { continue };
                 let xy = t.nodes.map(|i| m.points[i]);
                 let area = fem::element(xy, 1.).0;
-                let nodes = t.nodes.map(|i| i + n * z);
+                let nodes = t.nodes.map(|i| alias[i + n * z]);
                 let k = |m: usize, d| spec.k(m, d, p.materials[m].0);
                 let b = |i: usize| xy[(i + 1) % 3][1] - xy[(i + 2) % 3][1];
                 let c = |i: usize| xy[(i + 2) % 3][0] - xy[(i + 1) % 3][0];
@@ -422,7 +462,7 @@ impl System {
                             variable.links.push((
                                 Link::Series(
                                     nodes[u],
-                                    nodes[u] - n,
+                                    alias[t.nodes[u] + n * (z - 1)],
                                     mat,
                                     other,
                                     1.5 * dz / (area * k(mat, 2)),
@@ -432,13 +472,20 @@ impl System {
                                 area / (3. * r),
                             ));
                         }
-                        fem::connect(&mut rows, nodes[u], nodes[u] - n, area / (3. * r));
+                        fem::connect(
+                            &mut rows,
+                            nodes[u],
+                            alias[t.nodes[u] + n * (z - 1)],
+                            area / (3. * r),
+                        );
                     }
                 }
             }
         }
         for &(i, j, area, r) in &spec.joints {
-            fem::connect(&mut rows, i, j, area / r.max(1e-12));
+            if r > 0. && alias[i] != alias[j] {
+                fem::connect(&mut rows, alias[i], alias[j], area / r);
+            }
         }
         spec.variable = variable;
         Self::new(
@@ -558,6 +605,16 @@ impl System {
         };
         Ok(sys)
     }
+    pub(crate) fn proposed(&self) -> f64 {
+        self.next
+    }
+    pub(crate) fn anchored(&self) -> bool {
+        self.pins.iter().any(Option::is_some)
+            || self.walls.iter().any(|w| {
+                let l = &self.spec.laws[w.law];
+                w.area > 0. && (l.kind != 0 || l.epsilon > 0.)
+            })
+    }
     fn assemble(&mut self, time: f64, before: bool, t: &[f64]) {
         let variable = std::mem::take(&mut self.spec.variable.links);
         let mut links = variable;
@@ -637,6 +694,82 @@ impl System {
         }
         a
     }
+    // §6. Two extrapolated Euler levels start BDF3. Combine enthalpies
+    // and their corresponding integrated rates with identical weights.
+    fn startup(&mut self, h: f64) -> bool {
+        let start = self.s.time;
+        let old = self.s.t.clone();
+        let past = self.past.clone();
+        let steps = self.steps.clone();
+        self.spec.settings.order = 1;
+        let result = (|| {
+            self.next = h;
+            if !self.trial(None) {
+                return false;
+            }
+            let full = self.s.t.clone();
+            let full_rates = self.balance.clone();
+            self.s.t.clone_from(&old);
+            self.s.time = start;
+            self.next = h / 2.;
+            if !self.trial(None) {
+                return false;
+            }
+            let half_rates = self.balance.clone();
+            self.next = h / 2.;
+            if !self.trial(None) {
+                return false;
+            }
+            for (name, q) in half_rates {
+                *self.balance.entry(name).or_default() += q;
+            }
+            for (name, q) in full_rates {
+                *self.balance.entry(name).or_default() -= q;
+            }
+            self.s.rate = 0.;
+            for (i, t) in self.s.t.iter_mut().enumerate() {
+                if self.capacity[i] == 0. || self.pins[i].is_some() {
+                    continue;
+                }
+                let energy = |v| {
+                    self.spec
+                        .variable
+                        .storage(&self.spec, i, self.capacity[i], v, old[i])
+                };
+                let target = 2. * energy(*t).1 - energy(full[i]).1;
+                for _ in 0..32 {
+                    let (mass, dh) = energy(*t);
+                    let fix = (target - dh) / mass;
+                    *t += fix;
+                    if fix.abs() < self.spec.tol {
+                        break;
+                    }
+                }
+                if !t.is_finite() || *t < -273.15 {
+                    return false;
+                }
+                self.s.rate = self.s.rate.max((*t - old[i]).abs() / h);
+            }
+            true
+        })();
+        self.spec.settings.order = 3;
+        self.steps = steps;
+        self.past = past;
+        self.next = h;
+        if !result {
+            self.s.time = start;
+            self.s.t = old;
+            return false;
+        }
+        self.s.time = start + h;
+        for &(i, j) in &self.spec.copies {
+            self.s.t[i] = self.s.t[j];
+        }
+        self.past.insert(0, old);
+        self.steps.insert(0, h);
+        self.adjust(h, false);
+        true
+    }
     fn advance(&mut self, instant: Option<f64>) -> bool {
         for _ in 0..=8 {
             if self.trial(instant) {
@@ -653,15 +786,41 @@ impl System {
         let steady = instant.is_some();
         let explicit = !steady && self.spec.settings.order == 0;
         let mut h = self.next;
+        if explicit {
+            self.assemble(self.s.time, false, &self.s.t.clone());
+            for (i, r) in self.s.rows.iter().enumerate() {
+                if self.pins[i].is_none() && r.sum > 0. {
+                    let v = self.s.t[i];
+                    let mass = self
+                        .spec
+                        .variable
+                        .storage(&self.spec, i, self.capacity[i], v, v)
+                        .0;
+                    h = h.min(0.9 * mass / r.sum);
+                }
+            }
+        }
         let start = self.s.time;
-        if self.s.end > 0. {
+        if steady {
+            h = 1.;
+        }
+        if self.s.end > 0. && !steady {
             h = h.min(self.s.end - start);
         }
         for p in &self.profiles {
+            if steady {
+                break;
+            }
             h = h.min(p.next(start) - start);
+            if self.spec.settings.dt == 0. {
+                h = h.min(p.stride(start));
+            }
         }
         if !steady && start + h <= start {
             return false;
+        }
+        if !steady && self.spec.settings.order == 3 && self.steps.len() < 2 {
+            return self.startup(h);
         }
         let end = instant.unwrap_or(start + h);
         let time = if explicit { start } else { end };
@@ -699,10 +858,35 @@ impl System {
                 }
             }
             let mut removed = vec![];
-            let mut anchored = false;
+            if steady {
+                // Every disconnected component needs its own reference.
+                let mut seen = vec![false; s.rows.len()];
+                for seed in 0..s.rows.len() {
+                    if seen[seed] || self.capacity[seed] == 0. {
+                        continue;
+                    }
+                    let mut todo = vec![seed];
+                    let mut anchored = false;
+                    while let Some(i) = todo.pop() {
+                        if std::mem::replace(&mut seen[i], true) {
+                            continue;
+                        }
+                        let r = &s.rows[i];
+                        anchored |= self.pins[i].is_some() || r.sum > self.diagonal[i];
+                        for &(j, g) in &r.neighbors {
+                            if g != 0. && !seen[j] {
+                                todo.push(j);
+                            }
+                        }
+                    }
+                    if !anchored {
+                        return false;
+                    }
+                }
+            }
             for (i, r) in s.rows.iter_mut().enumerate() {
                 r.pinned = self.capacity[i] == 0. || self.pins[i].is_some();
-                anchored |= self.pins[i].is_some() || r.sum > self.diagonal[i];
+
                 let (mass, delta) = energy(i, t[i], s.t[i]);
                 r.mass = mass * a[0];
                 let history: f64 = (2..a.len())
@@ -724,9 +908,7 @@ impl System {
                     });
                 }
             }
-            if steady && !anchored {
-                return false;
-            }
+
             if explicit {
                 for (i, d) in s.work.iter_mut().enumerate() {
                     *d = if s.rows[i].pinned {
@@ -760,7 +942,7 @@ impl System {
                         || self.spec.laws.iter().any(|l| l.film.is_some())
                         || s.weights.0 != a[0]
                     {
-                        s.factor = Default::default();
+                        s.factor.invalidate_numeric();
                     }
                     s.weights.0 = a[0];
                     s.work.copy_from_slice(&s.rhs);
@@ -854,13 +1036,37 @@ impl System {
             break;
         }
         let s = &mut self.s;
+        for &(i, j) in &self.spec.copies {
+            t[i] = t[j];
+        }
         self.past.insert(0, std::mem::replace(&mut s.t, t));
         self.past.truncate(2);
         self.steps.insert(0, h);
         self.steps.truncate(2);
         s.time = end;
+        self.adjust(h, explicit);
+        true
+    }
+    fn adjust(&mut self, h: f64, explicit: bool) {
+        let end = self.s.time;
         if self.spec.settings.dt == 0. && !explicit {
-            self.next = (h * 1.35).min(1e6);
+            let mut growth = 1.35_f64;
+            if self.past.len() > 1 {
+                let ratio = h / self.steps[1];
+                let change = self
+                    .s
+                    .t
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| {
+                        ((t - self.past[0][i]) - ratio * (self.past[0][i] - self.past[1][i])).abs()
+                    })
+                    .fold(0., f64::max);
+                growth = (self.spec.settings.accuracy / change)
+                    .sqrt()
+                    .clamp(0.25, 1.35);
+            }
+            self.next = (h * growth).min(1e6);
         } else if self.spec.settings.dt > 0. {
             self.next = (h * 1.5).min(self.spec.settings.dt);
         }
@@ -869,11 +1075,11 @@ impl System {
             self.past.clear();
             self.steps.clear();
         }
-        true
     }
 }
 #[derive(Deserialize)]
 struct Cells {
+    point_profiles: Vec<Option<Profile>>,
     spec: Spec,
     input: Input,
     projection: Option<Vec<(usize, usize, f64)>>,
@@ -883,7 +1089,7 @@ struct Cells {
     sources: Vec<(i32, f64, bool, Option<Profile>)>,
 }
 impl Cells {
-    fn build(mut self) -> Option<System> {
+    fn build(mut self, cancel: &AtomicBool) -> Option<System> {
         let projection: BTreeMap<_, _> = self
             .projection
             .unwrap_or_default()
@@ -905,6 +1111,9 @@ impl Cells {
         let mut heat = vec![];
         let mut profiles = vec![];
         for i in 0..n {
+            if i % 1024 == 0 && cancel.load(Ordering::Relaxed) {
+                return None;
+            }
             let (k, c) = self.materials[self.ids[i]];
             if k == 0. {
                 continue;
@@ -1004,7 +1213,11 @@ impl Cells {
                             * area),
                 });
             }
-            for &(p, watts) in &surface.points {
+            for (&(p, watts), profile) in surface.points.iter().zip(self.point_profiles) {
+                let profile = profile.map(|p| {
+                    profiles.push(p);
+                    profiles.len() - 1
+                });
                 let h = d.dx;
                 let x = p.map(|a| a / h - 0.5);
                 let mut weights = Vec::new();
@@ -1032,8 +1245,8 @@ impl Cells {
                     heat.push(Heat {
                         node: i,
                         name: "Point".into(),
-                        weight: watts * w / sum,
-                        profile: None,
+                        weight: if profile.is_some() { 1. } else { watts } * w / sum,
+                        profile,
                     });
                 }
             }
@@ -1063,15 +1276,24 @@ impl Cells {
     }
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hs_system(data: *const u8, len: usize) -> *mut System {
+unsafe extern "C" fn hs_system(
+    data: *const u8,
+    len: usize,
+    flag: *const AtomicBool,
+) -> *mut System {
     std::panic::catch_unwind(|| {
         let c: Cells =
             serde_json::from_slice(unsafe { std::slice::from_raw_parts(data, len) }).ok()?;
-        c.build().map(|s| Box::into_raw(Box::new(s)))
+        c.build(unsafe { &*flag })
+            .map(|s| Box::into_raw(Box::new(s)))
     })
     .ok()
     .flatten()
     .unwrap_or_default()
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_proposed(ptr: *const System) -> f64 {
+    unsafe { (*ptr).proposed() }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hs_advance(
@@ -1091,6 +1313,7 @@ unsafe extern "C" fn hs_advance(
         *state.add(2) = x.next;
         *state.add(3) = x.iterations as f64;
         *state.add(4) = x.outside as i32 as f64;
+        *state.add(5) = x.s.factor.builds as f64;
         true
     })
     .unwrap_or(false)

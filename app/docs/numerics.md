@@ -337,3 +337,84 @@ At 0.65 mm the cylinder comparison gave −1.58% area and −1.41% volume.
 The aligned height spans 61.54 cells. Rounding the caps affects the
 reference itself. The 64-cell regression uses an integral aligned height
 with the same 1% criterion. Projection does not correct lost volume.
+
+## Time-dependent boundaries and nonlinear materials
+
+The v9 path uses the Rust mesh and source weights, shared sparse solvers and
+a separate time history. Older cases keep their original matrix and time
+integrator. Positive heat enters the solid, opposite to outward boundary
+flux in the design equations. Piecewise linear time tables hold their end
+values or repeat. Euler samples the start for explicit integration and the
+end for implicit integration. At a jump the arriving implicit step uses
+the left limit. The next step uses the new law, clears BDF history and
+starts at one quarter of the preceding step. The changing film enters the
+boundary diagonal. Automatic chooses CG for a tabulated film. On a local
+20-cell, 2,000-step ramp CG took 1.30 ms and repeated Cholesky took 5.01 ms.
+
+For each nodal volume share V, the storage law is
+`H(T) = V ρ ∫ c(u) du`. Linear segments integrate by trapezoids and both
+tails use the nearest endpoint. The arbitrary integration constant cancels.
+BDF weights a are derivatives of the Lagrange basis at the new time, using
+the actual accepted time levels. The stored rate is
+`Σ a_j [H(T_j) − H(T_old)]`. The two BDF3 startup levels extrapolate one
+Euler step and two half steps in enthalpy, with the same weights on rates.
+Automatic stepping uses the change in successive temperature increments,
+adjusted for step ratio, to limit growth. Forward Euler bounds the step
+by 0.9 times the smallest free-node capacity divided by its diagonal.
+
+At each iteration the solver forms the inward thermal rate minus the
+stored rate and solves for a correction with diagonal storage derivative
+`a_0 V ρ c(T)`. Conductivity uses Picard iteration. The stopping criterion
+is the maximum absolute correction in °C, default 1e-9. A correction that
+fails to shrink by 10% is damped by one half. The default limit is 80
+iterations. A transient failure allows eight halvings before an error.
+Steady solutions omit storage and sample variable laws at the selected
+instant. Semi-implicit Euler freezes k, c and the radiation film at the old
+temperature. Its balance still reports the actual enthalpy rate, so ΔQ
+shows the resulting energy error. Temperature outside a material table
+raises a range warning.
+
+Each triangle uses the mean nodal temperature. Its off-diagonal stiffness is
+`e (kx b_i b_j + ky c_i c_j)/(4 A)` in domain axes. With both directional
+values and a table, each axis is scaled by k(T) divided by nominal k.
+The two sides of a contact have distinct nodes, coupled by
+`length × thickness / (2 Rc)` for each edge endpoint. Perfect-contact
+copies in other layers share an unknown. Cells use
+`G = A / (d1/k1 + Rc/f + d2/k2)` with properties evaluated at their own
+temperatures and projected area ratio f on imported interfaces. Radial
+half-shell resistances use the exact integrals in Sections 3–4.
+
+### Surface radiation
+
+For a small grey surface facing a large isothermal environment the net
+inward radiative flux is `ε σ (T_env⁴ − T_s⁴)` in kelvin, with
+σ = 5.670374419e-8 W/(m² K⁴). A nodal side uses the node temperature.
+A cell solves `T_s − T_cell = R_half Q_in(T_s)` by bisection. The total
+includes prescribed inward heat, convection and radiation over the projected
+area. Implicit iteration uses the radiation tangent 4 ε σ T_s³. Semi-implicit
+Euler uses ε σ (T_s² + T_env²)(T_s + T_env). There are no view factors,
+mutual irradiation or reflections. Enclosed holes, opposing fins and
+obstructed surfaces can lose far less heat than this model predicts.
+
+### Validation on the development machine
+
+| Check | Measured result |
+| --- | --- |
+| 20 kJ/(m² K), ε 0.9, 1000 K to 300 K for 600 s | Exact 569.677025503 K |
+| 20 steps, explicit / semi-implicit / implicit Euler | −9.00995 / −1.60318 / +8.34449 K |
+| Orders from 80 and 160 steps, same sequence | 1.007 / 1.007 / 0.993 |
+| BDF2 / BDF3 orders from 160 and 320 steps | 1.943 / 2.905 |
+| One-cell wall, h = 0 and 80 W/(m² K), against independent bisection | ≤ 1.14e-13 K |
+| Kirchhoff wall, 20 and 40 cells | 0.06318 and 0.016641 K maximum errors, 15000 W/m² |
+| Isolated c(T) case, 1 and 0.01 s steps | ≤ 1.71e-13 K |
+| Two-material contact, bar / triangles | Relative flux errors 2.34e-15 / 1.07e-13 |
+| Directional plate, X / Y / interchanged | 25 / 5 / 25 W |
+| Periodic bar | Relative amplitude error 0.675%, phase error 0.00488 rad |
+| Combined thermal effects | Peak absolute balance residual 1.76e-9 W |
+
+The regression comparison against main 1843b8c produced identical field
+and probe CSV bytes for all 19 earlier examples. The Release heater test
+created a solver and ran 100 fixed 0.01 s steps with early stopping disabled.
+Twelve alternating process pairs, each with three warmup groups and ten
+measured groups of four runs, gave median times of 2.857 ms before and
+2.854 ms after. These timings describe one workload and host.

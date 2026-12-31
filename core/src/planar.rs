@@ -342,7 +342,7 @@ impl Request {
                 ]
             })
             .collect();
-        let meta=serde_json::to_vec(&serde_json::json!({"vertices":m.points.len(),"elements":triangles.len(),"lengths":lengths,"angle":m.min_angle,"min":m.min_size,"max":m.max_size,"merged":m.merged,"step":model.proposed_step(),"limit":model.explicit_limit,"unbounded":model.unbounded()})).map_err(|e|e.to_string())?;
+        let meta=serde_json::to_vec(&serde_json::json!({"vertices":m.points.len(),"elements":triangles.len(),"lengths":lengths,"angle":m.min_angle,"min":m.min_size,"max":m.max_size,"merged":m.merged,"step":system.as_ref().map_or_else(||model.proposed_step(),|s|s.proposed()),"limit":model.explicit_limit,"unbounded":system.as_ref().is_none_or(|s|!s.anchored())&&model.unbounded()})).map_err(|e|e.to_string())?;
         Ok(Run {
             system,
             model,
