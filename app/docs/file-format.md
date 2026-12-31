@@ -1,4 +1,4 @@
-# HeatSim desktop and console JSON v4–v8
+# HeatSim desktop and console JSON v4–v9
 
 Desktop cases store the problem definition in millimetres, seconds and °C.
 A reopened case starts at time zero. The [console](../../README.md#run-a-desktop-case-from-the-console) uses the same files.
@@ -245,3 +245,36 @@ Body material keys, W/m³ and boundary laws are indexed by `bodies`,
 use domain coordinates in mm, including the empty margin. Position A
 identifies a point source in watts. Cases through v7 retain their own
 geometry and require no solid record.
+
+## Thermal physics in version 9
+
+Versions 1–8 follow their existing migrations and retain their linear solver.
+Adding thermal physics writes version 9 with the material snapshot, optional
+embedded solid and a top-level `physics` object. Removing all overrides in the
+editor returns to the previous compatible format. All indices below start at zero.
+
+- `boundaries` is an array of objects with required `index`. Bars use left,
+  right. Drawings enumerate outline parts then shape parts in contour order,
+  followed by front and back. Solids use zone order. The editor renumbers
+  them when parts change. Do the same if you edit the file by hand.
+- `temperature` overrides a prescribed or ambient temperature. `film` overrides
+  h. `flux` uses the underlying boundary's W or W/m² convention. Each takes
+  a Table variation as in [the cycle](../../examples/thermal-cycle.json).
+  `emissivity` is in [0,1], `environment` is a constant in °C and
+  `surroundings` optionally supplies its time table.
+- `generation` and `fixed` map body or fixed-point indices to time tables
+  in W/m³ and °C. Point loads use the source's variation. `instant` selects
+  seconds for steady solution. Existing legacy periodic source files retain
+  their time-mean equilibrium unless a snapshot time is selected.
+- `contacts` contains unordered pairs such as
+  `{"a":0,"b":1,"resistance":0.002}` in m² K/W. Indices refer to body
+  numbers on imported solids and material slots elsewhere.
+- `axes` maps material slots to three positive numbers [kx,ky,kz] in W/(m K).
+  Rotated tensors and anisotropic radial models are unsupported.
+  Slots 0, 1, 2 and 4 are steel, copper, aluminum and custom. Extra slots
+  start at 5. Slot 3 denotes void.
+- `properties` maps material slots to optional `k` and `c` arrays of
+  [temperature in °C, positive property value] rows in strictly increasing
+  temperature order. Units are W/(m K) and J/(kg K). Density stays fixed.
+- `tolerance` defaults to 1e-9 °C and `iteration_limit` to 80.
+  `settings.time.integrator` additionally accepts `SemiImplicit` for nonlinear cases.

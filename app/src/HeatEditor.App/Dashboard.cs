@@ -77,6 +77,7 @@ public partial class EditorWindow
         if (vm.Direct && f?.Steady == true) status.Text = $"{f.Temperature.Length:N0} {L("nodes")}";
         if (f?.Grid is { } gridData && vm.Running) status.Text = gridData.Unbounded ? L("unbounded") : $"{f.Balance.GetValueOrDefault("Stored"):G5} W · {L("stored")}";
         if (f?.OutsideRange == true) status.Text = L("rangeWarning");
+        if(vm.Model.Physics?.Nonlinear==true)status.Text+=$" · {L("nonlinear5")} · {f?.Iterations??0} {L("iterations5")}";
         if (f?.Error != null) status.Text = f.Error;
         UpdateRates();
         // A finished run can only start again.

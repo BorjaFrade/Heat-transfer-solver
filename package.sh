@@ -60,7 +60,7 @@ for tool in "${tools[@]}"; do
 done
 
 # Number the packaging steps and name the platform. The stages printed as
-# [1/6] by run.sh belong to step 1.
+# [1/7] by run.sh belong to step 1.
 label() {
     case "$1" in
         osx-arm64) echo "macOS Apple Silicon" ;;

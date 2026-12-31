@@ -7,6 +7,7 @@ pub struct Grid {
     pub dims: [usize; 3],
     pub cells: Vec<i32>,
     pub faces: Vec<(usize, usize, usize, f64)>,
+    pub contacts: Vec<(usize, usize, f64)>,
     pub zones: Vec<usize>,
     pub differences: usize,
     pub thin: usize,
@@ -299,11 +300,34 @@ impl Mesh {
             });
         check(stop)?;
         let area = faces.iter().map(|e| e.3).sum::<f64>() * h * h;
+        let mut contacts = vec![];
+        if counts.len() > 1 {
+            for (i, &body) in cells.iter().enumerate() {
+                if body < 0 {
+                    continue;
+                }
+                for axis in 0..3 {
+                    let other = cells[i + stride[axis]];
+                    if other >= 0 && other != body {
+                        let mut p = centre(i);
+                        p[axis] += h / 2.;
+                        let mut nearest = (f64::INFINITY, 0);
+                        tree.nearest(self, p, body as usize, &mut nearest);
+                        contacts.push((
+                            i,
+                            axis * 2 + 1,
+                            self.normals[nearest.1][axis].abs().min(1.),
+                        ));
+                    }
+                }
+            }
+        }
         progress(95);
         Ok(Grid {
             dims,
             cells,
             faces,
+            contacts,
             zones,
             differences,
             thin,

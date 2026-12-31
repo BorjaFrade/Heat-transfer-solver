@@ -189,6 +189,7 @@ public sealed class PlanarSolver : IThermalSolver
         var rings = Enumerable.Range(-1, p.Shapes.Length + 1).Select(Ring).ToArray();
         var input = JsonSerializer.SerializeToUtf8Bytes(new
         {
+            physics=p.Physics==null?null:p.PhysicsWire(keys.Select(p.Get).Concat(new[]{4,5}.Select(i=>p.Edges.ElementAtOrDefault(i)??new())).ToArray()),
             rings,
             disks = p.Shapes.Select((s, i) => (s, i)).Where(x => x.s.FixedTemperature != null).Select(x => new double[] { x.i + 1, x.s.FixedTemperature!.Value }),
             spots = p.Points.Where(pt => p.Solid(pt.Position)).Select(pt => new object[] { XY(pt.Position), p.Slice(pt.Position.Z), pt.Temperature }),
@@ -212,7 +213,7 @@ public sealed class PlanarSolver : IThermalSolver
             materials = Enumerable.Range(0,5+p.Extra.Length).Select(i=>(Material)i).Select(m => m == Material.Custom && p.Custom == null ? new double[] { 0, 0 } : new[] { p.Conductivity(m), p.Capacity(m) }),
             sides = keys.Select(k => new object[] { Condition(p.Get(k)), p.Get(k).Total }),
             faces = new[] { 4, 5 }.Select(i => Condition(p.Edges.ElementAtOrDefault(i) ?? new Edge())),
-            settings = new { order = (int)opt.Scheme, dt = opt.Dt, end = opt.FinalTime, method = opt.Method.ToString(), accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 } }
+            settings = new { order = opt.Scheme==Integrator.SemiImplicit?1:(int)opt.Scheme, dt = opt.Dt, end = opt.FinalTime, method = opt.Method.ToString(), accuracy = opt.Accuracy switch { Accuracy.Low => .5, Accuracy.High => .02, _ => .1 } }
         });
         var flag = PlanarHandle.hs_flag();
         var watch = cancel.Register(() => PlanarHandle.hs_cancel(flag));

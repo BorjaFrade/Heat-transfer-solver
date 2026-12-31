@@ -42,6 +42,16 @@ public class SolidTests(Xunit.Abstractions.ITestOutputHelper log)
         var error=Assert.Throws<InvalidDataException>(()=>CaseFile.Read(CaseFile.Write(p)));
         Assert.Contains("constant heat sources",error.Message);
     }
+    [Fact]
+    public void GenerationHeatsABodyWithoutAWarning()
+    {
+        var p=Wall(false);
+        var solid=p.Imported!;
+        p=p with {Imported=solid with {File=solid.File with {WattsPerM3=[1e8]}}};
+        var frame=Equilibrium.Solve(p);
+        Assert.True(frame.Temperature.Max()>100);
+        Assert.False(frame.OutsideRange);
+    }
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -121,5 +131,21 @@ public class SolidTests(Xunit.Abstractions.ITestOutputHelper log)
             Assert.All(Values("types"),t=>Assert.Equal("12",t));
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void ProjectedContactAndRadiation()
+    {
+        var p=Wall(true) with{Physics=new([],Contacts:[new(0,1,.002)])};
+        var f=Equilibrium.Solve(CaseFile.Read(CaseFile.Write(p)));
+        Assert.Equal(100*.02*.02/(.01/45+.01/400+.002),f.Balance.Values.Max(),5);
+        var s=p.Imported!;
+        int zone=Array.FindIndex(s.File.Boundaries,e=>e.Type==Kind.Temperature&&e.Value==0);
+        s.File.Boundaries[zone]=new();
+        var profile=new Variation(VariationKind.Table){Points=[[0,0],[1,1e6]]};
+        var physics=p.Physics! with{Boundaries=[new(zone,Emissivity:.8,Environment:0)],Generation=new(){[0]=profile},Instant=1};
+        var hot=Equilibrium.Solve(p with{Physics=physics});
+        Assert.True(hot.Balance.Values.Min()<0);
+        Assert.True(Math.Abs(hot.Balance.Values.Sum())<1e-6);
     }
 }

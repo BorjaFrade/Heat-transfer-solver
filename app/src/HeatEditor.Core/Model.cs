@@ -63,7 +63,7 @@ public class History(Plate initial)
     {
         past.Push(Current);
         future.Clear();
-        Current = next;
+        Current = next.Follow(Current);
     }
     public void Move(bool redo)
     {

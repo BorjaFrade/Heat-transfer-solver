@@ -16,7 +16,8 @@ bash package.sh --check
 bash package.sh --all 1.2.3
 ```
 
-Omit `1.2.3` to take the version from `core/Cargo.toml`. Versions must use
+Omit `1.2.3` to take the version from `core/Cargo.toml`. Development builds show
+the same version. Versions must use
 three numeric components without a leading `v`. The check reports missing
 host tools and checks Docker connectivity. The first build needs internet
 access for the base image, Debian packages, Rust targets, crates and NuGet
@@ -32,7 +33,7 @@ is required. The packaging container runs offline, checks the executable
 formats and writes its results to a temporary directory.
 
 A large banner numbers each of the ten packaging steps and names its platform.
-Set `NO_COLOR=1` to omit the colours. The `[1/6]` stages inside step 1
+Set `NO_COLOR=1` to omit the colours. The `[1/7]` stages inside step 1
 come from `run.sh`. If a step fails, the last line says which one.
 Docker Desktop shows the build image as `heatsim-builder:linux-and-windows`.
 While they work, the containers are `heatsim-linux-x64`, `heatsim-linux-arm64`
@@ -89,3 +90,4 @@ and does not create releases.
 The macOS bundle is ad hoc signed locally. It has no Developer ID signature
 or Apple notarization. Windows binaries have no Authenticode signature.
 Operating systems may warn or block installation. Linux packages are unsigned.
+The [installation steps](../README.md#install-a-release-package) explain how to open them.

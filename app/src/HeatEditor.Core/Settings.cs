@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace HeatEditor.Core;
 
 public enum GeometryKind { Bar, Plate, Block, Cylinder, Sphere }
-public enum Integrator { Explicit, Implicit, BDF2, BDF3 }
+public enum Integrator { Explicit, Implicit, BDF2, BDF3, SemiImplicit }
 public enum MeshLevel { Coarse, Normal, Fine, Custom }
 public enum Accuracy { Normal, Low, High }
 public enum LinearMethod { Automatic, Cholesky, CG, LU, QR }
@@ -33,6 +33,7 @@ public record Settings
 
     public void Validate(Plate p)
     {
+        if(Scheme==Integrator.SemiImplicit&&p.Physics?.Nonlinear!=true) throw new InvalidDataException("Semi-implicit Euler needs nonlinear properties or radiation.");
         static void Check(bool ok, string field) { if (!ok) throw new InvalidDataException(field); }
         Check(Dt is >= 0 and <= 1e8, "settings.dt");
         Check(FinalTime is >= 0 and <= 1e10, "settings.final_time");

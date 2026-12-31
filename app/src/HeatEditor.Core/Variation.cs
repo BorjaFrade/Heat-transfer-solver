@@ -71,7 +71,7 @@ public sealed record Variation(VariationKind Type)
 
     /// Reads a table from JSON ([[time, power], ...]) or from text with one row
     /// per line. Columns may be separated by tabs, semicolons, commas or spaces.
-    public static double[][] Parse(string text)
+    public static double[][] Parse(string text,bool property=false)
     {
         double[][] rows;
         text = text.Trim().TrimStart('\uFEFF');
@@ -94,6 +94,12 @@ public sealed record Variation(VariationKind Type)
             }
             rows = list.ToArray();
         }
+        if(property){
+            if(rows.Length is 0 or >10000||rows.Any(r=>r is not {Length:2}||!(r[0]>=-273.15&&double.IsFinite(r[0])&&r[1]>0&&double.IsFinite(r[1])))||
+                rows.Zip(rows.Skip(1)).Any(p=>p.First[0]>=p.Second[0]))
+                throw new InvalidDataException("Enter increasing temperatures and positive property values.");
+            return rows;
+        }
         if (!new Variation(VariationKind.Table) { Points = rows }.Valid)
             throw new InvalidDataException("Enter one time and one power per row, with increasing times.");
         return rows;
@@ -103,7 +109,7 @@ public sealed record Variation(VariationKind Type)
 public partial record Plate
 {
     /// Steady state cannot be reached while a source is still going to change.
-    internal bool Settled(double time) => Sources.All(l => l.Variation == null || time >= l.Variation.End * (1 - 1e-9));
+    internal bool Settled(double time) => (Physics?.Tables().All(v=>time>=v.End)??true) && Sources.All(l => l.Variation == null || time >= l.Variation.End * (1 - 1e-9));
     internal const string EndlessRule = "A repeating heat source needs a final time. Set it in Settings → Time.";
-    internal bool Endless => Options.FinalTime == 0 && Sources.Any(l => l.Variation?.Periodic == true);
+    internal bool Endless => Options.FinalTime == 0 && (Sources.Any(l => l.Variation?.Periodic == true)||Physics?.Tables().Any(v=>v.Periodic)==true);
 }

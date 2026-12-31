@@ -200,7 +200,7 @@ public partial class EditorWindow
                     var a = side.Start; var b = path[j].Start;
                     double angle = Math.Atan2(b.Y - a.Y, b.X - a.X), length = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
                     void Move(double len, double t) => vm.SetPath(i, EditorViewModel.Replace(path, j, path[j] with { Start = new(a.X + len * Math.Cos(t), a.Y + len * Math.Sin(t)) }));
-                    Add(ValueBox("lengthMm", length, "mm", v => Move(v, angle), .001, 10000));
+                    Add(ValueBox("lengthMm", length, "", v => Move(v, angle), .001, 10000));
                     Add(ValueBox("bearing", angle * 180 / Math.PI, "°", v => Move(length, v * Math.PI / 180), -360, 360));
                     Add(ValueBox("sweep", side.Sweep, "°", v => Set(side with { Sweep = v }), -359, 359));
                     Add(Actions(("insertVertex", () =>
@@ -261,15 +261,8 @@ public partial class EditorWindow
         if (vm.Frame is not { } f) return;
         var factor = vm.Model.PerMetre ? 1000 / vm.Model.ThicknessMm : 1;
         string unit = vm.Model.PerMetre ? "W/m" : "W";
-        string Name(string name)
-        {
-            if (name.StartsWith("Side(") && int.TryParse(name[5..^1], out int index) && f.Grid != null)
-            {
-                var k = f.Grid.Keys[index]; return $"{L("side")} {k.Shape + 1} / {k.Index + 1}.{k.Part + 1}";
-            }
-            return name;
-        }
-        rates.Text = string.Join("\n", f.Balance.Select(kv => $"{Name(kv.Key)}   {factor * kv.Value:G6} {unit}"));
+        rates.Text = string.Join("\n", f.Balance.Select(kv => $"{vm.Model.PortTitle(kv.Key)}   {factor * kv.Value:G6} {unit}"));
+        if(vm.Model.Physics!=null) rates.Text+=$"\nΔQ   {factor*(f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored")):G6} {unit}";
     }
     int openSource = -1;
     void VariationFields(StackPanel fields, Source l, string units, Action<Source, double?> set)
@@ -303,7 +296,7 @@ public partial class EditorWindow
         fields.Children.Add(Stack(Note(L("overTime")), choice));
         if (v == null) return;
         fields.Children.Add(new PowerCurve(l, units));
-        if (v.Type == VariationKind.Table) { TableFields(fields, l, units, Change); return; }
+        if (v.Type == VariationKind.Table) { TableFields(this, fields, l, units, Change); return; }
         void Time(string key, double value, Func<double, Variation> next, double min, double max = 1e10) =>
             fields.Children.Add(ValueBox(key, value, "s", x => Change(l with { Variation = next(x) }), min, max));
         fields.Children.Add(ValueBox("lowPower", v.Low, units, x => Change(l with { Variation = v with { Low = x } })));
@@ -312,7 +305,7 @@ public partial class EditorWindow
             v.Type == VariationKind.Pulses ? v.On * (1 + 1e-9) : 1e-6);
         Time("startTime", v.Start, x => v with { Start = x }, 0);
     }
-    void TableFields(StackPanel fields, Source l, string units, Action<Source> change)
+    internal static void TableFields(Window owner, StackPanel fields, Source l, string units, Action<Source> change,bool property=false)
     {
         var v = l.Variation!;
         string Format(double x) => x.ToString("R", CultureInfo.InvariantCulture);
@@ -326,7 +319,7 @@ public partial class EditorWindow
         {
             try
             {
-                var rows = Variation.Parse(data);
+                var rows = Variation.Parse(data,property);
                 change(l with { Power = rows.MaxBy(r => Math.Abs(r[1]))![1], Variation = v with { Points = rows } });
             }
             catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException) { error.Text = e.Message; error.IsVisible = true; }
@@ -336,7 +329,7 @@ public partial class EditorWindow
             try
             {
                 var type = new Avalonia.Platform.Storage.FilePickerFileType("CSV, TXT, JSON") { Patterns = ["*.csv", "*.txt", "*.json"] };
-                using var file = (await StorageProvider.OpenFilePickerAsync(new() { Title = L("loadTable"), FileTypeFilter = [type] })).FirstOrDefault();
+                using var file = (await owner.StorageProvider.OpenFilePickerAsync(new() { Title = L("loadTable"), FileTypeFilter = [type] })).FirstOrDefault();
                 if (file == null) return;
                 using var reader = new StreamReader(await file.OpenReadAsync());
                 Use(await reader.ReadToEndAsync());
@@ -349,9 +342,9 @@ public partial class EditorWindow
             var next = v with { Repeat = repeat.IsChecked == true };
             if (next.Valid) change(l with { Variation = next });
         };
-        fields.Children.Add(Stack(Note($"{L("tableRows")}  s, {units}"), text, error));
+        fields.Children.Add(Stack(Note(property?$"{L("rows5")}  {units}":$"{L("tableRows")}  s, {units}"), text, error));
         fields.Children.Add(Actions(("applyTable", () => Use(text.Text ?? "")), ("loadTable", () => _ = Load())));
-        fields.Children.Add(repeat);
+        if(!property)fields.Children.Add(repeat);
     }
     Control SourcePanel(Plate p, int selection)
     {

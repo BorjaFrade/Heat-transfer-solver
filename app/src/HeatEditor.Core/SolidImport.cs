@@ -8,7 +8,7 @@ namespace HeatEditor.Core;
 
 public record SolidOptions(bool Obj,double MmPerUnit,bool YUp=false,double WeldMm=.00001,double Angle=30,bool BestEffort=false);
 public record SolidAudit(int Open,int Multiple,int Mixed,int Degenerate,int Shells,double Area,double Volume,double[] Size,string[] Names,int Triangles);
-public record VoxelGrid(int[] Dims,int[] Cells,double[][] Faces,int[] Zones,int Differences,int Thin,int[] Counts,double Area,double Volume,double[] Offset);
+public record VoxelGrid(int[] Dims,int[] Cells,double[][] Faces,int[] Zones,int Differences,int Thin,int[] Counts,double Area,double Volume,double[] Offset,double[][]? Contacts=null);
 public record SolidArchive(SolidOptions Transform,string Sha256,byte[] Gzip,Material[] Bodies,Edge[] Boundaries,double[] WattsPerM3);
 public record ImportedSolid(SolidArchive File,SolidAudit Audit,VoxelGrid Grid)
 {
@@ -95,7 +95,7 @@ public static class SolidImport
         token.ThrowIfCancellationRequested();
         return p;
     }
-    internal static ImportedSolid Restore(SolidArchive archive,Plate p,CancellationToken token)
+    internal static ImportedSolid Restore(SolidArchive archive,Plate p,CancellationToken token,bool advanced=false)
     {
         if (archive.Gzip==null || archive.Transform==null || archive.Gzip.Length>Limit+65536)throw new InvalidDataException("solid.gzip");
         using var zip=new GZipStream(new MemoryStream(archive.Gzip),CompressionMode.Decompress);
@@ -109,7 +109,7 @@ public static class SolidImport
             memory.Write(chunk,0,n);
         }
         // The cell engine receives these loads once, so a variation would be ignored.
-        if(p.Sources.Any(l=>l.Variation!=null))throw new InvalidDataException("Imported solids only accept constant heat sources.");
+        if(!advanced&&p.Sources.Any(l=>l.Variation!=null))throw new InvalidDataException("Imported solids only accept constant heat sources.");
         var original=memory.ToArray();
         if(Convert.ToHexString(SHA256.HashData(original))!=archive.Sha256)throw new InvalidDataException("solid.sha256");
         var (audit,result)=Run(original,archive.Transform,p.Cell,token,null);

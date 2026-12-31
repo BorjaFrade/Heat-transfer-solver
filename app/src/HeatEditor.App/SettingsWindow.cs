@@ -144,7 +144,7 @@ sealed class SettingsWindow : Window
         var steps = Pair(advanced);
         mode = Pick(steps[0], "stepMode", ["automatic", "fixedStep"], opt.Dt == 0 ? 0 : 1, "stepHint");
         step = Number(steps[1], "stepSec", opt.Dt > 0 ? opt.Dt : .1, "fixedHint");
-        scheme = Pick(advanced, "integration", ["explicit", "implicit", "bdf2", "bdf3"], (int)opt.Scheme, "bdf2Hint");
+        scheme = Pick(advanced, "integration", p.Physics?.Nonlinear==true?["explicit","implicit","bdf2","bdf3","semi5"]:["explicit", "implicit", "bdf2", "bdf3"], (int)opt.Scheme, "bdf2Hint");
         method = Pick(advanced, "linear", ["automatic", "cholesky", "cg", "lu", "qr"], (int)opt.Method, "methodHint");
         rate = Number(advanced, "steadyRate", opt.SteadyTolerance > 0 ? opt.SteadyTolerance : .002, "rateHint");
         grid = new CheckBox { Content = L("grid"), IsChecked = opt.Grid, Foreground = Fg };
@@ -278,11 +278,11 @@ sealed class SettingsWindow : Window
         bool fixedStep = mode.SelectedIndex == 1;
         fields[step].IsVisible = fixedStep;
         var integrator = (Integrator)scheme.SelectedIndex;
-        precision.IsEnabled = !fixedStep && integrator != Integrator.Explicit;
+        precision.IsEnabled = !fixedStep;
         hints[precision].Text = precision.IsEnabled
             ? L("precisionHint") + new[] { " 0.5", " 0.1", " 0.02" }[precision.SelectedIndex] + " °C"
-            : L(fixedStep ? "fixedAccuracy" : "stableStepHint");
-        hints[scheme].Text = L(new[] { "feHint", "beHint", "bdf2Hint", "bdf3Hint" }[(int)integrator]);
+            : L("fixedAccuracy");
+        hints[scheme].Text = L(new[] { "feHint", "beHint", "bdf2Hint", "bdf3Hint", "semiHint5" }[(int)integrator]);
         hints[mode].Text = L(fixedStep ? "manualHint" : integrator == Integrator.Explicit ? "stableStepHint" : "stepHint");
         method.IsEnabled = integrator != Integrator.Explicit;
         method.Foreground = method.IsEnabled ? Fg : Soft;
@@ -353,7 +353,7 @@ sealed class SettingsWindow : Window
             {
                 var thin = Mesh.Thin(p).ToArray();
                 var map = single ? MeshPreview.Sample(p) : new Material[1, 1];
-                using IThermalSolver solver = single ? new Solver(p with { Options = options with { Dt = 0 } }) : new PlanarSolver(p, token);
+                using IThermalSolver solver = single ? ThermalSolver.Create(p with { Options = options with { Dt = 0 } },token) : new PlanarSolver(p, token);
                 return (solver.StepSize, thin, map, mesh: (solver as PlanarSolver)?.Grid);
             });
             if (id != revision) return;

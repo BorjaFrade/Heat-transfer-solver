@@ -26,9 +26,30 @@ public static class Export
         }
     }
 
+    static IEnumerable<KeyValuePair<string,double>> Diagnostics(Frame f)
+    {
+        yield return new("Iterations",f.Iterations);
+        yield return new("OutsideRange",f.OutsideRange?1:0);
+        foreach(var rate in f.Balance)yield return new(rate.Key+" [W]",rate.Value);
+        yield return new("Residual [W]",f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored"));
+    }
+    static void Data(TextWriter w,Plate p,Frame f)
+    {
+        if(p.Physics==null)return;
+        w.WriteLine("<FieldData>");
+        foreach(var item in Diagnostics(f))
+            w.WriteLine($"<DataArray type='Float64' Name='{item.Key}' NumberOfTuples='1' format='ascii'>{Number(item.Value)}</DataArray>");
+        w.WriteLine("</FieldData>");
+    }
+
     public static void Field(string path, Plate p, Frame f)
     {
         using var w = new StreamWriter(path);
+        if(p.Physics!=null){
+            using var rates=new StreamWriter(Path.ChangeExtension(path,"balance.csv"));
+            rates.WriteLine("Time [s],Quantity,Value");
+            foreach(var item in Diagnostics(f))rates.WriteLine($"{Number(f.Time)},{item.Key},{Number(item.Value)}");
+        }
         if (p.Imported is {} solid)
         {
             w.WriteLine("X [mm],Y [mm],Z [mm],Body,Temperature [°C]");
@@ -62,7 +83,7 @@ public static class Export
     public static void Report(string path, Plate p, Frame f)
     {
         using var w = new StreamWriter(path);
-        bool direct = f.Steady && f.Time == 0;
+        bool direct = f.Steady && f.Dt == 0;
         string method = direct ? $"Steady state / {(p.Nz>1?"CG":"Cholesky")}" :
             p.Options.Scheme == Integrator.Explicit ? "Forward Euler" : $"{p.Options.Scheme} / {p.Options.Method}";
         var materials=p.Imported is {} solid?string.Join(", ",solid.File.Bodies.Select(m=>p.Spec(m).Name)):p.Base.ToString();
@@ -83,7 +104,11 @@ public static class Export
         for (int i=0;i<p.Probes.Length;i++)
             w.WriteLine(Invariant($"- {p.ProbeNames[i]} {Probe(p,f,p.Probes[i])} °C"));
         w.WriteLine("\n## Warnings\n");
-        if (f.OutsideRange) w.WriteLine("- Temperature exceeded the physical range.");
+        if(p.Physics is {} physics){
+            w.WriteLine($"- Nonlinear model {physics.Nonlinear}, last iteration count {f.Iterations}");
+            if(physics.Boundaries.Any(b=>b.Emissivity>0))w.WriteLine("- Large isothermal surroundings assumed. Cavity and fin self-view are omitted.");
+        }
+        if (f.OutsideRange) w.WriteLine("- Temperature outside the physical or tabulated range.");
         if (f.Grid?.Unbounded == true) w.WriteLine("- Isolated region with net power.");
         if (!f.OutsideRange && f.Grid?.Unbounded != true) w.WriteLine("None.");
         w.WriteLine("\n## Case definition\n\n```json");
@@ -131,6 +156,7 @@ public static class Export
             int m=g.MaterialAt(tri,layer);
             if(m>=0) for(int j=0;j<3;j++) conductivity![layer*n+tri[j]]+=p.Conductivity((Material)m);
         }
+        var faces=block?new[]{p.Face(frame,0),p.Face(frame,1)}:[];
         // Preserve the actual unknowns. Extend each end to the physical face
         // using the prescribed value or the half-layer film resistance.
         double T(int z,int i)
@@ -143,16 +169,14 @@ public static class Export
                 double a=conductivity![(layer-1)*n+i],b=conductivity[layer*n+i];
                 return a+b>0?(a*frame.Temperature[(layer-1)*n+i]+b*t)/(a+b):t;
             }
-            var edge=p.Edges[z==0?4:5];
-            if (edge.Type==Kind.Temperature) return edge.Value;
-            double h=edge.Type==Kind.Convection?edge.H:0;
             var q=g.Points[i];
             var mat=p.At(q[0]*1000,q[1]*1000,(layer+.5)*p.Dz);
             if (mat==Material.Void) return t;
-            return t+(edge.Heat+h*(edge.Value-t))/(2000*p.Conductivity(mat)/p.Dz+h);
+            return faces[z==0?0:1](t,2000*p.Conductivity(mat,2,t)/p.Dz);
         }
         using var w=new StreamWriter(path);
         w.WriteLine("<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\"><UnstructuredGrid>");
+        Data(w,p,frame);
         w.WriteLine($"<Piece NumberOfPoints=\"{n*planes}\" NumberOfCells=\"{count}\">");
         void Start(string name,string type="Float64",int components=1) =>
             w.WriteLine($"<DataArray Name=\"{name}\" type=\"{type}\" NumberOfComponents=\"{components}\" format=\"ascii\">");
@@ -195,8 +219,8 @@ public static class Export
             double ta=Mid(tri[0]),tb=Mid(tri[1])-ta,tc=Mid(tri[2])-ta;
             double dz=0;
             if (block) for (int j=0;j<3;j++) dz+=(T(z+1,tri[j])-T(z,tri[j]))/(3*(Z(z+1)-Z(z)));
-            double k=-p.Conductivity((Material)MaterialId(tri,z));
-            w.WriteLine(Invariant($"{k*(tb*s-tc*v)/det} {k*(u*tc-r*tb)/det} {k*dz}"));
+            double K(int axis)=>-p.Conductivity((Material)MaterialId(tri,z),axis,ta+(tb+tc)/3);
+            w.WriteLine(Invariant($"{K(0)*(tb*s-tc*v)/det} {K(1)*(u*tc-r*tb)/det} {K(2)*dz}"));
         }
         End();
         w.WriteLine("</CellData></Piece></UnstructuredGrid></VTKFile>");
@@ -209,6 +233,7 @@ public static class Export
         int n=solid.Grid.Counts.Sum(),nx=p.Nx+1,plane=nx*(p.Ny+1);
         using var w=new StreamWriter(path);
         w.WriteLine("""<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian"><UnstructuredGrid>""");
+        Data(w,p,frame);
         w.WriteLine($"""<Piece NumberOfPoints="{plane*(p.Nz+1)}" NumberOfCells="{n}">""");
         w.WriteLine("""<Points><DataArray type="Float64" NumberOfComponents="3" format="ascii">""");
         double h=p.Cell/1000;

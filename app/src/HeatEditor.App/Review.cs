@@ -357,9 +357,55 @@ public partial class EditorWindow
             vm.Edit(board);
             vm.Undo(false);
             if(vm.Model.Base!=Material.Steel) throw new InvalidOperationException("Library undo failed.");
+            foreach(string name in new[]{"radiative-plate","thermal-cycle"}){
+                var example=CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"examples",name+".json")));
+                var physics=new PhysicsWindow(example){FontFamily=FontFamily,RequestedThemeVariant=ActualThemeVariant};
+                var physicsResult=physics.ShowDialog<Plate?>(this);
+                await Task.Delay(350);
+                Capture(name,physics);
+                physics.GetVisualDescendants().OfType<Button>().Single(b=>b.Name=="applyPhysics")
+                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                if((await physicsResult.WaitAsync(TimeSpan.FromSeconds(2)))?.Physics==null)throw new InvalidOperationException("Thermal conditions lost.");
+            }
+            await ReviewExports(directory, Capture);
             Console.WriteLine("Review complete");
         }
         catch (Exception e) { Console.Error.WriteLine(e); Environment.ExitCode = 1; }
         Close();
+    }
+
+    // The dialogs are filled in like a user would, without the file picker.
+    async Task ReviewExports(string directory, Action<string, Window?> capture)
+    {
+        foreach (var name in new[] { "processor", "radiative-plate", "thermal-cycle", "block", "chip", "hollow-sphere" })
+        {
+            vm.Edit(CaseFile.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", name + ".json"))));
+            vm.StartMode(name == "chip");
+            for (int i = 0; i < 1200 && vm.Live?.Finished != true; i++) await Task.Delay(25);
+            if (vm.Live is not { Finished: true, Error: null }) throw new InvalidOperationException("Export run failed: " + name);
+            var report = ExportWindow.Report(this, Source());
+            var closed = report.ShowDialog(this);
+            await Task.Delay(250);
+            if (name == "processor") capture("export-report", report);
+            string pdf = Path.Combine(directory, name + ".pdf");
+            await report.WriteReport(pdf, L(name), "HeatSim review", name == "processor" ? "Automatic review of the report." : "");
+            if (new FileInfo(pdf).Length < 20000) throw new InvalidOperationException("Report failed: " + name);
+            report.Close(); await closed;
+            var data = ExportWindow.Data(this, Source());
+            closed = data.ShowDialog(this);
+            await Task.Delay(150);
+            if (name == "processor")
+            {
+                data.GetVisualDescendants().OfType<RadioButton>().Single(b => b.Name == "dataNodes").IsChecked = true;
+                await Task.Delay(150);
+                capture("export-data", data);
+            }
+            string folder = Path.Combine(directory, name + "-data");
+            await data.WriteData(new RawData(vm.Model) { AllNodes = true, Every = 5 }, folder);
+            if (File.ReadLines(Path.Combine(folder, "temperatures.csv")).Count() < (vm.Direct ? 2 : 3)) throw new InvalidOperationException("Data export failed: " + name);
+            data.Close(); await closed;
+        }
+        var menu = (MenuFlyout)header.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "export").Flyout!;
+        if (menu.Items.OfType<MenuItem>().Count() != 6) throw new InvalidOperationException("Export menu is incomplete.");
     }
 }

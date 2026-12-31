@@ -7,6 +7,7 @@ namespace HeatEditor.Core;
 public record Frame(double Time, double Rate, double[] Temperature, double[] Flux,
     bool Steady, bool AtEnd, double Dt, string? Error = null)
 {
+    public int Iterations {get;init;}
     public bool OutsideRange { get; init; }
     public int Factorizations { get; init; }
     public double PeakLocalError { get; init; }
@@ -185,7 +186,7 @@ public partial record Plate
 {
     internal bool OutsideRange(double[] extrema)
     {
-        if (Sources.Length != 0) return false;
+        if (Sources.Length != 0 || Imported?.File.WattsPerM3.Any(q => q != 0) == true) return false;
         IEnumerable<Edge> boundaries = Imported!=null?Imported.File.Boundaries:OneDimensional ? Edges.Take(2).Skip(Radial && Options.InnerRadius == 0 ? 1 : 0)
             : Enumerable.Range(-1, Shapes.Length+1).SelectMany(Keys).Select(Get).Concat(Edges.Skip(4));
         double lo = Initial, hi = Initial;

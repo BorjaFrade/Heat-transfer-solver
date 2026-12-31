@@ -1,5 +1,6 @@
-//! SI wire representation. The caller owns an opaque session; the cancel
-//! flag has a separate lifetime so it can be set while meshing.
+use crate::engine::advanced::{Spec, System};
+// SI wire representation. The caller owns an opaque session; the cancel
+// flag has a separate lifetime so it can be set while meshing.
 use crate::{engine::profile::Profile, fem::*, geometry::*, mesh::*};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -34,6 +35,7 @@ struct Load {
 }
 #[derive(Deserialize)]
 struct Request {
+    physics: Option<Spec>,
     disks: Vec<(usize, f64)>,
     rings: Vec<Ring>,
     spots: Vec<(Point, usize, f64)>,
@@ -51,6 +53,7 @@ struct Request {
     settings: Integration,
 }
 struct Run {
+    system: Option<Box<System>>,
     model: Model,
     meta: Vec<u8>,
     slices: Vec<i32>,
@@ -65,7 +68,7 @@ fn node(mesh: &Mesh, p: Point) -> Result<usize, String> {
         .ok_or_else(|| format!("Point outside solid at {p:?}"))
 }
 impl Request {
-    fn build(self, cancel: &AtomicBool) -> Result<Run, String> {
+    fn build(mut self, cancel: &AtomicBool) -> Result<Run, String> {
         let ranges: Vec<_> = self.rings.iter().map(|r| r.range).collect();
         let variable = ranges.iter().any(Option::is_some);
         let mut id = 0;
@@ -119,7 +122,7 @@ impl Request {
                 c.material.get_or_insert(0);
             }
         }
-        let m = generate(&scaffold, &points, &lines, &sizing, cancel)?;
+        let mut m = generate(&scaffold, &points, &lines, &sizing, cancel)?;
         let mut p = Problem {
             thickness: self.thickness,
             layers: self.layers,
@@ -191,6 +194,9 @@ impl Request {
         } else {
             p.apply_sides(&m, &self.sides)?;
         }
+        if let Some(spec) = &mut self.physics {
+            spec.split(&mut m, &mut p);
+        }
         let n = m.points.len();
         for (region, t) in self.disks {
             for (index, tri) in m.triangles.iter().enumerate() {
@@ -205,11 +211,14 @@ impl Request {
                 }
             }
         }
-        for (a, z, t) in self.spots {
+        for (j, (a, z, t)) in self.spots.into_iter().enumerate() {
             if z >= p.layers {
                 return Err("Invalid fixed point depth".into());
             }
             let i = node(&m, a)? + z * n;
+            if let Some(spec) = &mut self.physics {
+                spec.points[j].0 = i;
+            }
             if p.fixed.insert(i, t).is_some() {
                 return Err("Coincident prescribed points".into());
             }
@@ -312,7 +321,15 @@ impl Request {
         if cancel.load(Ordering::Relaxed) {
             return Err("Cancelled".into());
         }
+        if self.physics.is_some() {
+            p.sides.clear();
+            p.faces = Default::default();
+        }
         let model = p.assemble(&m, self.settings)?;
+        let system = self
+            .physics
+            .map(|spec| System::planar(spec, &m, &p, &model).map(Box::new))
+            .transpose()?;
         let triangles: Vec<_> = m
             .triangles
             .iter()
@@ -325,8 +342,9 @@ impl Request {
                 ]
             })
             .collect();
-        let meta=serde_json::to_vec(&serde_json::json!({"vertices":m.points.len(),"elements":triangles.len(),"lengths":lengths,"angle":m.min_angle,"min":m.min_size,"max":m.max_size,"merged":m.merged,"step":model.proposed_step(),"limit":model.explicit_limit,"unbounded":model.unbounded()})).map_err(|e|e.to_string())?;
+        let meta=serde_json::to_vec(&serde_json::json!({"vertices":m.points.len(),"elements":triangles.len(),"lengths":lengths,"angle":m.min_angle,"min":m.min_size,"max":m.max_size,"merged":m.merged,"step":system.as_ref().map_or_else(||model.proposed_step(),|s|s.proposed()),"limit":model.explicit_limit,"unbounded":system.as_ref().is_none_or(|s|!s.anchored())&&model.unbounded()})).map_err(|e|e.to_string())?;
         Ok(Run {
+            system,
             model,
             meta,
             slices,
@@ -496,4 +514,14 @@ unsafe extern "C" fn hs_slices(run: *mut Run, out: *mut i32, n: usize) -> bool {
     }
     r.slices.clear();
     true
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hs_take_system(run: *mut Run) -> *mut System {
+    unsafe {
+        (*run)
+            .system
+            .take()
+            .map_or(std::ptr::null_mut(), Box::into_raw)
+    }
 }

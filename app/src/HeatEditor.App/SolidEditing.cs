@@ -10,7 +10,6 @@ sealed partial class SolidWindow
     ComboBox method=null!,scheme=null!;
     CheckBox visible=null!;
     TextBlock readings=null!;
-    Button vtk=null!;
     Material[] choices=[];
     bool selecting;
     ImportedSolid Solid=>model.Imported!;
@@ -32,6 +31,7 @@ sealed partial class SolidWindow
         heat=Input("applied",0);
         form.Children.Add(Btn(L("apply"),()=>TryEdit(Apply)));
         Note(L("assign3"));
+        form.Children.Add(Btn(L("physics5"),()=>PhysicsWindow.Open(this,model,Changed)));
         Section("sample3");
         x=Input("x3",0);y=Input("y3",0);z=Input("z3",0);
         pointValue=Input("value3",20);
@@ -45,7 +45,7 @@ sealed partial class SolidWindow
         initial=Input("startTemp",model.Initial);
         end=Input("end3",saved==null?10:model.Options.FinalTime);
         var advanced=new StackPanel {Spacing=7};
-        scheme=Select("integration",new[]{"explicit","implicit","bdf2","bdf3"}.Select(L).ToArray(),(int)model.Options.Scheme,advanced);
+        scheme=Select("integration",(model.Physics?.Nonlinear==true?new[]{"explicit","implicit","bdf2","bdf3","semi5"}:new[]{"explicit","implicit","bdf2","bdf3"}).Select(L).ToArray(),(int)model.Options.Scheme,advanced);
         method=Select("linear",[L("automatic"),L("cholesky"),L("cg"),"LU","QR"],(int)model.Options.Method,advanced);
         method.IsEnabled=scheme.SelectedIndex!=0;
         scheme.SelectionChanged+=(_,_)=>method.IsEnabled=scheme.SelectedIndex!=0;
@@ -70,7 +70,7 @@ sealed partial class SolidWindow
         lead.Children.Add(primary);
         ActionButton("steady",()=>Run(true));
         ActionButton("save",()=>Save(false));
-        vtk=ActionButton("vtk3",()=>Save(true));vtk.IsEnabled=false;
+        exports.IsEnabled=true;
         ClearRun();SelectZone();Enable();Readings();
     }
     void SelectBody()
@@ -111,7 +111,12 @@ sealed partial class SolidWindow
     }
     void Changed(Plate p)
     {
-        model=p;frame=null;vtk.IsEnabled=View.Thermal=false;
+        if((model.Physics?.Nonlinear==true)!=(p.Physics?.Nonlinear==true)){
+            int chosen=scheme.SelectedIndex;
+            scheme.ItemsSource=(p.Physics?.Nonlinear==true?new[]{"explicit","implicit","bdf2","bdf3","semi5"}:new[]{"explicit","implicit","bdf2","bdf3"}).Select(L).ToArray();
+            scheme.SelectedIndex=chosen==4&&p.Physics?.Nonlinear!=true?2:chosen;
+        }
+        model=p;frame=null;View.Thermal=false;
         ClearRun();UpdateView();Readings();status.Text=L("changed3");
     }
     void Apply()
@@ -183,12 +188,13 @@ sealed partial class SolidWindow
     }
     void Display(Frame f)
     {
-        frame=f;View.Thermal=vtk.IsEnabled=true;
+        frame=f;View.Thermal=true;
         UpdateView();Readings();
         DrawChart();
-        if(filming==null)status.Text=Rewound?L("rewound"):(steady?L("steady")+" · ":"")+$"{View.Peak:G6} °C · ΔQ {f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored"):G4} W";
+        if(filming==null)status.Text=(f.OutsideRange?L("rangeWarning")+" · ":"")+(model.Physics?.Nonlinear==true?$"{L("nonlinear5")} · {f.Iterations} {L("iterations5")} · ":"")+(Rewound?L("rewound"):(steady?L("steady")+" · ":"")+$"{View.Peak:G6} °C · ΔQ {f.Balance.Values.Sum()-2*f.Balance.GetValueOrDefault("Stored"):G4} W");
     }
     void Save(bool export)=>Work(async token=>{
+        if(export&&frame==null)throw new InvalidOperationException(L("runFirst"));
         var ext=export?"vtu":"json";
         using var file=await StorageProvider.SaveFilePickerAsync(new(){Title=L(export?"vtk3":"save"),DefaultExtension=ext,SuggestedFileName="solid."+ext});
         if(file==null)return;

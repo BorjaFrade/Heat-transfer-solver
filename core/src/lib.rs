@@ -1,4 +1,4 @@
-//! Shared thermal engine for desktop and console. See §§2–8.
+//! Shared thermal engine for desktop and console. See §§2–9.
 mod engine;
 pub use engine::fem;
 pub mod geometry;
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn three_cell_example() {
-        // The matrix in §8 has diagonal (4, 3, 4) and −1 between neighbouring
+        // The matrix in §9 has diagonal (4, 3, 4) and −1 between neighbouring
         // cells. Check the temperatures at both 1 s and 2 s.
         let c = Case {
             cells: [3, 1, 1],
@@ -128,7 +128,7 @@ mod tests {
             session.t[0] = 100.;
             assert!(session.step());
             let u = &session.t;
-            // §8, “Check conservation”. With no external flux or generation,
+            // §9, “Check conservation”. With no external flux or generation,
             // Σ C_P ΔT_P = 0. Since all cells have the same heat capacity,
             // the sum of their temperatures must remain constant.
             assert!((u.iter().sum::<f64>() - 100.).abs() < 1e-7);

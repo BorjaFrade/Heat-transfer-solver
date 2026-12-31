@@ -1,17 +1,90 @@
 # HeatSim
 
-HeatSim models transient conduction in bars, plates, blocks and spheres,
-including tubes and hollow spheres. The Avalonia desktop app and C# console
-share a Rust engine via P/Invoke. Plates use triangular elements and blocks use extruded layers. ScottPlot renders results.
+HeatSim calculates how heat moves through solid parts over time. It models
+bars, plates, blocks, cylinders and spheres, and solids from STL or OBJ files.
+Surfaces can have fixed temperatures, convection, radiation or applied heat,
+constant or changing with time. Material properties can change with temperature.
+The Avalonia desktop app and C# console share a Rust engine via P/Invoke. Plates use triangular elements and blocks use extruded layers. ScottPlot renders results.
 Both clients use the same case reader, solver adapters and exporters.
 
 | Task | Guide |
 |---|---|
-| Set up a simulation and inspect probes | [Desktop guide](app/README.md) |
-| Write or migrate a desktop case | [JSON v4–v8](app/docs/file-format.md) |
-| Check equations and numerical limits | [Theory](heat-conduction.tex) · [Implemented methods](app/docs/numerics.md) |
+| Install HeatSim on macOS, Windows or Linux | [Installation](#install-a-release-package) |
+| Learn every function, with screenshots | [User guide (PDF)](guide/user-guide.pdf) |
+| Look up a function of the desktop app | [Desktop reference](app/README.md) |
+| Write or migrate a case file | [JSON v4–v9](app/docs/file-format.md) |
+| Check the CPU time and memory of each version | [Performance](benchmarks/README.md) |
+| Check equations and numerical limits | [Theory (PDF)](heat-conduction.pdf) · [Implemented methods](app/docs/numerics.md) |
 | Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
 | Generate the six release files | [Packaging](packaging/README.md) |
+
+## Install a release package
+
+The packages include .NET and the Rust solver, so there is nothing else to
+install on Windows or macOS. On Linux the package manager adds any missing
+system library. Replace 1.2.3 with your version.
+
+| Computer | File |
+|---|---|
+| Windows x64 | `HeatSim-1.2.3-win-x64.zip` |
+| Mac with Apple Silicon | `HeatSim-1.2.3-osx-arm64.zip` |
+| Linux x64 | `HeatSim-1.2.3-linux-x64.deb` or `.rpm` |
+| Linux ARM64 | `HeatSim-1.2.3-linux-arm64.deb` or `.rpm` |
+
+There is no package for Intel Macs.
+
+> [!WARNING]
+> HeatSim is not signed with an Apple or Microsoft certificate. macOS blocks
+> it the first time and Windows can show a warning. Follow these steps only
+> with a file that comes from this repository.
+
+### macOS
+
+1. Open the `.zip` in Finder and move `HeatSim.app` to **Applications**.
+2. Open HeatSim. macOS says that it cannot verify the app. Click **Done**,
+   not **Move to Trash**.
+3. Open **System Settings > Privacy & Security**, scroll down to **Security**
+   and click **Open Anyway** next to the message about HeatSim. The button
+   stays there for about an hour after step 2.
+4. Confirm with your password. Later launches open normally.
+
+The names of the buttons can change between macOS versions. Apple keeps the
+[current steps](https://support.apple.com/guide/mac-help/mh40616/mac).
+A Mac managed by a company or school may not allow the exception.
+
+### Windows
+
+1. Right-click the `.zip`, choose **Extract All** and keep all the files
+   together. HeatSim does not run from inside the `.zip`.
+2. Open `HeatSim.exe` in the extracted folder.
+3. If **Windows protected your PC** appears, click **More info** and then
+   **Run anyway**.
+
+Smart App Control and company policies can block unsigned programs without
+offering that option.
+
+### Linux
+
+Run one of these commands in the folder with the package, then open HeatSim
+from the applications menu or run `heatsim`.
+
+```bash
+sudo apt install ./HeatSim-1.2.3-linux-x64.deb   # Debian and Ubuntu
+sudo dnf install ./HeatSim-1.2.3-linux-x64.rpm   # Fedora
+```
+
+The leading `./` tells the package manager to use the local file. HeatSim
+needs a graphical desktop with X11 or XWayland.
+
+### Check the download
+
+Each package has a `.sha256` file. Compare it with the result of this command.
+
+| System | Command |
+|---|---|
+| macOS | `shasum -a 256 HeatSim-1.2.3-osx-arm64.zip` |
+| Windows | `certutil -hashfile HeatSim-1.2.3-win-x64.zip SHA256` |
+| Linux | `sha256sum HeatSim-1.2.3-linux-x64.deb` |
 
 ## Build and launch HeatSim
 
@@ -40,9 +113,11 @@ simulation results and shared Cargo and NuGet caches are preserved.
 
 The script builds Rust first, then the C# solution and console app in
 Release. It copies the native library beside the console executable and
-runs the Rust and C# test suites in Release. Build and test logs appear
+runs the Rust and C# test suites in Release. It then compares the CPU time
+and memory of every example with the [saved values](benchmarks/README.md). This takes a few
+minutes. Build and test logs appear
 in the terminal. The [desktop editor](app/README.md) starts only if both
-builds and both test suites succeed. Any failure stops the script immediately.
+builds and both test suites succeed and no example got worse. Any failure stops the script immediately.
 Keep the terminal open while the editor runs. Use `bash run.sh --build-only`
 to skip both tests and launch. Open **Settings** to choose geometry, mesh and integration method.
 
@@ -58,12 +133,22 @@ heat=app/cli/bin/Release/net10.0/heat
 "$heat" run examples/three-cell.json --out results/bar --csv
 ```
 
-The command accepts `heat run CASE.json --out DIR [--steady] [--vtk] [--csv] [--report]`.
+The command is `heat run CASE.json --out DIR` followed by any of these options.
+
+| Option | Result |
+|---|---|
+| `--steady` | Solves the final equilibrium directly, without time steps |
+| `--instant SECONDS` | With `--steady`, reads the time tables at this instant |
+| `--csv` | `field.csv` with the last field and `probes.csv` with the probe histories |
+| `--vtk` | `series.pvd` and its VTU files for ParaView, or `field.csv` for a bar |
+| `--report` | `report.md` with the case and the heat rates |
+| `--data csv` or `--data json` | [Raw data](app/README.md#raw-data) of every calculated step |
+| `--nodes` | With `--data`, adds the temperature of every node |
+| `--every N` | With `--data`, keeps one of every N steps |
+
 Use a fresh output directory. Reusing one replaces matching output files.
-CSV writes the current field and probe history. VTK writes a PVD and
-unstructured VTUs for retained fields, or profile CSV for 1D.
-The report includes the case and energy rates. Without output flags
-the console prints the final summary. Exit codes are 0 for success, 1
+Without output options the console prints the final summary. The PDF report
+is only available in the desktop app. Exit codes are 0 for success, 1
 for invalid input or I/O errors and 2 for solver failure or cancellation.
 
 The old unversioned schema is rejected. Use the converted bar, plate or
@@ -77,7 +162,9 @@ temperatures can differ from the former Cartesian grid.
 
 The [worked example](heat-conduction.tex) gives 55, 20 and 5 °C after
 1 s and 72.25, 34 and 9.75 °C after 2 s. The section is 100 mm².
-Use `tectonic heat-conduction.tex` to rebuild the PDF.
+Use `tectonic heat-conduction.tex` or run `pdflatex heat-conduction.tex` three
+times to rebuild the PDF. The [user guide](guide/user-guide.tex) builds in the
+same way from the `guide` folder.
 
 ## Tests
 

@@ -120,17 +120,17 @@ pub struct Balance {
     pub inward: BTreeMap<Port, f64>,
 }
 pub struct Model {
-    rows: Vec<Cell>,
+    pub(super) rows: Vec<Cell>,
     fixed: BTreeMap<usize, BTreeMap<Port, f64>>,
-    loads: Vec<(Port, usize, f64, f64)>,
+    pub(super) loads: Vec<(Port, usize, f64, f64)>,
     // Port, node, load per unit of power and profile.
-    driven: Vec<(Port, usize, f64, usize)>,
+    pub(super) driven: Vec<(Port, usize, f64, usize)>,
     free: Vec<usize>,
     temperature: Vec<f64>,
     session: Session,
     pub explicit_limit: f64,
 }
-fn connect(rows: &mut [Cell], a: usize, b: usize, g: f64) {
+pub(super) fn connect(rows: &mut [Cell], a: usize, b: usize, g: f64) {
     for (i, j) in [(a, b), (b, a)] {
         rows[i].sum += g;
         if let Some(pair) = rows[i].neighbors.iter_mut().find(|p| p.0 == j) {
@@ -141,7 +141,7 @@ fn connect(rows: &mut [Cell], a: usize, b: usize, g: f64) {
     }
 }
 // Off-diagonal conductances opposite each local vertex.
-fn element(p: [Point; 3], ke: f64) -> (f64, [f64; 3]) {
+pub(super) fn element(p: [Point; 3], ke: f64) -> (f64, [f64; 3]) {
     let area = cross(p[0], p[1], p[2]).abs() / 2.;
     let g = std::array::from_fn(|i| {
         let j = (i + 1) % 3;
