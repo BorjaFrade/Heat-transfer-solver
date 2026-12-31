@@ -140,4 +140,68 @@ public class PhysicsTests(Xunit.Abstractions.ITestOutputHelper log)
         }
         Assert.InRange(Error(20)/Error(40),3.5,4.5);
     }
+    [Theory]
+    [InlineData(Integrator.Explicit,-9.01)]
+    [InlineData(Integrator.SemiImplicit,-1.60)]
+    [InlineData(Integrator.Implicit,8.34)]
+    public void Cooling(Integrator method,double reference)
+    {
+        const double env=300,ti=1000;
+        double Primitive(double t)=>Log(Abs((env+t)/(env-t)))+2*Atan(t/env);
+        double exact=Root(t=>600-20000/(4*.9*5.670374419e-8*Pow(env,3))*(Primitive(t)-Primitive(ti)),301,1000);
+        Assert.Equal(569.677,exact,3);
+        double Error(int n){
+            var p=Bar(1) with{Width=1,Cell=1,Base=Material.Custom,Custom=new("Lumped",1e6,10000,2000),
+                Initial=ti-273.15,Physics=new([new(0,Emissivity:.9,Environment:env-273.15)]),
+                Options=new(){Geometry=GeometryKind.Bar,FinalTime=600,Dt=600.0/n,SteadyTolerance=0,Scheme=method}};
+            return Run(p).Temperature[0]+273.15-exact;
+        }
+        double error=Error(20),order=Log2(Abs(Error(80)/Error(160)));
+        log.WriteLine($"Cooling {method} exact {exact:G12} error {error:G8} order {order:F5}");
+        Assert.True(Abs(error-reference)<.01);
+        Assert.InRange(order,.95,1.05);
+    }
+    static double Root(Func<double,double> f,double lo,double hi)
+    {
+        for(int i=0;i<100;i++){
+            double mid=(lo+hi)/2;
+            if(f(mid)>0)hi=mid;else lo=mid;
+        }
+        return (lo+hi)/2;
+    }
+    [Theory]
+    [InlineData(0)]
+    [InlineData(80)]
+    public void WallSurface(double film)
+    {
+        var p=Bar(1) with{Base=Material.Custom,Custom=new("Wall",1,1000,1000),
+            Physics=new([new(1,Emissivity:.9,Environment:26.85)])};
+        p.Edges[0]=new(Kind.Temperature,726.85);
+        if(film>0)p.Edges[1]=new(Kind.Convection,26.85,film);
+        var f=Equilibrium.Solve(p);
+        double exact=Root(t=>.9*5.670374419e-8*(Pow(t,4)-Pow(300,4))+film*(t-300)-10*(1000-t),300,1000);
+        double surface=2*(f.Temperature[0]+273.15)-1000;
+        log.WriteLine($"Wall film {film} surface error {surface-exact:E5}");
+        Assert.Equal(exact,surface,7);
+        Assert.True(Abs(f.Balance.Values.Sum())<1e-6);
+    }
+
+    [Fact]
+    public void MixedBalance()
+    {
+        var p=Bar(20);
+        p.Edges[0]=new(Kind.Convection,80,40);
+        var physics=new ThermalPhysics([new(0,Film:Table([0,40],[2,100]),Emissivity:.8,Environment:200),new(1,Flux:Table([0,200],[2,500]))],
+            Contacts:[new(0,1,.003)],Axes:new(){[1]=[100,50,200]},Properties:new(){[0]=new([[0,40],[200,70]],[[0,400],[200,600]])});
+        using var s=ThermalSolver.Create(p with{Physics=physics,Shapes=[new(false,50,0,50,10,Material.Copper)],Sources=[new(100,Region:-1)]});
+        double peak=0;
+        while(!s.Finished){
+            s.Step();var b=s.Snapshot().Balance;
+            Assert.Contains(b.Keys,k=>k.StartsWith("Convection"));
+            Assert.Contains(b.Keys,k=>k.StartsWith("Radiation"));
+            peak=Max(peak,Abs(b.Values.Sum()-2*b["Stored"]));
+        }
+        log.WriteLine($"Combined residual {peak:E6} W");
+        Assert.True(peak<1e-6);
+    }
 }

@@ -74,6 +74,9 @@ sealed class PhysicsWindow : Window
             return;
         }
         var e=edges[i];var b=data.Boundaries.FirstOrDefault(b=>b.Index==i)??new(i);
+        if(b.Emissivity>0){
+            var warning=Label(L("cavity5"),13);warning.TextWrapping=TextWrapping.Wrap;warning.Foreground=Accent;fields.Children.Add(warning);
+        }
         void Set(BoundaryLaw law)=>data=data with{Boundaries=data.Boundaries.Where(x=>x.Index!=i).Append(law).ToArray()};
         if(e.Type!=Kind.Insulated)Table("temp3","°C",e.Value,b.Temperature,v=>Set(b with{Temperature=v}));
         if(e.Type==Kind.Convection)Table("film3","W/(m² K)",e.H,b.Film,v=>Set(b with{Film=v}));

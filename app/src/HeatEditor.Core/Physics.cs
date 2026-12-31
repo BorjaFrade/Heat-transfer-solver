@@ -6,13 +6,13 @@ namespace HeatEditor.Core;
 
 public record ThermalProperty(double[][]? K=null,double[][]? C=null);
 public record Contact(int A,int B,double Resistance);
-public record BoundaryLaw(int Index, Variation? Temperature = null, Variation? Film = null, Variation? Flux = null);
+public record BoundaryLaw(int Index, Variation? Temperature = null, Variation? Film = null, Variation? Flux = null, double Emissivity=0, double Environment=20, Variation? Surroundings=null);
 public record ThermalPhysics(BoundaryLaw[] Boundaries, double? Instant = null,
     Dictionary<int,Variation>? Generation = null, Dictionary<int,Variation>? Fixed = null, Contact[]? Contacts=null, Dictionary<int,double[]>? Axes=null,
     Dictionary<int,ThermalProperty>? Properties=null,double Tolerance=1e-9,int IterationLimit=80)
 {
-    [System.Text.Json.Serialization.JsonIgnore] public bool Nonlinear=>Properties?.Count>0;
-    public IEnumerable<Variation> Tables() => Boundaries.SelectMany(b => new[] { b.Temperature, b.Film, b.Flux })
+    [System.Text.Json.Serialization.JsonIgnore] public bool Nonlinear=>Properties?.Count>0||Boundaries.Any(b=>b.Emissivity>0);
+    public IEnumerable<Variation> Tables() => Boundaries.SelectMany(b => new[] { b.Temperature, b.Film, b.Flux,b.Surroundings })
         .OfType<Variation>().Concat(Generation?.Values.AsEnumerable() ?? []).Concat(Fixed?.Values.AsEnumerable() ?? []);
 
     public void Validate(Plate p)
@@ -34,7 +34,9 @@ public record ThermalPhysics(BoundaryLaw[] Boundaries, double? Instant = null,
             Boundaries == null || Boundaries.Any(b => b == null || b.Index < 0 || b.Index >= edges.Length)
             || Boundaries.Select(b => b.Index).Distinct().Count() != Boundaries.Length || Instant < 0
             || Tables().Any(v => v == null || v.Type != VariationKind.Table || !v.Valid)
-            || Boundaries.Any(b => b.Temperature?.Points!.Any(r=>r[1]<-273.15)==true ||
+            || Boundaries.Any(b => !(b.Emissivity>=0&&b.Emissivity<=1&&b.Environment>=-273.15)||
+                b.Emissivity>0&&edges[b.Index].Type==Kind.Temperature||b.Surroundings?.Points!.Any(r=>r[1]<-273.15)==true||
+                b.Temperature?.Points!.Any(r=>r[1]<-273.15)==true ||
                 b.Film?.Points!.Any(r=>r[1]<0)==true)
             || Fixed?.Any(k => k.Key<0 || k.Key>=p.Points.Length || k.Value.Points!.Any(r=>r[1]<-273.15))==true
             || Generation?.Keys.Any(i=>i<0 || i>=(p.Imported?.File.Bodies.Length??0))==true)
@@ -62,7 +64,7 @@ public partial record Plate
             laws=edges.Select((e,i)=>{
                 var b=Physics!.Boundaries.FirstOrDefault(b=>b.Index==i);
                 string name=Imported!=null?$"Zone({i})":OneDimensional?$"End({i})":i<edges.Length-2?$"Side({i})":$"Face({i-edges.Length+2})";
-                return new {name,kind=(int)e.Type,value=e.Value,h=e.H,q=e.Heat,total=e.Total,
+                return new {name,epsilon=b?.Emissivity??0,env=b?.Environment??20,surroundings=b?.Surroundings?.Wire(0),kind=(int)e.Type,value=e.Value,h=e.H,q=e.Heat,total=e.Total,
                     temperature=b?.Temperature?.Wire(0),film=b?.Film?.Wire(0),flux=b?.Flux?.Wire(0)};
             })
         };

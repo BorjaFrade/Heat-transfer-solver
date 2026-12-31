@@ -2,6 +2,7 @@
   "semi5": "Semi-implicit Euler",
   "semiHint5": "One solve with properties frozen at the start. Variable heat capacity can cause energy drift.",
   "axes5": "Conductivity axes follow the domain, including for rotated shapes.",
+  "cavity5": "Radiation assumes a large environment. Internal cavities and facing fins exchange heat with each other, which this model omits.",
   "physics5": "Thermal conditions…",
   "surface5": "Surface",
   "instant5": "Time for steady solution (s)",

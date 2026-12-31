@@ -5,6 +5,9 @@ use crate::{geometry::dist, mesh::Mesh};
 use std::collections::BTreeMap;
 #[derive(Deserialize)]
 struct Law {
+    epsilon: f64,
+    env: f64,
+    surroundings: Option<Profile>,
     name: String,
     kind: u8,
     value: f64,
@@ -94,7 +97,84 @@ impl Spec {
             .unwrap_or(1.)
     }
     fn nonlinear(&self) -> bool {
-        !self.properties.is_empty()
+        !self.properties.is_empty() || self.laws.iter().any(|l| l.epsilon > 0.)
+    }
+}
+// A small grey surface exchanges with a large isothermal environment.
+// Positive rates enter the body. The half cell carries the sum of all rates.
+#[derive(Default)]
+struct Film {
+    air: f64,
+    h: f64,
+    flux: f64,
+    intercept: f64,
+    slope: f64,
+}
+impl Film {
+    fn linear(&self, r: f64) -> (f64, f64) {
+        let scale = 1. + r * (self.h + self.slope);
+        (
+            (self.flux + self.h * self.air + self.intercept) / scale,
+            (self.h + self.slope) / scale,
+        )
+    }
+}
+impl Law {
+    fn boundary(&self, w: &Wall, total: f64, t: f64, time: f64, before: bool, semi: bool) -> Film {
+        let air = self
+            .temperature
+            .as_ref()
+            .map_or(self.value, |p| p.at(time, before));
+        let h = if self.kind == 2 {
+            w.area * self.film.as_ref().map_or(self.h, |p| p.at(time, before))
+        } else {
+            0.
+        };
+        let flux = self.flux.as_ref().map_or(self.q, |p| p.at(time, before)) * w.area
+            / if self.total { total } else { 1. };
+        let mut f = Film {
+            air,
+            h,
+            flux,
+            ..Default::default()
+        };
+        if self.kind == 1 {
+            if w.resistance > 0. {
+                f.h = 1. / w.resistance;
+            }
+            return f;
+        }
+        let env = self
+            .surroundings
+            .as_ref()
+            .map_or(self.env, |p| p.at(time, before));
+        let a = self.epsilon * 5.670374419e-8 * w.area;
+        if a == 0. {
+            return f;
+        }
+        let kelvin = env + 273.15;
+        let radiation = |ts: f64| a * (kelvin.powi(4) - (ts + 273.15).powi(4));
+        let mut ts = t;
+        if w.resistance > 0. {
+            let mut lo = -273.15;
+            let mut hi = t.max(env).max(air).max(0.) + w.resistance * flux.max(0.);
+            for _ in 0..64 {
+                ts = (hi + lo) / 2.;
+                if ts - t > w.resistance * (flux + h * (air - ts) + radiation(ts)) {
+                    hi = ts;
+                } else {
+                    lo = ts;
+                }
+            }
+        }
+        let k = ts + 273.15;
+        f.slope = if semi {
+            a * (k * k + kelvin * kelvin) * (k + kelvin)
+        } else {
+            4. * a * k.powi(3)
+        };
+        f.intercept = radiation(ts) + f.slope * ts;
+        f
     }
 }
 struct Wall {
@@ -121,6 +201,7 @@ pub(crate) struct System {
     capacity: Vec<f64>,
     diagonal: Vec<f64>,
     pins: Vec<Option<usize>>,
+    films: Vec<Film>,
     balance: BTreeMap<String, f64>,
     steps: Vec<f64>,
     past: Vec<Vec<f64>>,
@@ -397,6 +478,9 @@ impl System {
                 total: false,
                 temperature,
                 film: None,
+                epsilon: 0.,
+                env: 20.,
+                surroundings: None,
                 flux: None,
             });
         }
@@ -409,7 +493,7 @@ impl System {
         }
         for l in &spec.laws {
             profiles.extend(
-                [&l.temperature, &l.film, &l.flux]
+                [&l.temperature, &l.film, &l.flux, &l.surroundings]
                     .into_iter()
                     .flatten()
                     .cloned(),
@@ -445,6 +529,7 @@ impl System {
             capacity,
             diagonal,
             pins,
+            films: vec![],
             balance: Default::default(),
             steps: vec![],
             past: vec![],
@@ -512,23 +597,22 @@ impl System {
             self.s.rows[h.node].source += q;
             *self.balance.entry(h.name.clone()).or_default() += q;
         }
+        self.films.clear();
         for w in &self.walls {
             let l = &self.spec.laws[w.law];
-            let r = &mut self.s.rows[w.node];
-            let v = l
-                .temperature
-                .as_ref()
-                .map_or(l.value, |p| p.at(time, before));
-            let h = l.film.as_ref().map_or(l.h, |p| p.at(time, before));
-            let g = match l.kind {
-                1 if w.resistance > 0. => 1. / w.resistance,
-                2 if h * w.area > 0. => 1. / (w.resistance + 1. / (h * w.area)),
-                _ => 0.,
-            };
-            let q = l.flux.as_ref().map_or(l.q, |p| p.at(time, before)) * w.area
-                / if l.total { self.areas[w.law] } else { 1. };
-            r.sum += g;
-            r.source += g * v + q;
+            let f = l.boundary(
+                w,
+                self.areas[w.law],
+                t[w.node],
+                time,
+                before,
+                self.spec.settings.order == 4,
+            );
+            let (q, g) = f.linear(if l.kind == 1 { 0. } else { w.resistance });
+            let row = &mut self.s.rows[w.node];
+            row.sum += g;
+            row.source += q;
+            self.films.push(f);
         }
     }
     // Differentiate the interpolation polynomial at its newest node (§6).
@@ -720,21 +804,26 @@ impl System {
             if iterate {
                 continue;
             }
-            for w in &self.walls {
-                let l = &self.spec.laws[w.law];
-                let v = l
-                    .temperature
-                    .as_ref()
-                    .map_or(l.value, |p| p.at(time, before));
-                let h = l.film.as_ref().map_or(l.h, |p| p.at(time, before));
-                let g = match l.kind {
-                    1 if w.resistance > 0. => 1. / w.resistance,
-                    2 if h * w.area > 0. => 1. / (w.resistance + 1. / (h * w.area)),
-                    _ => 0.,
+            for (w, f) in self.walls.iter().zip(&self.films) {
+                let l = &spec.laws[w.law];
+                let r = if l.kind == 1 { 0. } else { w.resistance };
+                let (q, g) = f.linear(r);
+                let ts = t[w.node] + r * (q - g * t[w.node]);
+                let name = if l.kind == 2 {
+                    format!("Convection {}", l.name)
+                } else {
+                    l.name.clone()
                 };
-                let q = l.flux.as_ref().map_or(l.q, |p| p.at(time, before)) * w.area
-                    / if l.total { self.areas[w.law] } else { 1. };
-                *self.balance.entry(l.name.clone()).or_default() += q + g * (v - t[w.node]);
+                *self.balance.entry(name).or_default() += f.h * (f.air - ts);
+                if f.flux != 0. {
+                    *self.balance.entry(l.name.clone()).or_default() += f.flux;
+                }
+                if l.epsilon > 0. {
+                    *self
+                        .balance
+                        .entry(format!("Radiation {}", l.name))
+                        .or_default() += f.intercept - f.slope * ts;
+                }
             }
             for (i, pin) in self.pins.iter().enumerate() {
                 if let Some(j) = pin {
@@ -751,7 +840,7 @@ impl System {
                     t[i] += d;
                 }
             }
-            if t.iter().any(|v| !v.is_finite()) {
+            if t.iter().any(|v| !v.is_finite() || *v < -273.15) {
                 return false;
             }
             for (i, parts) in spec.variable.parts.iter().enumerate() {
