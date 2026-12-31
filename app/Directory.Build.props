@@ -4,5 +4,7 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <UseSharedCompilation>false</UseSharedCompilation>
+    <!-- One version for the program, its packages and its reports. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../core/Cargo.toml')), '(?m)^version\s*=\s*.([0-9][0-9A-Za-z.-]*)').Groups[1].Value)</Version>
   </PropertyGroup>
 </Project>
