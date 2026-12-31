@@ -200,7 +200,7 @@ public partial class EditorWindow
                     var a = side.Start; var b = path[j].Start;
                     double angle = Math.Atan2(b.Y - a.Y, b.X - a.X), length = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
                     void Move(double len, double t) => vm.SetPath(i, EditorViewModel.Replace(path, j, path[j] with { Start = new(a.X + len * Math.Cos(t), a.Y + len * Math.Sin(t)) }));
-                    Add(ValueBox("lengthMm", length, "mm", v => Move(v, angle), .001, 10000));
+                    Add(ValueBox("lengthMm", length, "", v => Move(v, angle), .001, 10000));
                     Add(ValueBox("bearing", angle * 180 / Math.PI, "°", v => Move(length, v * Math.PI / 180), -360, 360));
                     Add(ValueBox("sweep", side.Sweep, "°", v => Set(side with { Sweep = v }), -359, 359));
                     Add(Actions(("insertVertex", () =>
