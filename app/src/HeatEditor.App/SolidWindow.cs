@@ -68,7 +68,7 @@ sealed partial class SolidWindow : Window
         foreach(var (label,d) in new[]{(L("fit"),-2),("3D",-1),("X",0),("Y",1),("Z",2)})
             tools.Children.Add(Btn(label,()=>{if(d!=-2)cut.SelectedIndex=0;View.Camera(d);}));
         camera=Film.CameraButton(Screenshot);video=Film.VideoButton(ExportVideo);
-        exports=ExportMenu.Create(()=>Save(false),()=>OpenExport(ExportWindow.Data),
+        exports=ExportMenu.Create(()=>Save(false),()=>OpenExport(ExportWindow.Data,false),()=>OpenExport(ExportWindow.Report,true),
             ExportVideo,Screenshot,(L("vtk3"),()=>Save(true),true));
         exports.IsEnabled=false;
         tools.Children.Add(camera);tools.Children.Add(video);tools.Children.Add(exports);

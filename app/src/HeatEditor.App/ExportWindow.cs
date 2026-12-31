@@ -4,12 +4,13 @@ using Avalonia.Platform.Storage;
 namespace HeatEditor.App;
 
 /// A finished or paused run that can be exported.
-sealed record ExportSource(Plate Plate, double End, bool Direct, RunStats? Stats);
+sealed record ExportSource(Plate Plate, double End, bool Direct, RunStats? Stats, int Layer = -1, SkiaSharp.SKBitmap? Picture = null);
 
-/// Options and progress of the data export. It repeats the run in the
-/// background, so it contains every step.
+/// Options and progress of the data export and of the PDF report. Both repeat
+/// the run in the background, so they contain every step.
 sealed class ExportWindow : Window
 {
+    static readonly string AuthorFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeatEditor", "author.txt");
     readonly ExportSource source;
     readonly StackPanel form = new() { Spacing = 8 };
     readonly ProgressBar bar = new() { Minimum = 0, Maximum = 1, Height = 8, IsVisible = false };
@@ -117,12 +118,43 @@ sealed class ExportWindow : Window
         Finished(path);
     }
 
+    public static ExportWindow Report(Window owner, ExportSource s)
+    {
+        ExportWindow window = null!; TextBox title = null!, author = null!, notes = null!;
+        window = new(owner, s, L("reportTitle"), L("saveAs"), async () =>
+        {
+            using var file = await window.StorageProvider.SaveFilePickerAsync(new() { Title = L("reportTitle"), SuggestedFileName = "HeatSim-report.pdf", DefaultExtension = "pdf", FileTypeChoices = [new("PDF") { Patterns = ["*.pdf"], AppleUniformTypeIdentifiers = ["com.adobe.pdf"], MimeTypes = ["application/pdf"] }] });
+            if (file?.TryGetLocalPath() is not string path) return;
+            await window.WriteReport(path, title.Text ?? "", author.Text ?? "", notes.Text ?? "");
+            try { Directory.CreateDirectory(Path.GetDirectoryName(AuthorFile)!); File.WriteAllText(AuthorFile, author.Text ?? ""); } catch (IOException) { }
+        });
+        window.Note(L("reportNote"));
+        title = window.Add("reportName", new TextBox { Text = L("reportDefault"), Background = Field });
+        string known = ""; try { if (File.Exists(AuthorFile)) known = File.ReadAllText(AuthorFile); } catch (IOException) { }
+        author = window.Add("reportAuthor", new TextBox { Text = known, Background = Field });
+        notes = window.Add("reportNotes", new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 90, Background = Field });
+        return window;
+    }
+    internal async Task WriteReport(string path, string title, string author, string notes)
+    {
+        await Repeat((report, stop) =>
+        {
+            var data = ReportData.Collect(source.Plate, source.End, source.Direct, report, stop) with
+            { Title = title.Trim() == "" ? L("reportDefault") : title.Trim(), Author = author.Trim(), Notes = notes, Stats = source.Stats, Layer = source.Layer, Picture = source.Picture };
+            // Write the whole file before replacing an older one.
+            using var memory = new MemoryStream();
+            int pages = PdfReport.Write(memory, data);
+            File.WriteAllBytes(path, memory.ToArray());
+            return pages;
+        });
+        Finished(path);
+    }
 }
 
 /// The Export button of both windows.
 static class ExportMenu
 {
-    public static Button Create(Action model, Action data, Action<int> video, Action screenshot, params (string Title, Action Run, bool Enabled)[] more)
+    public static Button Create(Action model, Action data, Action report, Action<int> video, Action screenshot, params (string Title, Action Run, bool Enabled)[] more)
     {
         var menu = new MenuFlyout();
         void Add(ItemCollection items, string title, Action run, bool enabled = true)
@@ -132,6 +164,7 @@ static class ExportMenu
         }
         Add(menu.Items, L("exportModel"), model);
         Add(menu.Items, L("exportData"), data);
+        Add(menu.Items, L("exportReport"), report);
         var film = Named(new MenuItem { Header = L("exportVideo") }, L("exportVideo"));
         foreach (int seconds in Film.Lengths) Add(film.Items, string.Format(L("videoLength"), seconds), () => video(seconds));
         menu.Items.Add(film);

@@ -11,7 +11,7 @@ public partial class EditorWindow
         var p = vm.Model;
         (string, Action, bool) Picture(string key) => (L(key == "map" && p.OneDimensional ? "profile" : key), () => _ = Export(key), key != "traces" || p.Probes.Length > 0);
         (string, Action, bool) Values(string key) => (L(key), () => _ = ExportData(key), key != "vtkSeries" || !p.OneDimensional);
-        return ExportMenu.Create(() => Command("save"), () => OpenExport(ExportWindow.Data),
+        return ExportMenu.Create(() => Command("save"), () => OpenExport(ExportWindow.Data), () => OpenExport(ExportWindow.Report),
             seconds => _ = ExportVideo(seconds), () => _ = Screenshot(),
             Picture("map"), Picture("traces"), Values("fieldCsv"), Values("vtkSeries"), Values("mdReport"));
     }
@@ -26,7 +26,7 @@ public partial class EditorWindow
         }
         catch (Exception e) { await Report(e); }
     }
-    ExportSource Source() => new(vm.Model, vm.End, vm.Direct, vm.Stats);
+    ExportSource Source() => new(vm.Model, vm.End, vm.Direct, vm.Stats, vm.SliceIndex);
 
     async Task ExportData(string key)
     {

@@ -156,7 +156,7 @@ sealed partial class SolidWindow
     }
 
     // The solid, its color scale and the chart, as they are on screen.
-    internal SkiaSharp.SKBitmap Picture(double scale=2)
+    internal SkiaSharp.SKBitmap Picture(double scale=2,bool alone=false)
     {
         var root=(Control)Content!;
         presenting=true;
@@ -164,7 +164,7 @@ sealed partial class SolidWindow
         {
             if(filming==null){View.Detail=scale;DrawChart();}
             root.UpdateLayout();
-            Control last=footer.IsVisible?footer:(Control)legend.Parent!;
+            Control last=alone?View:footer.IsVisible?footer:(Control)legend.Parent!;
             var a=View.TranslatePoint(default,root)!.Value;
             var b=last.TranslatePoint(new(0,last.Bounds.Height),root)!.Value;
             return Snapshots.Render(root,new(a.X-8,a.Y-8,View.Bounds.Width+16,b.Y-a.Y+16),scale);
@@ -175,15 +175,16 @@ sealed partial class SolidWindow
             if(filming==null){View.Detail=1;DrawChart();}
         }
     }
-    internal ExportSource Source()=>new(model,End,steady,session?.Stats??cost);
-    async void OpenExport(Func<Window,ExportSource,ExportWindow> dialog)
+    internal ExportSource Source(bool picture)=>new(model,End,steady,session?.Stats??cost,Picture:picture?Picture(2,true):null);
+    async void OpenExport(Func<Window,ExportSource,ExportWindow> dialog,bool picture)
     {
         if(filming!=null)return;
         if(live==null||!steady&&End<=0){status.Text=L("runFirst");return;}
         try
         {
             if(Running){session!.Paused=true;UpdateRun();}
-            await dialog(this,Source()).ShowDialog(this);
+            var source=Source(picture);
+            using(source.Picture)await dialog(this,source).ShowDialog(this);
         }
         catch(Exception e){status.Text=e.Message;}
     }
