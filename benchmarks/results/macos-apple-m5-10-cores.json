@@ -1,0 +1,226 @@
+{
+ "machine": {
+  "system": "macOS",
+  "architecture": "arm64",
+  "chip": "Apple M5",
+  "cores": 10
+ },
+ "versions": {
+  "1.0.0": {
+   "date": "2026-12-31",
+   "commit": "e8eff81",
+   "repeats": 10,
+   "reasons": [],
+   "cases": {
+    "ball": {
+     "cpu_s": 0.107,
+     "time_s": 0.11,
+     "memory_mb": 61.7,
+     "steps": 115,
+     "values": 321,
+     "maximum_c": 34.6608
+    },
+    "bar": {
+     "cpu_s": 0.079,
+     "time_s": 0.082,
+     "memory_mb": 56.6,
+     "steps": 200,
+     "values": 100,
+     "maximum_c": 97.3461
+    },
+    "block": {
+     "cpu_s": 0.096,
+     "time_s": 0.098,
+     "memory_mb": 63.8,
+     "steps": 40,
+     "values": 2376,
+     "maximum_c": 100.0
+    },
+    "bracket": {
+     "cpu_s": 0.099,
+     "time_s": 0.101,
+     "memory_mb": 59.8,
+     "steps": 60,
+     "values": 993,
+     "maximum_c": 95.8321
+    },
+    "bridge": {
+     "cpu_s": 0.204,
+     "time_s": 0.207,
+     "memory_mb": 78.8,
+     "steps": 202,
+     "values": 7080,
+     "maximum_c": 150.0
+    },
+    "chip": {
+     "cpu_s": 0.086,
+     "time_s": 0.088,
+     "memory_mb": 59.2,
+     "steps": 42,
+     "values": 692,
+     "maximum_c": 52.7675
+    },
+    "fuel-rod": {
+     "cpu_s": 0.429,
+     "time_s": 0.373,
+     "memory_mb": 99.0,
+     "steps": 1087,
+     "values": 17453,
+     "maximum_c": 322.0924
+    },
+    "heated-rod": {
+     "cpu_s": 0.097,
+     "time_s": 0.1,
+     "memory_mb": 60.4,
+     "steps": 42,
+     "values": 321,
+     "maximum_c": 86.5619
+    },
+    "heater": {
+     "cpu_s": 0.085,
+     "time_s": 0.087,
+     "memory_mb": 58.5,
+     "steps": 44,
+     "values": 637,
+     "maximum_c": 55.064
+    },
+    "hole": {
+     "cpu_s": 0.318,
+     "time_s": 0.32,
+     "memory_mb": 87.7,
+     "steps": 147,
+     "values": 10426,
+     "maximum_c": 100.0
+    },
+    "hollow-sphere": {
+     "cpu_s": 0.097,
+     "time_s": 0.099,
+     "memory_mb": 60.8,
+     "steps": 73,
+     "values": 298,
+     "maximum_c": 22.7887
+    },
+    "insulated-pipe": {
+     "cpu_s": 0.104,
+     "time_s": 0.107,
+     "memory_mb": 63.2,
+     "steps": 91,
+     "values": 1094,
+     "maximum_c": 149.7266
+    },
+    "pebble": {
+     "cpu_s": 0.108,
+     "time_s": 0.11,
+     "memory_mb": 64.2,
+     "steps": 94,
+     "values": 1103,
+     "maximum_c": 501.5272
+    },
+    "pipe": {
+     "cpu_s": 0.098,
+     "time_s": 0.1,
+     "memory_mb": 60.9,
+     "steps": 66,
+     "values": 446,
+     "maximum_c": 79.2519
+    },
+    "plate": {
+     "cpu_s": 0.083,
+     "time_s": 0.085,
+     "memory_mb": 59.8,
+     "steps": 40,
+     "values": 1105,
+     "maximum_c": 100.0
+    },
+    "processor": {
+     "cpu_s": 1.296,
+     "time_s": 1.237,
+     "memory_mb": 85.8,
+     "steps": 2465,
+     "values": 7653,
+     "maximum_c": 65.6344
+    },
+    "radiative-plate": {
+     "cpu_s": 0.601,
+     "time_s": 0.571,
+     "memory_mb": 67.9,
+     "steps": 300,
+     "values": 1105,
+     "maximum_c": 84.2149
+    },
+    "rod": {
+     "cpu_s": 0.097,
+     "time_s": 0.099,
+     "memory_mb": 61.5,
+     "steps": 109,
+     "values": 316,
+     "maximum_c": 160.9059
+    },
+    "sink": {
+     "cpu_s": 0.09,
+     "time_s": 0.092,
+     "memory_mb": 60.1,
+     "steps": 79,
+     "values": 768,
+     "maximum_c": 90.0
+    },
+    "thermal-cycle": {
+     "cpu_s": 0.089,
+     "time_s": 0.091,
+     "memory_mb": 62.0,
+     "steps": 1200,
+     "values": 100,
+     "maximum_c": 85.526
+    },
+    "three-cell": {
+     "cpu_s": 0.071,
+     "time_s": 0.073,
+     "memory_mb": 56.4,
+     "steps": 2,
+     "values": 3,
+     "maximum_c": 72.25
+    },
+    "fine: plate": {
+     "cpu_s": 2.108,
+     "time_s": 1.853,
+     "memory_mb": 239.8,
+     "steps": 92,
+     "values": 66177,
+     "maximum_c": 100.0
+    },
+    "fine: block": {
+     "cpu_s": 9.444,
+     "time_s": 1.237,
+     "memory_mb": 128.9,
+     "steps": 80,
+     "values": 106425,
+     "maximum_c": 100.0
+    },
+    "fine: radiative-plate": {
+     "cpu_s": 1.982,
+     "time_s": 1.905,
+     "memory_mb": 97.6,
+     "steps": 93,
+     "values": 8417,
+     "maximum_c": 83.7805
+    },
+    "solid: pin-fin": {
+     "cpu_s": 12.248,
+     "time_s": 1.515,
+     "memory_mb": 229.4,
+     "steps": 15,
+     "values": 110304,
+     "maximum_c": 26.753
+    },
+    "solid: pin-fin, steady": {
+     "cpu_s": 4.573,
+     "time_s": 0.685,
+     "memory_mb": 184.8,
+     "steps": 0,
+     "values": 110304,
+     "maximum_c": 55.5519
+    }
+   }
+  }
+ }
+}
