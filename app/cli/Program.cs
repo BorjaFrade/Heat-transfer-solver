@@ -46,7 +46,7 @@ try
         if (vtk && !p.OneDimensional) history.Add(f.Time,f.Temperature);
         if (csv) samples.Add((f.Time,p.Probes.Select(q=>Export.Probe(p,f,q)).ToArray()));
     }
-    Frame frame;
+    Frame frame; int steps=0;
     if (options.Contains("--steady"))
     {
         frame = Equilibrium.Solve(p,cancel.Token);
@@ -61,7 +61,7 @@ try
         do
         {
             cancel.Token.ThrowIfCancellationRequested();
-            solver.Step();
+            solver.Step(); steps++;
             frame = solver.Snapshot();
             Record(frame);
         } while (!solver.Finished);
@@ -75,7 +75,7 @@ try
         .Write(Output(format==RawFormat.Csv?"data":"data.json"),frame.Time,options.Contains("--steady"),null,cancel.Token);
     if (options.Contains("--report")) Export.Report(Output("report.md"),p,frame);
     var temperatures=p.Imported is {} solid?frame.Temperature.Where((_,i)=>solid.Grid.Cells[i]>=0).ToArray():frame.Temperature;
-    Console.WriteLine($"{frame.Time:G10} s, {temperatures.Length} values, maximum {temperatures.Max():G12} °C");
+    Console.WriteLine($"{frame.Time:G10} s, {steps} steps, {temperatures.Length} values, maximum {temperatures.Max():G12} °C");
     if(p.Physics is {} physics){
         Console.WriteLine($"Nonlinear {physics.Nonlinear}, iterations {frame.Iterations}");
         foreach(var item in frame.Balance)Console.WriteLine($"{item.Key} {item.Value:G12} W");
