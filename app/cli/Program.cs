@@ -8,7 +8,7 @@ try
     int index = options.IndexOf("--out");
     if (args.Length < 4 || args[0] != "run" || index < 0 || index+1 >= options.Count ||
         options[index+1].StartsWith("--"))
-        throw new InvalidDataException("Usage: heat run CASE.json --out DIR [--steady] [--instant SECONDS] [--vtk] [--csv] [--report]");
+        throw new InvalidDataException("Usage: heat run CASE.json --out DIR [--steady] [--instant SECONDS] [--vtk] [--csv] [--report] [--data csv|json [--nodes] [--every N]]");
     string folder = options[index+1];
     options.RemoveRange(index,2);
     double? instant=null;
@@ -18,6 +18,19 @@ try
             throw new InvalidDataException("Use --steady --instant SECONDS.");
         instant=value;options.RemoveRange(at,2);
     }
+    RawFormat? raw=null; int every=1;
+    int data=options.IndexOf("--data");
+    if(data>=0){
+        raw=options.ElementAtOrDefault(data+1) switch{"csv"=>RawFormat.Csv,"json"=>RawFormat.Json,_=>throw new InvalidDataException("Use --data csv or --data json.")};
+        options.RemoveRange(data,2);
+    }
+    bool nodes=options.Remove("--nodes");
+    int skip=options.IndexOf("--every");
+    if(skip>=0){
+        if(!int.TryParse(options.ElementAtOrDefault(skip+1),out every)||every<1)throw new InvalidDataException("Use --every N with a positive number.");
+        options.RemoveRange(skip,2);
+    }
+    if(raw==null&&(nodes||skip>=0))throw new InvalidDataException("--nodes and --every need --data.");
     if (options.Any(x => x is not ("--steady" or "--vtk" or "--csv" or "--report")))
         throw new InvalidDataException("Unknown option.");
     using var cancel = new CancellationTokenSource();
@@ -58,6 +71,8 @@ try
     if (csv || vtk && p.OneDimensional) Export.Field(Output("field.csv"),p,frame);
     if (csv) Export.Probes(Output("probes.csv"),p,samples);
     if (vtk && !p.OneDimensional) Export.Series(Output("series.pvd"),p,history.Frames(frame));
+    if (raw is {} format) new RawData(p){AllNodes=nodes,Every=every,Format=format}
+        .Write(Output(format==RawFormat.Csv?"data":"data.json"),frame.Time,options.Contains("--steady"),null,cancel.Token);
     if (options.Contains("--report")) Export.Report(Output("report.md"),p,frame);
     var temperatures=p.Imported is {} solid?frame.Temperature.Where((_,i)=>solid.Grid.Cells[i]>=0).ToArray():frame.Temperature;
     Console.WriteLine($"{frame.Time:G10} s, {temperatures.Length} values, maximum {temperatures.Max():G12} °C");
