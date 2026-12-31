@@ -20,7 +20,7 @@ Linux and Python 3.9 or later. Plug in the computer and close other programs.
 | CPU time | More than 10 % and 0.05 s above the saved value |
 | Peak memory | More than 5 % and 5 MB above it |
 | Time steps | More than 2 % and one step above it |
-| Highest temperature | More than 0.01 °C away, in either direction |
+| Highest temperature | More than 0.01 °C away in either direction, or 0.05 °C between different computers |
 
 A case above a limit runs again. It only fails if the second measurement is also above.
 CPU time adds the work of all the cores. The elapsed time is only shown. Using more cores can

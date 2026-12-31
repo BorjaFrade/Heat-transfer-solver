@@ -16,6 +16,8 @@ HEAT = ROOT / "app/cli/bin/Release/net10.0/heat"
 LIMITS = {"cpu_s": (0.10, 0.05), "memory_mb": (0.05, 5), "steps": (0.02, 1)}
 NAMES = {"cpu_s": "CPU time", "memory_mb": "memory", "steps": "steps"}
 DEGREES = 0.01
+# Another processor rounds differently and can place a few nodes elsewhere.
+DEGREES_ELSEWHERE = 0.05
 
 
 def cases():
@@ -92,13 +94,13 @@ def measure(selected, repeats):
     return result
 
 
-def worse(now, before, keys):
+def worse(now, before, keys, degrees=DEGREES):
     found = []
     for key in keys:
         share, amount = LIMITS[key]
         if now[key] > before[key] * (1 + share) and now[key] > before[key] + amount:
             found.append(f"{NAMES[key]} {before[key]:g} -> {now[key]:g} ({now[key] / before[key] - 1:+.0%})")
-    if abs(now["maximum_c"] - before["maximum_c"]) > DEGREES:
+    if abs(now["maximum_c"] - before["maximum_c"]) > degrees:
         found.append(f"maximum {before['maximum_c']:g} -> {now['maximum_c']:g} °C")
     return found
 
@@ -177,6 +179,7 @@ def main():
     if saved["versions"]:
         version, reference = list(saved["versions"].items())[-1]
         before = reference["cases"]
+    degrees = DEGREES if before else DEGREES_ELSEWHERE
     quick = o.quick or not before and not o.save
     if quick:
         keys = ["steps"]
@@ -194,7 +197,7 @@ def main():
         print(f"  Comparing with version {version}, median of {repeats} runs")
 
     now = measure(selected, repeats)
-    problems = {n: w for n in now if n in before and (w := worse(now[n], before[n], keys))}
+    problems = {n: w for n in now if n in before and (w := worse(now[n], before[n], keys, degrees))}
     if problems and not quick:
         # Another program can slow a run down. Only a repeated result counts.
         print("  Repeating the cases that got worse")
