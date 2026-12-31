@@ -25,14 +25,16 @@ solver. The geometry determines the cell volumes, face areas, distances
 and neighbours. HeatSim uses cell-centred volumes for bars and radial
 models, linear triangles for plates and extruded layers for blocks.
 The desktop supports insulation, prescribed temperatures, convection,
-inward flux and heat sources that are constant or vary with time. The console reads the same versioned cases and uses the same solvers.
+inward flux, radiation and heat sources that are constant or vary with time. The console reads the same versioned cases and uses the same solvers.
 
 Each desktop case stores the drawing and mesh settings. Rust regenerates
-the mesh and assembles the equations. Angular grids and nonlinear physics
-remain planned.
+the mesh and assembles the equations. Sections 2 to 7 describe the linear
+problem. Section~8 adds radiation, properties that change with temperature,
+directional conductivity and thermal contact. Phase change, radiation between
+surfaces and fluid flow are not included.
 
 See \texttt{app/docs/numerics.md} for
-implementation limits and Section~8 for a reproducible example.
+implementation limits and Section~9 for a reproducible example.
 
 For a stationary solid with isotropic conductivity, Fourier's law gives
 the heat flux $\mathbf q=-k\nabla T$. Conservation of energy gives
@@ -64,8 +66,8 @@ Robin & $q_n''=h(T-T_\infty)$ & Convection to a fluid\\
 HeatSim reports the opposite sign for heat crossing the surface. An inward
 rate is positive and equals $-A_f q_b''$ for the outward convention above.
 Here $h$ is in $\mathrm{W/(m^2\,K)}$. Boundary data and heat generation
-may depend on position and time. The linear formulation below assumes
-positive, time-independent material properties and prescribed sources.
+may depend on position and time. The linear formulation of the next sections
+assumes positive, constant material properties and prescribed sources.
 
 \subsection*{Choosing the dimension}
 Drop a coordinate only when the domain, material distribution, initial
@@ -159,7 +161,7 @@ Eliminating the unknown face temperature $T_f$ gives the rate entering $P$,
 \]
 Store the same conductance in both rows. The two rates then cancel exactly
 in the global balance. This approximation assumes an orthogonal grid and
-perfect thermal contact.
+perfect thermal contact. Section~8 adds a contact resistance.
 
 \subsection*{Boundary faces}
 Write each boundary contribution entering the cell as $B_f-H_f T_P$.
@@ -936,15 +938,17 @@ divided difference of the last four levels,
  \dt_{\rm new}=\dt_n\,\operatorname{clamp}\!\left(0.9\,(\mathrm{tol}/\mathcal E)^{1/3},\,0.2,\,2\right).
 \]
 Take the maximum over free cells. The automatic BDF2 controller starts with
-two backward Euler steps of $0.5\min C_P/D_P$ (or $0.01\,\mathrm s$
-with no active conductance). It then uses error limits of 0.5, 0.1 and
+two backward Euler steps, the first of at most $0.5\min C_P/D_P$ (or $0.01\,\mathrm s$
+with no active conductance). Without enough levels for $\mathcal E$, these two
+steps use the estimate of backward Euler below. The error limits are 0.5, 0.1 and
 $0.02\,{}^\circ\mathrm C$ for Low, Normal and High. Reject a step above
 the limit and retry with a shorter interval. Only grow when the proposal
 allows a doubling. A ceiling of $2^{17}$ times the starting step limits
 ill-conditioning in nearly steady insulated solids.
 
-\textbf{Other automatic steps.} Forward Euler uses its stability cap.
-Backward Euler estimates the local error by half the step times the
+\textbf{Other automatic steps.} Forward Euler takes the smaller of its stability
+cap and the step that meets the accuracy, estimated from the change between two
+increments. Backward Euler estimates the local error by half the step times the
 change in slope, with a square-root controller. For variable BDF3 let
 $h$ be the proposed step, $x=h+h_1$ and $y=x+h_2$, with $h_1,h_2$
 the two preceding steps. Differentiate the cubic through the levels at
@@ -1039,8 +1043,8 @@ coefficients that depend on temperature are taken from the known level:
 For radiation, add $A\,h_r$ to $K$ and $A\,h_rT_{\rm env}$ to $f$ with
 $h_r=\varepsilon\sigma(T_s^2+T_{\rm env}^2)(T_s+T_{\rm env})$ at $T_s^n$ in
 kelvin. Each step solves one linear system and needs no iteration. In a linear
-problem it is identical to backward Euler, so it becomes a separate option only
-with radiation or variable properties.
+problem it is identical to backward Euler, so HeatSim offers it only with
+radiation or variable properties. Section~8 gives its accuracy.
 
 \subsection*{Summary}
 \begin{center}
@@ -1052,7 +1056,7 @@ Forward Euler & 1 & None: direct update & Learning, coarse meshes, very short ti
 Backward Euler & 1 & One linear system & Robust; never overshoots\\
 \textbf{BDF2} (default) & 2 & One linear system & Almost always\\
 BDF3 & 3 & One linear system & High accuracy, smooth changes\\
-Semi-implicit Euler (planned) & 1 & One linear system & Radiation or variable
+Semi-implicit Euler & 1 & One linear system & Radiation or variable
 properties, without iterating\\
 \bottomrule
 \end{tabular}
@@ -1139,34 +1143,225 @@ $\max_P |(\mathbf f-\mathbf K\mathbf T)_P|/C_P$ below that threshold
 at the accepted endpoint. The latter check prevents a long step from
 hiding a residual heat imbalance.
 
-\subsection*{Planned nonlinear extensions}
-With radiation or properties that depend on $T$, a fully implicit step must make
-the residual vanish,
-\[
- \mathbf R(\mathbf T)=\mathbf M\left(\gamma\mathbf T-\mathbf T^*\right)
- +\dt\left[\mathbf K(\mathbf T)\,\mathbf T-\mathbf f(\mathbf T)\right]=\mathbf 0 .
-\]
-Newton's method repeats
-$\mathbf J\,\delta\mathbf T=-\mathbf R$,
-$\mathbf T\leftarrow\mathbf T+\delta\mathbf T$, with
-$\mathbf J=\partial\mathbf R/\partial\mathbf T$, until $\delta\mathbf T$ is small.
-Radiation keeps $\mathbf J$ symmetric. The derivative of $k(T)$ does not: use LU,
-or freeze $\mathbf K$ in each iteration (Picard) and keep Cholesky. If $c_p$
-depends on $T$, replace $\mathbf M\mathbf T$ by the stored enthalpy so that energy
-is conserved.
-
-A body with $20\,\mathrm{kJ/(m^2K)}$ of heat capacity per surface area and
-$\varepsilon=0.9$ cools by radiation from $1000\,\mathrm K$ to surroundings at
-$300\,\mathrm K$. After $600\,\mathrm s$ in 20 steps, the errors are
-$-9.0\,\mathrm K$ (forward Euler), $-1.6\,\mathrm K$ (semi-implicit) and
-$+8.3\,\mathrm K$ (backward Euler with Newton).
-
 \subsection*{Direct steady-state calculation}
 Remove the $C_P/\dt$ terms and solve $\mathbf K\mathbf T=\mathbf f$ once.
 Each connected region needs a temperature reference, such as a fixed
 temperature or convection with $h>0$. With only prescribed fluxes, steady
 state requires $\sum_P S_P=0$ in each region. In that case fix a reference
 temperature or prescribe the mean to remove the arbitrary additive constant.
+\newpage
+\topic{Radiation, variable properties and thermal contact}
+The previous sections assume a linear problem: conductances, capacities and
+loads do not depend on the temperature. This section removes that assumption.
+A case that uses any of these effects follows this formulation. Other cases
+keep the linear one, which is faster.
+
+\subsection*{Conditions that change with time}
+Ambient and prescribed temperatures, film coefficients, applied fluxes, body
+heat and fixed points accept tables of time and value, joined by straight
+lines. Two rows with the same time make a jump. After the last row the value
+stays, or the table repeats. Implicit methods read the tables at $t_{n+1}$ and
+forward Euler at $t_n$. A step ends at every corner of a table. After a jump
+the integrator discards its history and continues with a quarter of the step.
+A changing film coefficient changes the diagonal of $\mathbf K$, so the
+factor of the matrix is computed again.
+
+\subsection*{Radiation to large surroundings}
+A grey surface of emissivity $\varepsilon$ at absolute temperature $T_s$ that
+only sees large surroundings at $T_{\rm env}$ receives
+\[
+ q_{\rm rad}=\varepsilon\sigma\left(T_{\rm env}^4-T_s^4\right),\qquad
+ \sigma=5.670374419\times10^{-8}\,\mathrm{W/(m^2K^4)}.
+\]
+This rate is positive into the solid. It adds to convection and applied heat
+on the same side. The formula has no view factors. Two fins that face each
+other, or the walls of a cavity, exchange heat between them, and their real loss
+is smaller than this result.
+
+With unknowns at the nodes, $T_s$ is the temperature of the node. With unknowns
+at the cell centres, the surface is half a cell away. Its temperature comes
+from the balance
+\[
+ \frac{T_s-T_P}{R_P}=A_f\left[q_b+h(T_\infty-T_s)+\varepsilon\sigma(T_{\rm env}^4-T_s^4)\right],
+\]
+where $R_P$ is the resistance of the half cell and $q_b$ the applied flux into
+the solid. The right side falls as $T_s$ rises and the left side grows, so there
+is one solution, found by bisection. The solver then uses the tangent at $T_s$,
+\[
+ q_{\rm rad}(T)\approx q_{\rm rad}(T_s)-h_r(T-T_s),\qquad h_r=4\varepsilon\sigma T_s^3 .
+\]
+It has the shape of a film coefficient. At $T_s=1000\,\mathrm K$ and
+$\varepsilon=0.9$ it is $204\,\mathrm{W/(m^2K)}$. At $300\,\mathrm K$ it is
+$5.5\,\mathrm{W/(m^2K)}$, similar to still air.
+
+\subsection*{Heat capacity that changes with temperature}
+Storing $C(T)\,\partial_t T$ with $C$ taken at one instant loses energy when $c_p$
+changes during the step. HeatSim stores enthalpy instead,
+\[
+ H_P(T)=\rho V_P\int_{T_{\rm ref}}^{T}c_p(u)\,du ,
+\]
+computed exactly for a table of straight segments. Outside the table $c_p$ keeps
+its last value and the program shows a warning. The reference temperature
+cancels. The density is constant. With the weights $a_j$ of the integrator the
+stored rate is
+\[
+ \dot E_P=\sum_{j\ge0}a_j\left[H_P(T_P^{n+1-j})-H_P(T_P^n)\right].
+\]
+The weights are the derivative, at $t_{n+1}$, of the polynomial through the
+accepted levels, with their real spacing. Backward Euler has $a_0=1/\dt$, and
+BDF2 with constant step has $a_0=3/(2\dt)$ and $a_2=1/(2\dt)$. The level $j=1$
+has a zero difference. With one-step implicit methods the energy added in a step
+equals the change of enthalpy to the tolerance of the iteration, whatever the
+step.
+
+\subsection*{Conductivity that changes with temperature or direction}
+In a triangle, $k$ is taken at the mean temperature of its three nodes. In cells
+each half has the conductivity of its own temperature,
+\[
+ G_f=\left[\frac{d_P}{k(T_P)A_f}+\frac{d_N}{k(T_N)A_f}\right]^{-1}.
+\]
+A material can also conduct differently along $x$, $y$ and $z$. The stiffness of
+a triangle becomes
+\[
+ K_{ij}^{(t)}=\frac{e}{4A_t}\left(k_x\,b_ib_j+k_y\,c_ic_j\right),
+\]
+and $k_z$ joins the layers of a block. The directions are those of the drawing.
+They do not turn with a shape. When a material has both, the table scales the
+three values by $k(T)/k_{\rm nominal}$.
+
+\subsection*{Thermal contact between two bodies}
+Real surfaces touch at a few points. A contact resistance $R_c$, in
+$\mathrm{m^2K/W}$, makes the temperature jump by $q\,R_c$ across the interface.
+In cells it is one more resistance in series,
+\[
+ G_f=\frac{A_f}{d_P/k_P+R_c+d_N/k_N}.
+\]
+In triangles the nodes of the interface are duplicated, one copy for each
+material, and joined by $G=e\ell/(2R_c)$ at each end of an edge of length $\ell$.
+With $R_c=0$ both copies are the same unknown.
+
+\subsection*{Solving each step}
+Write the residual as heat received minus heat stored,
+\[
+ r_P(\mathbf T)=\sum_N G_{PN}(T_N-T_P)+Q_P(T_P)-\dot E_P(T_P),
+\]
+with $Q_P$ the heat of surfaces and sources. A fully implicit step needs
+$r_P=0$ in every free unknown. Each iteration solves
+\[
+ \left(a_0\,\mathbf C(\mathbf T)+\mathbf K(\mathbf T)\right)\delta\mathbf T=\mathbf r(\mathbf T),
+ \qquad \mathbf T\leftarrow\mathbf T+\delta\mathbf T,
+\]
+where $C_P=\rho V_P c_p(T_P)$ and $\mathbf K$ contains the tangent $h_r$. This is
+Newton's method for storage and radiation. The derivative of $k(T)$ is left out
+(Picard iteration), so the matrix stays symmetric and positive definite and
+Cholesky or conjugate gradient still apply. Only the path to the solution
+changes, not the solution. The iteration ends when
+$\max_P|\delta T_P|$ is below $10^{-9}\,^\circ\mathrm C$. A correction that does
+not shrink by at least $10\,\%$ is halved. After 80 iterations the step is
+repeated with half its length, up to eight times.
+
+\textbf{Semi-implicit Euler} makes one iteration from $\mathbf T^n$ with $k$,
+$c_p$ and the radiation coefficient of that instant. It is quick and stable,
+but the energy does not close exactly when $c_p$ changes. The balance shows the
+difference.
+
+\textbf{Steady state} uses the same iteration without storage. The conditions are
+read at the time chosen by the user.
+
+\subsection*{Automatic step}
+The step is controlled by the change between consecutive increments,
+\[
+ \mathcal E=\tfrac12\max_P\left|T_P^{n+1}-T_P^n-\dt_n\,\dot T_P\right|,
+\]
+where $\dot T_P$ is the rate of the previous step or, in the first step, the
+initial rate $r_P/C_P$ without storage. A step with $\mathcal E$ above the
+accuracy (0.5, 0.1 or $0.02\,^\circ\mathrm C$) is repeated with
+$0.9\sqrt{\mathrm{tol}/\mathcal E}$ times its length. This estimate belongs to a
+first-order method, so BDF2 and BDF3 are more accurate than requested.
+
+\subsection*{How accurate is it?}
+A body with $20\,\mathrm{kJ/(m^2K)}$ of heat capacity per unit of surface and
+$\varepsilon=0.9$ cools by radiation from $1000\,\mathrm K$, with surroundings at
+$300\,\mathrm K$, during $600\,\mathrm s$. Separating variables gives an implicit exact
+solution, $T=569.677025503\,\mathrm K$. The errors of HeatSim are
+\begin{center}
+\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{rrrrrr}
+\toprule
+Steps & Forward Euler & Backward Euler & Semi-implicit & BDF2 & BDF3\\\midrule
+20 & $-9.0$ & $8.3$ & $-1.6$ & $0.16$ & $0.49$\\
+200 & $-0.87$ & $0.86$ & $-0.16$ & $2.3\times10^{-3}$ & $7.9\times10^{-4}$\\
+2\,000 & $-0.086$ & $0.086$ & $-0.015$ & $3.0\times10^{-5}$ & $6.6\times10^{-6}$\\
+20\,000 & $-8.6\times10^{-3}$ & $8.6\times10^{-3}$ & $-1.5\times10^{-3}$ & $6.0\times10^{-6}$ & $5.8\times10^{-6}$\\
+200\,000 & $-8.6\times10^{-4}$ & $8.7\times10^{-4}$ & $-1.5\times10^{-4}$ & $5.8\times10^{-6}$ & $5.8\times10^{-6}$\\\midrule
+Automatic (81--85) & $-2.2$ & $2.2$ & $-0.31$ & $-0.066$ & $4.8\times10^{-3}$\\
+Automatic, high (177--184) & $-1.0$ & $1.0$ & $-0.14$ & $-0.014$ & $4.6\times10^{-4}$\\
+\bottomrule
+\end{tabular}\\[3pt]
+{\small Error in kelvin at $600\,\mathrm s$.}
+\end{center}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=2.35cm,y=0.62cm,font=\small]
+\foreach \j in {1,...,5} \draw[black!14] (\j,-6)--(\j,1.4);
+\foreach \n/\t in {1/20,2/200,3/2\,000,4/20\,000,5/200\,000} \node[below] at (\n,-6) {\t};
+\foreach \j in {-6,...,1}{\draw[black!14] (1,\j)--(5,\j); \node[left] at (1,\j) {$10^{\j}$};}
+\draw (1,1.4)--(1,-6)--(5,-6);
+\node[below] at (3,-7) {Number of steps};
+\node[rotate=90] at (0.28,-2.3) {Error (K)};
+\foreach \c/\d/\s/\name/\y in {
+ black!65/solid/{1/0.955,2/-0.062,3/-1.063,4/-2.064,5/-3.066}/Forward Euler/0.6,
+ hot/dashed/{1/0.921,2/-0.065,3/-1.063,4/-2.063,5/-3.060}/Backward Euler/-0.2,
+ orange!85!black/solid/{1/0.205,2/-0.810,3/-1.811,4/-2.813,5/-3.828}/Semi-implicit/-1.0,
+ blueink/solid/{1/-0.797,2/-2.634,3/-4.521,4/-5.221,5/-5.239}/BDF2/-1.8,
+ green!45!black/dashed/{1/-0.312,2/-3.103,3/-5.181,4/-5.239,5/-5.239}/BDF3/-2.6}{
+ \foreach \x/\e [count=\i] in \s {\coordinate (q) at (\x,\e); \ifnum\i>1 \draw[\c,\d,thick] (o)--(q);\fi \fill[\c] (q) circle (1.6pt); \coordinate (o) at (q);}
+ \draw[\c,\d,thick] (5.25,\y)--(5.5,\y) node[right,black] {\name};}
+\end{tikzpicture}
+\caption{Ten times more steps leave a tenth of the error of the Euler methods.
+BDF2 and BDF3 reach $6\times10^{-6}\,\mathrm K$, the temperature drop of the
+half cell, which more steps cannot remove.}
+\end{figure}
+
+The second check combines everything. A $100\,\mathrm{mm}$ wall at
+$1000\,^\circ\mathrm C$ cools for $1800\,\mathrm s$ through one face, with
+$\varepsilon=0.8$, $h=25\,\mathrm{W/(m^2K)}$ and an ambient at $20\,^\circ\mathrm C$. Between 0 and
+$1000\,^\circ\mathrm C$, $k$ falls from 50 to $25\,\mathrm{W/(m\,K)}$ and $c_p$
+rises from 450 to $850\,\mathrm{J/(kg\,K)}$, with $\rho=7850\,\mathrm{kg/m^3}$. The reference uses a method with
+nothing in common with HeatSim: Chebyshev collocation in space and the Radau
+integrator of SciPy (\texttt{app/docs/validation/hot\_slab.py}).
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+ & $10\,\mathrm{mm}$ & $50\,\mathrm{mm}$ & $90\,\mathrm{mm}$ & Largest error\\\midrule
+Reference [$^\circ$C] & 727.1656 & 783.9056 & 810.5360 & --\\
+15 cells, $1\,\mathrm s$ steps & 727.2404 & 783.9907 & 810.6271 & 0.091\\
+45 cells, $1\,\mathrm s$ steps & 727.1739 & 783.9152 & 810.5462 & 0.010\\
+135 cells, $1\,\mathrm s$ steps & 727.1665 & 783.9067 & 810.5372 & 0.0012\\
+135 cells, automatic step & 727.1502 & 783.8878 & 810.5179 & 0.018\\
+\bottomrule
+\end{tabular}
+\end{center}
+Three times more cells leave a ninth of the error, as expected from a
+second-order mesh. A hundredth of a degree is reached with 45 cells. These numbers
+measure how well the equations are solved. In a real part the uncertainty of
+$\varepsilon$, $h$ and the material is usually much larger.
+
+\subsection*{Imported 3D solids}
+An STL or OBJ surface is converted into equal cubes of side $\Delta$. A cube
+belongs to the body that contains its centre. The balance is that of
+section~2, with conductance $k\Delta$ between two cubes of one material. The
+steps of the cubes have more area than the real surface. HeatSim therefore
+reduces the area of each exposed face by the direction of the nearest triangle,
+\[
+ A_f\leftarrow\Delta^2\,|\mathbf n_{\rm tri}\cdot\mathbf n_f|,
+\]
+where $\mathbf n_f$ is the normal of the cube face. Convection, radiation and
+applied flux then act on nearly the real area. In a sphere with 40 cells across,
+the cubes have $51\,\%$ too much area and the correction leaves $0.24\,\%$. The
+conduction path to the surface keeps the area of the cube. The import screen shows the error in
+volume and area before the calculation.
 \newpage
 \topic{Worked example: heating a three-cell bar}
 A bar of length $0.03\,\mathrm m$ and section $10^{-4}\,\mathrm{m^2}$
