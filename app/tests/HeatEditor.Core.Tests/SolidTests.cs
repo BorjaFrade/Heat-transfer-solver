@@ -42,6 +42,16 @@ public class SolidTests(Xunit.Abstractions.ITestOutputHelper log)
         var error=Assert.Throws<InvalidDataException>(()=>CaseFile.Read(CaseFile.Write(p)));
         Assert.Contains("constant heat sources",error.Message);
     }
+    [Fact]
+    public void GenerationHeatsABodyWithoutAWarning()
+    {
+        var p=Wall(false);
+        var solid=p.Imported!;
+        p=p with {Imported=solid with {File=solid.File with {WattsPerM3=[1e8]}}};
+        var frame=Equilibrium.Solve(p);
+        Assert.True(frame.Temperature.Max()>100);
+        Assert.False(frame.OutsideRange);
+    }
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
