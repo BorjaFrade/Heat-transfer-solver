@@ -15,6 +15,7 @@ public partial class EditorWindow : Window
     readonly string[] presets = ["hole", "sink", "bridge", "bracket", "heater", "chip"];
     readonly string[] round = ["rod", "heated-rod", "pipe", "insulated-pipe", "ball", "hollow-sphere"];
     readonly string[] variable = ["pebble", "fuel-rod", "processor"];
+    readonly string[] physical = ["radiative-plate", "thermal-cycle"];
     readonly string[] edges = ["left", "right", "top", "bottom", "front", "back"];
     public EditorWindow()
     {
@@ -152,9 +153,9 @@ public partial class EditorWindow : Window
     }
     void AddExamples(ItemCollection items)
     {
-        foreach (var id in presets.Concat(round).Concat(variable))
+        foreach (var id in presets.Concat(round).Concat(variable).Concat(physical))
         {
-            if (id == round[0] || id == variable[0]) items.Add(new Separator());
+            if (id == round[0] || id == variable[0] || id == physical[0]) items.Add(new Separator());
             var item = Named(new MenuItem { Header = L(id) }, L(id));
             item.Click += (_, _) => Preset(id);
             items.Add(item);

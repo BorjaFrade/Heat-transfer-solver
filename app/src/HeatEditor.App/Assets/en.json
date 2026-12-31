@@ -314,6 +314,8 @@
   "pebble": "Reactor fuel pebble · power and shutdown",
   "fuel-rod": "Hollow fuel rod · power steps and shutdown",
   "processor": "Processor and heat sink · on and off",
+  "radiative-plate": "Hot steel plate cooling by radiation",
+  "thermal-cycle": "Bar with a repeated temperature cycle",
   "new": "New",
   "blank": "Blank part",
   "fromExample": "From an example",
