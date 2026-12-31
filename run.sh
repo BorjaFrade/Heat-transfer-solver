@@ -27,7 +27,7 @@ case "$(uname -s)" in
     *) echo "Unsupported platform. On Windows, use Git Bash." >&2; exit 1 ;;
 esac
 
-stages=6
+stages=7
 if [[ ${1:-} == --build-only ]]; then
     stages=3
 fi
@@ -62,17 +62,27 @@ if [[ ${1:-} == --build-only ]]; then
     exit 0
 fi
 
-printf '\n[4/6] Running Rust tests (release)\n'
+printf '\n[4/7] Running Rust tests (release)\n'
 cargo test --release --locked --manifest-path core/Cargo.toml --target-dir core/target
 
-printf '\n[5/6] Running C# tests (Release)\n'
+printf '\n[5/7] Running C# tests (Release)\n'
 dotnet test app/HeatEditor.sln --configuration Release --no-build --logger "console;verbosity=normal"
+
+printf '\n[6/7] Comparing CPU time and memory with the saved values\n'
+if [[ $library == *.dll ]] || ! command -v python3 >/dev/null 2>&1; then
+    echo "Skipped. The benchmark needs macOS or Linux and Python 3."
+elif [[ -n ${CI:-} ]]; then
+    # The machines on GitHub change between runs, so their times mean nothing.
+    python3 benchmarks/benchmark.py --quick
+else
+    python3 benchmarks/benchmark.py
+fi
 
 if [[ ${1:-} == --test-only ]]; then
     exit 0
 fi
 
-printf '\n[6/6] All tests passed. Starting HeatSim (Release)\n'
+printf '\n[7/7] All tests passed. Starting HeatSim (Release)\n'
 if [[ -n ${bundle:-} && $library == libheat_solver_rs.dylib ]]; then
     exec "$bundle/MacOS/HeatSim"
 fi

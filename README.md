@@ -13,6 +13,7 @@ Both clients use the same case reader, solver adapters and exporters.
 | Learn every function, with screenshots | [User guide (PDF)](guide/user-guide.pdf) |
 | Look up a function of the desktop app | [Desktop reference](app/README.md) |
 | Write or migrate a case file | [JSON v4–v9](app/docs/file-format.md) |
+| Check the CPU time and memory of each version | [Performance](benchmarks/README.md) |
 | Check equations and numerical limits | [Theory (PDF)](heat-conduction.pdf) · [Implemented methods](app/docs/numerics.md) |
 | Understand the C# and Rust interface | [Architecture](app/docs/architecture.md) |
 | Generate the six release files | [Packaging](packaging/README.md) |
@@ -112,9 +113,11 @@ simulation results and shared Cargo and NuGet caches are preserved.
 
 The script builds Rust first, then the C# solution and console app in
 Release. It copies the native library beside the console executable and
-runs the Rust and C# test suites in Release. Build and test logs appear
+runs the Rust and C# test suites in Release. It then compares the CPU time
+and memory of every example with the [saved values](benchmarks/README.md). This takes a few
+minutes. Build and test logs appear
 in the terminal. The [desktop editor](app/README.md) starts only if both
-builds and both test suites succeed. Any failure stops the script immediately.
+builds and both test suites succeed and no example got worse. Any failure stops the script immediately.
 Keep the terminal open while the editor runs. Use `bash run.sh --build-only`
 to skip both tests and launch. Open **Settings** to choose geometry, mesh and integration method.
 
